@@ -88,6 +88,13 @@ fun threadEntries(messages: List<GmailThreadMessage>, local: List<LocalThreadDra
     return entries
 }
 
+/**
+ * Whether a thread's row says it has a draft: what its open thread shows ([threadEntries]) holds a
+ * draft, Gmail's or this device's, and not one being sent. Matches web's `hasDraft`.
+ */
+fun hasDraft(messages: List<GmailThreadMessage>, local: List<LocalThreadDraft>, outbox: Set<String> = emptySet()): Boolean =
+    threadEntries(messages, local, outbox).any { it is ThreadEntry.Draft || (it is ThreadEntry.Local && !it.sending) }
+
 private fun shows(draft: LocalThreadDraft, outbox: Set<String>): Boolean = when (draft.state) {
     LocalDraftState.DELETED -> false
     LocalDraftState.SENDING -> true

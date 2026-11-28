@@ -32,6 +32,7 @@
   import Pin from "@lucide/svelte/icons/pin";
   import { untrack } from "svelte";
   import type { ClassValue } from "svelte/elements";
+  import { getComposeHub } from "../compose/compose-hub.svelte";
   import { holdMenu } from "../hold-menu.svelte";
   import { inputMode } from "../input-mode.svelte";
   import { isEditableTarget } from "../keyboard";
@@ -43,6 +44,7 @@
     threadActionTone,
     threadActionWords,
   } from "../thread-action-look";
+  import { rowHasDraft } from "../thread-detail";
   import { isInInbox, isPinned, LABEL, sendersLabel } from "../thread-summary";
   import Avatar from "./avatar.svelte";
   import EmailTodoLine from "./email-todo-line.svelte";
@@ -118,6 +120,17 @@
   const selected = $derived(selecting && mail.selected.includes(key));
   const firstSender = $derived(thread.senders[0] ?? { name: "", email: "" });
   const senders = $derived(sendersLabel(thread.senders, mail.email));
+  const hub = getComposeHub();
+  // The reply open in its thread's composer counts too, though the thread shows it as the composer.
+  const drafted = $derived(
+    rowHasDraft(
+      thread,
+      row.members ?? [thread.id],
+      hub.localDrafts.values(),
+      mail.outboxDrafts.messageIds,
+    ),
+  );
+  const draftWords = $derived(drafted ? ", with a draft" : "");
   const labels = $derived(showLabels ? mail.labelsOf(thread) : []);
   const text = $derived(
     rowText(thread.subject, thread.snippet, mail.decryptedSubjectOf(thread.id)),
@@ -307,10 +320,10 @@
       data-shortcuts
       class="absolute inset-0 w-full rounded-[inherit] outline-none"
       aria-label={selecting
-        ? `${selected ? "Unselect" : "Select"} ${subject}, from ${senders}`
+        ? `${selected ? "Unselect" : "Select"} ${subject}, from ${senders}${draftWords}`
         : asTodo
-          ? `Open the email ${subject}, from ${senders}, for its todo`
-          : `Open ${subject}, from ${senders}`}
+          ? `Open the email ${subject}, from ${senders}${draftWords}, for its todo`
+          : `Open ${subject}, from ${senders}${draftWords}`}
       aria-pressed={selecting ? selected : undefined}
       onclick={(event) => {
         if (selecting || event.shiftKey) {
@@ -392,6 +405,11 @@
             >
               {senders}
             </span>
+            {#if drafted}
+              <span class="shrink-0 text-[14.5px] font-medium text-danger">
+                Draft
+              </span>
+            {/if}
             {#if thread.messageCount > 1}
               <span class="shrink-0 text-xs text-muted tabular-nums">
                 {thread.messageCount}

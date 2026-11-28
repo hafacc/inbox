@@ -8,6 +8,7 @@ import {
   parseAddressList,
 } from "@inbox/shared/mime";
 import { threadDates } from "@inbox/shared/thread-dates";
+import type { GmailThreadMessage } from "@inbox/shared/thread-drafts";
 import type { GmailMessage, GmailThread } from "./gmail/types";
 import { OBSCURED_SUBJECT } from "./pgp/message-crypto";
 
@@ -37,6 +38,8 @@ export type ThreadSummary = {
   answers?: string[];
   // Epoch milliseconds of its earliest message, which orders a joined row's threads.
   firstDate: number;
+  // Its Gmail messages, drafts marked, oldest first, for whether its row says Draft (`hasDraft`).
+  gmailMessages: GmailThreadMessage[];
 };
 
 /** Gmail's category labels that the inbox treats like user labels, with the names it shows. */
@@ -122,6 +125,10 @@ export function summarizeThread(thread: GmailThread): ThreadSummary {
     messageIds: keys.messageIds,
     ...(hiddenSubject ? { answers: keys.answers } : {}),
     firstDate: keys.firstDate,
+    gmailMessages: messages.map((message) => ({
+      id: message.id,
+      draft: isDraft(message),
+    })),
   };
 }
 

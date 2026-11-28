@@ -1,12 +1,16 @@
 package cc.hafa.inbox.mail
 
+import cc.hafa.inbox.core.mail.GmailThreadMessage
 import cc.hafa.inbox.core.mail.LocalDraftState
 import cc.hafa.inbox.core.mail.LocalThreadDraft
 import cc.hafa.inbox.core.mail.MessageBody
 import cc.hafa.inbox.core.mail.MessageView
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.ThreadDetail
+import cc.hafa.inbox.core.mail.ThreadSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Drafts and messages being sent in an open thread, from Gmail and this device. */
@@ -50,5 +54,23 @@ class ThreadItemsTest {
     fun aSentMessageGmailHasReplacesTheOneBeingSent() {
         val detail = ThreadDetail("t", "1", "Lease", messages = listOf(message("m1", 1000), message("d1", 2000)))
         assertEquals(listOf("message:m1", "message:d1"), shown(threadItems(detail, listOf(local("a", "d1", LocalDraftState.SENDING)))))
+    }
+
+    private fun summary(vararg messages: GmailThreadMessage) =
+        ThreadSummary("t", "1", "Lease", "", emptyList(), 1, 1000, emptyList(), false, gmailMessages = messages.toList())
+
+    @Test
+    fun aRowSaysDraftForGmailsDraftOrThisDevicesInAnyThreadItStandsFor() {
+        val plain = summary(GmailThreadMessage("m1", false))
+        val drafted = summary(GmailThreadMessage("m1", false), GmailThreadMessage("d1", true))
+        assertFalse(rowHasDraft(plain, listOf("t"), emptyList()))
+        assertTrue(rowHasDraft(drafted, listOf("t"), emptyList()))
+        assertFalse(rowHasDraft(drafted, listOf("t"), listOf(local("a", "d1", LocalDraftState.DELETED))))
+        assertFalse(rowHasDraft(drafted, listOf("t"), emptyList(), setOf("d1")))
+        assertTrue(rowHasDraft(plain, listOf("t"), listOf(local("a", null, LocalDraftState.DRAFT))))
+        assertFalse(rowHasDraft(plain, listOf("t"), listOf(local("a", null, LocalDraftState.SENDING))))
+        val reply = local("a", null, LocalDraftState.DRAFT, threadId = "split")
+        assertFalse(rowHasDraft(plain, listOf("t"), listOf(reply)))
+        assertTrue(rowHasDraft(plain, listOf("t", "split"), listOf(reply)))
     }
 }

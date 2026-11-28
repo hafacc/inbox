@@ -43,6 +43,7 @@ function summary(
     unread: labelIds.includes("UNREAD"),
     messageIds: [],
     firstDate: lastDate,
+    gmailMessages: [],
   };
 }
 

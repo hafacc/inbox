@@ -62,6 +62,12 @@ test("summarizes senders, count, date and labels, leaving drafts out", () => {
     unread: true,
     messageIds: [],
     firstDate: 1000,
+    gmailMessages: [
+      { id: "1", draft: false },
+      { id: "2", draft: false },
+      { id: "3", draft: false },
+      { id: "4", draft: true },
+    ],
   });
 });
 

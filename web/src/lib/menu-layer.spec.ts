@@ -46,6 +46,7 @@ function row(id: string, hoursAgo: number, labelIds: string[]): Row {
     unread: false,
     messageIds: [],
     firstDate: NOW - hoursAgo * HOUR,
+    gmailMessages: [],
   };
   return {
     thread,

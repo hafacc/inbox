@@ -9,7 +9,7 @@ import {
   parseAddressList,
 } from "@inbox/shared/mime";
 import { threadDates } from "@inbox/shared/thread-dates";
-import { threadEntries } from "@inbox/shared/thread-drafts";
+import { hasDraft, threadEntries } from "@inbox/shared/thread-drafts";
 import { compareHistoryIds } from "@inbox/shared/wake";
 import type { LocalDraft } from "./compose/local-drafts";
 import type { GmailMessage, GmailThread } from "./gmail/types";
@@ -243,6 +243,10 @@ export function savedSummary(
       ? { answers: fromSaved ? keys.answers : [...(base.answers ?? [])] }
       : {}),
     firstDate: keys.firstDate,
+    gmailMessages: all.map((message) => ({
+      id: message.id,
+      draft: detail.drafts.includes(message),
+    })),
   };
 }
 
@@ -347,4 +351,24 @@ export function threadItems(
       return message ? [{ kind: entry.kind, message }] : [];
     }
   });
+}
+
+/**
+ * Whether the row of `thread` says Draft, as its open thread would show a draft line (`hasDraft`):
+ * `threadIds` are the Gmail threads it stands for (a joined row's each), `local` this device's
+ * drafts, `outbox` the message ids of drafts the Outbox holds. Android's `rowHasDraft` matches.
+ */
+export function rowHasDraft(
+  thread: ThreadSummary,
+  threadIds: readonly string[],
+  local: Iterable<LocalDraft>,
+  outbox: ReadonlySet<string> = new Set(),
+): boolean {
+  return hasDraft(
+    thread.gmailMessages,
+    [...local].filter(
+      (draft) => draft.threadId !== null && threadIds.includes(draft.threadId),
+    ),
+    outbox,
+  );
 }

@@ -6,6 +6,8 @@ import cc.hafa.inbox.core.mail.MessageView
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.ThreadDetail
 import cc.hafa.inbox.core.mail.ThreadEntry
+import cc.hafa.inbox.core.mail.ThreadSummary
+import cc.hafa.inbox.core.mail.hasDraft
 import cc.hafa.inbox.core.mail.threadEntries
 
 /** A draft this device holds, as its thread shows it. */
@@ -67,3 +69,11 @@ fun threadItems(detail: ThreadDetail, local: List<LocalDraft>, outbox: Set<Strin
         }
     }
 }
+
+/**
+ * Whether the row of [thread] says Draft, as its open thread would show a draft line ([hasDraft]):
+ * [threadIds] are the Gmail threads it stands for (a joined row's each), [local] this device's
+ * drafts, [outbox] the message ids of drafts the Outbox holds. Matches web's `rowHasDraft`.
+ */
+fun rowHasDraft(thread: ThreadSummary, threadIds: List<String>, local: List<LocalDraft>, outbox: Set<String> = emptySet()): Boolean =
+    hasDraft(thread.gmailMessages, local.filter { it.threadId in threadIds }.map { it.draft }, outbox)

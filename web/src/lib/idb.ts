@@ -68,7 +68,7 @@ const STORES: (StoreName | typeof USAGE)[] = [
   USAGE,
 ];
 // Bump when a cached Gmail copy changes shape; an upgrade empties `REFETCHABLE`.
-const VERSION = 7;
+const VERSION = 8;
 // Copies of Gmail data, safe to drop and fetch again. Never the queues or drafts.
 const REFETCHABLE: ReadonlySet<string> = new Set<StoreName>([
   "lists",
