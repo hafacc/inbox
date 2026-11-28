@@ -69,6 +69,7 @@ import { watchFirestore } from "../firestore-watch";
 import { GmailError, isNetworkError, isRetryable } from "../gmail/request";
 import type { GmailDraft, GmailMessage, GmailSendAs } from "../gmail/types";
 import { type MailState, NOTICE_MS, UNDO_MS } from "../mail-state.svelte";
+import { OWN_ADDRESSES_KEY } from "../notify/push";
 import { loadPgp } from "../pgp/load";
 import {
   decryptedDraft,
@@ -181,6 +182,8 @@ function sendAsFrom(
 }
 // A sent doc is kept this long so every open device can show "Sent" before it's cleared.
 const SENT_KEEP_MS = 2 * 60 * 1000;
+// How long a notification's Reply waits for the notified message to show before answering the thread as it is.
+const NOTIFIED_MESSAGE_WAIT_MS = 5_000;
 // Said when a draft can't be opened from the saved copy.
 const OPENS_ONLINE = "This draft opens once you're back online.";
 // Said when a listed draft has nothing left to open, here or in Gmail.
@@ -375,8 +378,15 @@ export class ComposeHub {
   pill = $state.raw<SendPill | null>(null);
   /** Recipients' keys found so far, by lower-cased address (null: none). */
   recipientKeys = $state.raw<ReadonlyMap<string, string | null>>(new Map());
-  /** A thread waiting for its messages before a reply opens (r, a or f on a closed thread). */
-  pendingAnswer = $state<{ threadId: string; mode: ComposeMode } | null>(null);
+  /**
+   * A thread waiting for its messages before a reply opens (r, a or f on a closed thread, or a
+   * notification's Reply, which also waits for the message it was about).
+   */
+  pendingAnswer = $state<{
+    threadId: string;
+    mode: ComposeMode;
+    messageId?: string;
+  } | null>(null);
 
   readonly #mail: MailState;
   readonly #db: Firestore;
@@ -594,8 +604,25 @@ export class ComposeHub {
       const detail = this.#mail.detail;
       if (pending === null || detail?.id !== pending.threadId) return;
       if (!detail.messages.at(-1)?.headers) return;
+      if (
+        pending.messageId &&
+        !detail.messages.some((message) => message.id === pending.messageId)
+      ) {
+        return;
+      }
       this.pendingAnswer = null;
       if (pending.mode !== "new") void this.answer(pending.mode);
+    });
+
+    // The service worker decides a notification's Reply or Reply all with these, as the thread's buttons do.
+    $effect(() => {
+      const own = this.ownAddresses;
+      if (!this.settings.loaded || this.sendAs.length === 0) return;
+      untrack(() => {
+        void this.#mail.cache
+          .put("meta", OWN_ADDRESSES_KEY, own)
+          .catch((error) => console.warn("own addresses write failed", error));
+      });
     });
 
     $effect(() => {
@@ -1054,6 +1081,28 @@ export class ComposeHub {
       if (this.#mail.openId !== threadId) this.#mail.open(threadId);
       this.pendingAnswer = { threadId, mode };
     }
+  };
+
+  /**
+   * Start `mode` on the thread a notification just opened (`threadId`), once message `messageId`
+   * shows in it (or after a few seconds without it), as the thread's own button does.
+   */
+  answerFromNotification = (
+    threadId: string,
+    mode: Exclude<ComposeMode, "new">,
+    messageId: string,
+  ): void => {
+    const rowId = this.#mail.openId ?? threadId;
+    this.pendingAnswer = messageId
+      ? { threadId: rowId, mode, messageId }
+      : { threadId: rowId, mode };
+    if (!messageId) return;
+    setTimeout(() => {
+      const pending = this.pendingAnswer;
+      if (pending?.threadId === rowId && pending.messageId === messageId) {
+        this.pendingAnswer = { threadId: rowId, mode };
+      }
+    }, NOTIFIED_MESSAGE_WAIT_MS);
   };
 
   // A scheduled send isn't a reply to pick up again: it shows only in the Outbox.

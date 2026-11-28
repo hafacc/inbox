@@ -2,6 +2,9 @@ package cc.hafa.inbox.core.compose
 
 import cc.hafa.inbox.core.contacts.Contact
 import cc.hafa.inbox.core.contacts.suggestContacts
+import cc.hafa.inbox.core.gmail.GmailHeader
+import cc.hafa.inbox.core.gmail.GmailMessage
+import cc.hafa.inbox.core.gmail.GmailMessagePart
 import cc.hafa.inbox.core.mail.MessageBody
 import cc.hafa.inbox.core.mail.MessageView
 import cc.hafa.inbox.core.mail.Person
@@ -77,6 +80,21 @@ class ComposeHelpersTest {
         assertEquals(listOf("<m1@x>", "<m2@x>"), draft.references)
         assertEquals("t", draft.threadId)
         assertEquals(QuotedMessage(sam, 0, "Hello\nthere", null), draft.quote)
+    }
+
+    @Test
+    fun `a reply's people come from the message's headers`() {
+        val headers = listOf(
+            GmailHeader("From", "Sam <sam@proton.example.net>"),
+            GmailHeader("Reply-To", "list@example.com"),
+            GmailHeader("To", "Jordan <jordan@example.com>, cat@example.com"),
+        )
+        val participants = replyParticipants(GmailMessage("m", payload = GmailMessagePart(headers = headers)))
+        assertEquals(listOf(Person("Sam", "sam@proton.example.net")), participants.from)
+        assertEquals(listOf("list@example.com"), participants.replyTo.map { it.email })
+        assertEquals(listOf("jordan@example.com", "cat@example.com"), participants.to.map { it.email })
+        assertEquals(emptyList<Person>(), participants.cc)
+        assertTrue(offersReplyAll(participants, listOf("jordan@example.com")))
     }
 
     @Test

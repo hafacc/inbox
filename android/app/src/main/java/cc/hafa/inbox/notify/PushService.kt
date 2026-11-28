@@ -12,6 +12,7 @@ import cc.hafa.inbox.core.runSuspendCatching
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -60,7 +61,12 @@ class PushService : FirebaseMessagingService() {
         }
         if (!onScreen) {
             val shown = if (payload.encrypted) decrypted(app, payload) else payload
-            Notifier.show(this, shown, runBlocking { Notifier.snoozeTime(this@PushService) })
+            val (snoozeAt, reply) = runBlocking {
+                val snoozeAt = async { Notifier.snoozeTime(this@PushService) }
+                val reply = async { Notifier.replyKind(this@PushService, payload.threadId, payload.messageId) }
+                snoozeAt.await() to reply.await()
+            }
+            Notifier.show(this, shown, snoozeAt, reply)
         }
     }
 

@@ -35,6 +35,7 @@
     NotificationState,
     setNotificationState,
   } from "../notifications.svelte";
+  import { answerOf } from "../notify/push";
   import { followPlaces } from "../place-history.svelte";
   import { COMMAND_KEYS, keyLabel, keyTitle } from "../shortcuts";
   import { getThemeState } from "../theme.svelte";
@@ -86,7 +87,7 @@
 
   const hub = setComposeHub(new ComposeHub(mail));
   const theme = getThemeState();
-  followPlaces(mail);
+  followPlaces(mail, hub.answerFromNotification);
   $effect(() => () => {
     hub.dispose();
     mail.dispose();
@@ -285,10 +286,20 @@
       const data = event.data as {
         type?: string;
         threadId?: string;
+        answer?: unknown;
+        messageId?: string;
         doneThreadId?: string;
       } | null;
       if (data?.type === "open-thread" && data.threadId) {
         void mail.openFromNotification(data.threadId);
+        const answer = answerOf(data.answer);
+        if (answer !== null) {
+          hub.answerFromNotification(
+            data.threadId,
+            answer,
+            data.messageId ?? "",
+          );
+        }
       } else if (data?.type === "mail-changed") {
         if (data.doneThreadId) mail.noteDoneElsewhere(data.doneThreadId);
         // History says what changed; a refresh already running takes this one after it.

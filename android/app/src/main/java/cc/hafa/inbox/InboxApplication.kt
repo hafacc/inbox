@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
 import cc.hafa.inbox.auth.AuthManager
+import cc.hafa.inbox.core.compose.ComposeKind
 import cc.hafa.inbox.core.gmail.ConnectionEvent
 import cc.hafa.inbox.core.notify.notificationTag
 import cc.hafa.inbox.core.notify.todoIdOf
@@ -71,11 +72,8 @@ class InboxApplication : Application() {
 
     private val parked by lazy { ParkedWork(this) }
 
-    // A thread to open from a notification, and whether to start a reply in it, with what text.
+    // A thread to open from a notification, and the answer to start in it, if any.
     private val pendingOpen = MutableStateFlow<OpenRequest?>(null)
-
-    // A send to take back from a notification's Undo: its outbox and local ids.
-    private val pendingUndo = MutableStateFlow<Pair<String, String>?>(null)
 
     // A new message another app asked for, opened once the account's mail is ready.
     private val pendingCompose = MutableStateFlow<ComposeRequest?>(null)
@@ -167,17 +165,9 @@ class InboxApplication : Application() {
                     val todoId = todoIdOf(target.threadId)
                     when {
                         todoId != null -> session.openTodo(todoId)
-                        target.reply -> session.replyFromNotification(target.threadId, target.text)
+                        target.answer != null -> session.replyFromNotification(target.threadId, target.answer, target.messageId)
                         else -> session.open(target.threadId)
                     }
-                }
-            }
-        }
-        scope.launch {
-            combine(sessionState, pendingUndo) { session, target -> session to target }.collect { (session, target) ->
-                if (session != null && target != null) {
-                    pendingUndo.value = null
-                    session.sending.undoSend(target.first, target.second)
                 }
             }
         }
@@ -340,21 +330,19 @@ class InboxApplication : Application() {
         }
     }
 
-    /** Open a thread from a notification, once the account's mail is ready; [reply] starts a reply in it with [text]. */
-    fun openFromNotification(threadId: String, reply: Boolean, text: String = "") {
-        pendingOpen.value = OpenRequest(threadId, reply, text)
+    /**
+     * Open a thread from a notification, once the account's mail is ready, with [answer] (a reply or
+     * reply all) started in it once message [messageId] shows, if given.
+     */
+    fun openFromNotification(threadId: String, answer: ComposeKind? = null, messageId: String = "") {
+        pendingOpen.value = OpenRequest(threadId, answer, messageId)
     }
 
     /** Open a new message another app asked for, once the account's mail is ready. */
     fun composeFromIntent(request: ComposeRequest) {
         pendingCompose.value = request
     }
-
-    /** Take back a send from a notification's Undo, once the account's mail is ready; its draft opens. */
-    fun undoSendFromNotification(outboxId: String, localId: String) {
-        pendingUndo.value = outboxId to localId
-    }
 }
 
-// A thread to open from a notification: whether to start a reply in it, and the reply's text.
-private data class OpenRequest(val threadId: String, val reply: Boolean, val text: String)
+// A thread to open from a notification, the answer to start in it, if any, and the message that answer waits for.
+private data class OpenRequest(val threadId: String, val answer: ComposeKind?, val messageId: String)

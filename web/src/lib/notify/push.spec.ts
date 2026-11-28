@@ -1,10 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import type { ThreadDetail } from "../thread-detail";
 import {
   clickPlan,
   functionUrl,
+  headerParticipants,
+  notificationAnswer,
   notificationContent,
   type PushPayload,
   parsePush,
+  savedParticipants,
   threadUrl,
 } from "./push";
 
@@ -101,6 +105,15 @@ describe("notificationContent", () => {
     ).toEqual(["done", "reply"]);
   });
 
+  it("names the reply button Reply all when it starts one", () => {
+    expect(
+      notificationContent(PAYLOAD, 2, SCOPE, "replyAll").options.actions,
+    ).toEqual([
+      { action: "done", title: "Done" },
+      { action: "replyAll", title: "Reply all" },
+    ]);
+  });
+
   it("names a sender without a display name by address", () => {
     expect(
       notificationContent({ ...PAYLOAD, sender: "" }, 2, SCOPE).title,
@@ -117,16 +130,112 @@ describe("clickPlan", () => {
     });
   });
 
-  it("opens the thread for reply, snooze, the body, or a missing token", () => {
+  it("opens the thread answering the notified message for Reply or Reply all", () => {
     expect(clickPlan("reply", PAYLOAD)).toEqual({
       kind: "open",
       threadId: "t1",
+      answer: "reply",
+      messageId: "m1",
     });
-    expect(clickPlan("snooze", PAYLOAD).kind).toBe("open");
-    expect(clickPlan("", PAYLOAD).kind).toBe("open");
+    expect(clickPlan("replyAll", PAYLOAD)).toMatchObject({
+      kind: "open",
+      answer: "replyAll",
+    });
+  });
+
+  it("only opens the thread for snooze, the body, or a missing token", () => {
+    expect(clickPlan("snooze", PAYLOAD)).toMatchObject({ answer: null });
+    expect(clickPlan("", PAYLOAD)).toMatchObject({
+      kind: "open",
+      answer: null,
+    });
     expect(clickPlan("done", { ...PAYLOAD, actionToken: "" }).kind).toBe(
       "open",
     );
+  });
+});
+
+describe("reply or reply all", () => {
+  const ana = { name: "Ana", email: "ana@example.com" };
+  const bo = { name: "Bo", email: "bo@example.com" };
+  const me = { name: "", email: "me@gmail.example.com" };
+  const own = ["me@gmail.example.com", "me@hafa.cc"];
+
+  it("offers Reply all only when the answer reaches more than one other person", () => {
+    const toMe = { from: [ana], replyTo: [], to: [me], cc: [] };
+    expect(notificationAnswer(toMe, own)).toBe("reply");
+    expect(notificationAnswer({ ...toMe, cc: [bo] }, own)).toBe("replyAll");
+    expect(
+      notificationAnswer(
+        { ...toMe, cc: [{ name: "", email: "Me@hafa.cc" }] },
+        own,
+      ),
+    ).toBe("reply");
+  });
+
+  it("settles on Reply without the message or the user's addresses", () => {
+    expect(notificationAnswer(null, own)).toBe("reply");
+    expect(
+      notificationAnswer({ from: [ana], replyTo: [], to: [me], cc: [bo] }, []),
+    ).toBe("reply");
+  });
+
+  it("reads the saved copy's headers of the notified message", () => {
+    const headers = {
+      messageId: "<m1@x>",
+      references: null,
+      inReplyTo: null,
+      subject: "Lunch?",
+      from: [ana],
+      replyTo: [],
+      to: [me],
+      cc: [bo],
+    };
+    const message = {
+      id: "m1",
+      threadId: "t1",
+      from: ana,
+      to: [me],
+      date: 0,
+      snippet: "",
+      unread: true,
+      body: { text: null, html: null },
+      headers,
+    } as unknown as ThreadDetail["messages"][number];
+    const saved: ThreadDetail = {
+      id: "t1",
+      historyId: "1",
+      subject: "Lunch?",
+      messages: [message],
+      drafts: [],
+    };
+    expect(savedParticipants(saved, "m1")).toEqual({
+      from: [ana],
+      replyTo: [],
+      to: [me],
+      cc: [bo],
+    });
+    expect(savedParticipants(saved, "m2")).toBe(null);
+    expect(savedParticipants(undefined, "m1")).toBe(null);
+    const { headers: _, ...bare } = message;
+    expect(
+      savedParticipants({ ...saved, messages: [bare as typeof message] }, "m1"),
+    ).toBe(null);
+  });
+
+  it("reads Gmail's metadata headers", () => {
+    expect(
+      headerParticipants([
+        { name: "From", value: "Ana <ana@example.com>" },
+        { name: "To", value: "me@gmail.example.com" },
+        { name: "cc", value: "Bo <bo@example.com>, Cy <cy@example.com>" },
+      ]),
+    ).toEqual({
+      from: [ana],
+      replyTo: [],
+      to: [me],
+      cc: [bo, { name: "Cy", email: "cy@example.com" }],
+    });
   });
 });
 
@@ -143,6 +252,12 @@ describe("urls", () => {
   it("opens a thread through a query parameter", () => {
     expect(threadUrl("https://inbox.hafa.cc/", "t 1")).toBe(
       "https://inbox.hafa.cc/?thread=t+1",
+    );
+  });
+
+  it("names the answer to start and the message it waits for", () => {
+    expect(threadUrl("https://inbox.hafa.cc/", "t1", "replyAll", "m1")).toBe(
+      "https://inbox.hafa.cc/?thread=t1&answer=replyAll&message=m1",
     );
   });
 });

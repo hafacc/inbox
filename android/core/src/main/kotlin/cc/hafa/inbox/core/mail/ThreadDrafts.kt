@@ -1,6 +1,9 @@
 package cc.hafa.inbox.core.mail
 
+import kotlinx.serialization.Serializable
+
 /** A message of a Gmail thread as the draft rule sees it. */
+@Serializable
 data class GmailThreadMessage(
     /** Gmail message id */
     val id: String,

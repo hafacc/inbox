@@ -49,6 +49,12 @@ class ThreadSummaryTest {
                 unread = true,
                 sentDate = 2000,
                 firstDate = 1000,
+                gmailMessages = listOf(
+                    GmailThreadMessage("1", false),
+                    GmailThreadMessage("2", false),
+                    GmailThreadMessage("3", false),
+                    GmailThreadMessage("4", true),
+                ),
             ),
             summary,
         )

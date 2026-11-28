@@ -31,6 +31,17 @@ enum class ComposeKind {
 private fun participantsOf(message: MessageView) =
     ReplyParticipants(listOf(message.from), message.replyTo, message.to, message.cc)
 
+/** Who a reply to [message] weighs, from its `From`, `Reply-To`, `To` and `Cc` headers. */
+fun replyParticipants(message: GmailMessage): ReplyParticipants {
+    val headers = message.payload?.headers
+    return ReplyParticipants(
+        parseAddressList(headerValue(headers, "From")).take(1),
+        parseAddressList(headerValue(headers, "Reply-To")),
+        parseAddressList(headerValue(headers, "To")),
+        parseAddressList(headerValue(headers, "Cc")),
+    )
+}
+
 /** The sender to use for [email], with its display name when it's one of [senders]. */
 fun senderFor(email: String, senders: List<Person>, fallback: Person): Person =
     senders.firstOrNull { addressKey(it.email) == addressKey(email) } ?: fallback

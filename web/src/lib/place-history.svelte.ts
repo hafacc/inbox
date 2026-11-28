@@ -8,7 +8,9 @@ import {
 } from "./back-stack.svelte";
 import { scrollPageTo } from "./components/page-scroll";
 import type { MailState } from "./mail-state.svelte";
+import type { ReplyAnswer } from "./notify/push";
 import {
+  answerFromUrl,
   type Place,
   placeFromUrl,
   placeStep,
@@ -25,9 +27,13 @@ const TAKEOVER_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"];
 /**
  * Keep the address and browser history in step with the view and open thread: each change adds
  * or rewrites an entry, back and forward show the entry's place, and a reload opens the place in
- * the address. Each view keeps its own scroll position. Call while a component initializes.
+ * the address. Each view keeps its own scroll position. A notification's Reply in the address
+ * goes to `answer` once its thread opens. Call while a component initializes.
  */
-export function followPlaces(mail: MailState): void {
+export function followPlaces(
+  mail: MailState,
+  answer: (threadId: string, mode: ReplyAnswer, messageId: string) => void,
+): void {
   let started = false;
 
   $effect(() => {
@@ -37,6 +43,10 @@ export function followPlaces(mail: MailState): void {
         // A tapped notification opens /?thread=<id>: the inbox, fetched fresh, with it open.
         if (named.thread !== null && named.view.kind === "inbox") {
           void mail.openFromNotification(named.thread);
+          const asked = answerFromUrl(new URL(location.href));
+          if (asked !== null) {
+            answer(named.thread, asked.answer, asked.messageId);
+          }
         } else {
           if (!sameView(mail.view, named.view)) mail.setView(named.view);
           if (named.thread !== null) mail.open(named.thread);

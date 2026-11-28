@@ -13,6 +13,9 @@ import cc.hafa.inbox.auth.isUnreachableCall
 import cc.hafa.inbox.core.compose.ComposeKind
 import cc.hafa.inbox.core.compose.DraftContent
 import cc.hafa.inbox.core.compose.InvalidAddressError
+import cc.hafa.inbox.core.compose.ReplyParticipants
+import cc.hafa.inbox.core.compose.offersReplyAll
+import cc.hafa.inbox.core.compose.replyParticipants
 import cc.hafa.inbox.core.filters.FilterEditor
 import cc.hafa.inbox.core.filters.GmailFilter
 import cc.hafa.inbox.core.filters.editorToFilter
@@ -264,6 +267,8 @@ private const val NOTIFICATION_CHECK_MS = 500L
 
 // How long a todo opened from its reminder waits for the todos to load before opening anyway.
 private const val TODO_OPEN_WAIT_MS = 15_000L
+// How long a notification's Reply waits for the notified message to show before answering the thread as it is.
+private const val NOTIFIED_MESSAGE_WAIT_MS = 5_000L
 
 private const val TAG = "MailState"
 
@@ -651,14 +656,16 @@ class MailState(
     // Whether the label and filter queue is written to the device: only once its saved copy was read,
     // so edits made before that (or after it couldn't be read) never replace it.
     private var accountQueueSaves = false
-    // A thread opened from a notification's Reply, waiting for its messages to start the reply, and the reply's text so far.
+    // A thread opened from a notification's Reply, waiting for its messages to start the reply, and which answer it starts.
     private var pendingReply: String? = null
+    private var pendingReplyKind = ComposeKind.REPLY
+    // Waits for that thread's messages, and for the notified one among them, before starting the reply.
+    private var pendingReplyJob: Job? = null
 
     // Saved threads' bodies ready to show, the latest shown held so reopening one reads nothing.
     private val savedBodies = object : LinkedHashMap<String, ThreadDetail>(SAVED_BODIES_HELD, LOAD_FACTOR, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ThreadDetail>): Boolean = size > SAVED_BODIES_HELD
     }
-    private var pendingReplyText = ""
 
     /** The account's learned snooze counts. */
     val snoozeStats = SnoozeStatsStore(firestore, uid, scope)
@@ -2611,47 +2618,54 @@ class MailState(
         dispatch(ListEvent.OpenThread(key))
     }
 
-    /** Open a thread from a notification: the thread, then a reply to its last message starting with [text]. */
-    fun replyFromNotification(id: String, text: String = "") {
+    /**
+     * Open a thread from a notification's Reply: the thread, then [kind] (a reply or reply all) to its
+     * last message in the composer, as the thread's own buttons open it. That waits for the notified
+     * message [messageId] to show, which the saved copy may not have yet, for up to
+     * [NOTIFIED_MESSAGE_WAIT_MS], then answers the thread as it is.
+     */
+    fun replyFromNotification(id: String, kind: ComposeKind, messageId: String = "") {
         pendingReply = state.value.rowKeyOf(id)
-        pendingReplyText = text
+        pendingReplyKind = kind
+        pendingReplyJob?.cancel()
         open(id)
+        pendingReplyJob = scope.launch {
+            withTimeoutOrNull(NOTIFIED_MESSAGE_WAIT_MS) {
+                state.flow.first { model ->
+                    val detail = model.detail
+                    detail != null && detail.id == pendingReply && (messageId.isEmpty() || detail.messages.any { it.id == messageId })
+                }
+            }
+            if (pendingReply == null) return@launch
+            state.flow.first { model -> pendingReply.let { key -> key != null && model.detail?.id == key } }.detail?.let(::startPendingReply)
+        }
     }
 
     private fun startPendingReply(detail: ThreadDetail) {
         if (pendingReply != detail.id) return
         val last = detail.messages.lastOrNull() ?: return
         pendingReply = null
-        sending.composeTo(ComposeKind.REPLY, detail.threadOf(last), last, pendingReplyText)
-        pendingReplyText = ""
+        sending.answer(pendingReplyKind, detail.threadOf(last), last, rowThreads = detail.threadIds)
     }
 
     /**
-     * Reply with [text] to the last message of [id] from a notification, without opening the app:
-     * read the thread from Gmail (or, offline, from the device when it already holds [messageId]),
-     * then save the send to go with the undo delay. Returns its outbox and local ids; null when the
-     * thread can't be read, is encrypted, or the reply can't go as is.
+     * The answer a notification's Reply opens for [id]: Reply all when the message it is about
+     * ([messageId], else the thread's newest) reaches more than one other person (see
+     * [offersReplyAll]), read from the device when it holds the message, else from Gmail; Reply
+     * when it can't be read.
      */
-    suspend fun replyInlineFromNotification(id: String, messageId: String, text: String): Pair<String, String>? {
-        // A thread Gmail split off a conversation is answered with the rest of its row: at its newest message.
-        val threads = listOf(id) + (state.value.inboxThreadsOf(id) - id)
-        if (threads.any { summary(it)?.encrypted == true }) return null
-        val details = threads.map { threadForReply(it, if (it == id) messageId else null) ?: return null }
-        val detail = mergeDetails(details)
-        if (detail.messages.any { it.lock != null }) return null
-        val last = detail.messages.lastOrNull() ?: return null
-        return sending.replyFromNotification(detail.threadOf(last), last, text)
-    }
-
-    // [id] read for a reply, from Gmail, or offline from the device (holding [messageId] when given).
-    private suspend fun threadForReply(id: String, messageId: String?): ThreadDetail? =
-        try {
-            withContext(Dispatchers.Default + ACTION) { threadDetail(gmail.getThread(id, full = true)) }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            runSuspendCatching { cache.thread(id) }.getOrNull()?.takeIf { cached -> messageId == null || cached.messages.any { it.id == messageId } }
+    suspend fun notificationReplyKind(id: String, messageId: String): ComposeKind {
+        val target = messageId.ifEmpty { summary(id)?.gmailMessages?.lastOrNull { !it.draft }?.id.orEmpty() }
+        if (target.isEmpty()) return ComposeKind.REPLY
+        val cached = runSuspendCatching { cache.thread(id) }.getOrNull()?.messages?.firstOrNull { it.id == target }
+        val participants = if (cached != null) {
+            ReplyParticipants(listOf(cached.from), cached.replyTo, cached.to, cached.cc)
+        } else {
+            runSuspendCatching { withContext(ACTION) { replyParticipants(gmail.getMessageRecipients(target)) } }.getOrNull()
         }
+        val replyAll = participants != null && offersReplyAll(participants, sending.senders.value.map { it.email })
+        return if (replyAll) ComposeKind.REPLY_ALL else ComposeKind.REPLY
+    }
 
     /**
      * Snooze tapped on a thread's notification: snooze it until [epoch] (or, once that passed, the
@@ -2709,7 +2723,6 @@ class MailState(
             if (saved != null) {
                 if (state.value.openId == id && state.value.detail == null) {
                     state.update { it.copy(detail = rowReadOver(id, saved), detailError = null) }
-                    startPendingReply(saved)
                     // Not waited for: their writes may queue behind the saved copy's.
                     scope.launch {
                         runSuspendCatching { cache.touchThreads(threadIds) }
@@ -2747,7 +2760,6 @@ class MailState(
             val reveals = threads.map { encryption.reveal(it) }
             val detail = mergeDetails(plains.zip(reveals) { plain, reveal -> revealed(plain, reveal.mapValues { it.value.shown }) })
             if (state.value.openId == id) state.update { it.copy(detail = detail, detailError = null) }
-            startPendingReply(detail)
             dropSnoozesArchivedElsewhere(summaries, emptySet())
             putSummaries(summaries.map(::withQueued))
             // Only while it is still open: Mark unread may have closed it during the fetch.
