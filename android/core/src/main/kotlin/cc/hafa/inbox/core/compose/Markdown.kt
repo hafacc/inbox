@@ -37,7 +37,7 @@ fun markdownToText(source: String): String =
  * HTML: `<div dir="auto">` + body ([bodyHtml], the editor's HTML of it, when given) + `</div>`,
  * then `<div class="signature">` + signature + `</div>`,
  * then for a reply `<br>` and [quoteHtml]. Text: body ([plainLinks]: a link whose text is its
- * address as that bare address), then a blank line, `-- `, and the signature; then for a reply a blank line and [quoteText]. An empty or blank signature adds nothing.
+ * address as that bare address), then a blank line, `-- `, and the signature ([plainLinks] too); then for a reply a blank line and [quoteText]. An empty or blank signature adds nothing.
  */
 fun bodyParts(body: String, signature: String?, quote: QuotedMessage? = null, bodyHtml: String? = null): BodyParts {
     val sign = if (signature == null) "" else markdownToText(signature)
@@ -45,7 +45,7 @@ fun bodyParts(body: String, signature: String?, quote: QuotedMessage? = null, bo
     var text = plainLinks(markdownToText(body))
     if (sign.isNotEmpty()) {
         html += "<div class=\"signature\">${markdownToHtml(sign)}</div>"
-        text = "${if (text.isEmpty()) "" else "$text\n\n"}$SIGNATURE_SEPARATOR\n$sign"
+        text = "${if (text.isEmpty()) "" else "$text\n\n"}$SIGNATURE_SEPARATOR\n${plainLinks(sign)}"
     }
     if (quote != null) {
         html += "<br>${quoteHtml(quote)}"

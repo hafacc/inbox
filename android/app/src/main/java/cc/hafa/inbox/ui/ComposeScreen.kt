@@ -995,7 +995,7 @@ private fun RecipientChip(person: Person, hasKey: Boolean, onRemove: (() -> Unit
 }
 
 @Composable
-private fun FormatButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun FormatButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(icon, contentDescription = label, tint = paper.textSecondary, modifier = Modifier.size(20.dp))
     }

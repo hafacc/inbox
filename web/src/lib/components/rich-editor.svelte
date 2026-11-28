@@ -34,7 +34,9 @@
     label,
     placeholder = "",
     grow = false,
+    bareLinks = false,
     class: className = "",
+    fieldClass = "px-4 pt-3.5 pb-2",
     oninput,
     onkeydown,
     onpaste,
@@ -51,8 +53,12 @@
     placeholder?: string;
     /** grow with the text up to a cap and scroll past it, rather than fill the space given */
     grow?: boolean;
+    /** read a bare web address in `value` as a link to itself, as for a signature */
+    bareLinks?: boolean;
     /** classes for the wrapper */
     class?: string;
+    /** padding of the editable area */
+    fieldClass?: string;
     /** called after each edit the user makes */
     oninput?: () => void;
     /** called before the editor handles a key; prevent its default to take the key over */
@@ -216,7 +222,7 @@
     editor = new Editor({
       element: host,
       extensions: richExtensions(placeholder),
-      content: richToDoc(markdownToRich(value, false)),
+      content: richToDoc(markdownToRich(value, bareLinks)),
       editable: !readonly,
       editorProps: {
         attributes: {
@@ -225,7 +231,7 @@
           role: "textbox",
           spellcheck: "true",
           autocapitalize: "sentences",
-          class: "tiptap flex-1 px-4 pt-3.5 pb-2",
+          class: `tiptap flex-1 ${fieldClass}`,
         },
         handleKeyDown(_view, event) {
           onkeydown?.(event);
@@ -260,7 +266,7 @@
     if (editor === undefined || next === written) return;
     written = next;
     rendered = null;
-    editor.commands.setContent(richToDoc(markdownToRich(next, false)), {
+    editor.commands.setContent(richToDoc(markdownToRich(next, bareLinks)), {
       emitUpdate: false,
     });
   });

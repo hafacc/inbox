@@ -63,13 +63,20 @@ import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 private val CODE_CHIP_PADDING = TextPaddingValues(horizontal = 2.sp, vertical = (-2).sp)
 
 /**
- * The composer's body field: rich text, with the quote bar and code background drawn behind its
+ * The composer's body field (and the signature's, named by [label]): rich text, with the quote bar and code background drawn behind its
  * lines. A hold on a link opens the round menu with Open, Edit and Remove (TalkBack lists them
  * among the field's actions), and a tap on one still puts the caret there; Edit and the toolbar's
  * Link button open the link dialog ([RichBody.linkDialog]).
  */
 @Composable
-fun RichBodyField(body: RichBody, readOnly: Boolean, modifier: Modifier = Modifier, focusRequester: FocusRequester? = null) {
+fun RichBodyField(
+    body: RichBody,
+    readOnly: Boolean,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    label: String = "Message",
+    placeholder: String = label,
+) {
     val colors = paper
     val focus = focusRequester ?: remember { FocusRequester() }
     val context = LocalContext.current
@@ -91,7 +98,7 @@ fun RichBodyField(body: RichBody, readOnly: Boolean, modifier: Modifier = Modifi
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Box(modifier) {
         if (body.isEmpty) {
-            Text("Message", style = bodyStyle(), color = paper.faint)
+            Text(placeholder, style = bodyStyle(), color = paper.faint)
         }
         BasicRichTextEditor(
             state = body.state,
@@ -143,7 +150,7 @@ fun RichBodyField(body: RichBody, readOnly: Boolean, modifier: Modifier = Modifi
                     },
                 )
                 .semantics {
-                    contentDescription = "Message"
+                    contentDescription = label
                     if (!readOnly) customActions = composerLinkActions(context, body)
                 }
                 .drawBehind {
