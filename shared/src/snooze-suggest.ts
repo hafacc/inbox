@@ -183,8 +183,8 @@ function familyOf(dateRule: string): Family {
 }
 
 function numOf(dateRule: string): number {
-  const m = dateRule.match(/(\d+)$/);
-  return m ? Number.parseInt(m[1], 10) : 0;
+  const digits = dateRule.match(/(\d+)$/)?.[1];
+  return digits === undefined ? 0 : Number.parseInt(digits, 10);
 }
 
 /** The date rules an hour offset from `a` can use to reach `base`'s snooze day. */
@@ -898,7 +898,7 @@ const WEEKDAY_NAMES = (() => {
 })();
 
 function weekdayName(isoDowNum: number): string {
-  return WEEKDAY_NAMES[isoDowNum - 1];
+  return WEEKDAY_NAMES[isoDowNum - 1] ?? "";
 }
 
 function ordinal(n: number): string {
