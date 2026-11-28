@@ -121,7 +121,7 @@
   {onKey}
   prefer="above"
   anchored={(above) => [
-    "absolute z-40 left-0 rounded-[20px] bg-surface-raised shadow-pop animate-rise",
+    "absolute z-40 left-0 rounded-raised bg-surface-raised shadow-pop animate-rise",
     step === "menu" && "w-[296px]",
     above ? "bottom-full mb-2" : "top-full mt-2",
   ]}

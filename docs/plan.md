@@ -38,7 +38,7 @@ for byte. Keep them in step with latr until they move to a common package.
 1. **Read and triage (web).** Repo skeleton; `signIn` / `gmailToken` functions (KMS behind an
    interface, a local key in the emulator); Firestore rules + tests; web sign-in, inbox list from
    Gmail (Pinned = starred at top, then time sections: Today, Yesterday, this week, then months through last year, then one per earlier year; `shared/testdata/section-fixtures.json`), thread opens in place, Done, Pin, Snooze
-   (learned menu + date picker, Firestore + archive), hideable sidebar, keyboard (j/k/o/e/p/b/esc/?),
+   (learned menu + date picker, Firestore only; the thread stays in Gmail's inbox), hideable sidebar, keyboard (j/k/o/e/p/b/esc/?),
    local cache for offline reading.
 2. **Android catch-up for step 1.** :core/:app, Google sign-in via AuthorizationClient (offline
    code), same features, Room cache.

@@ -369,11 +369,11 @@
     {@attach expanded ? stuck : undefined}
     {...expanded ? openHeadHold : {}}
     class={[
-      "group/row flex items-center gap-3.5 h-[72px] px-5 transition-[background-color,box-shadow] duration-150",
+      "group/row flex items-center gap-3.5 h-[68px] px-5 transition-[background-color,box-shadow] duration-150",
       expanded &&
         "touch-pan-y pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
       expanded
-        ? "sticky top-[calc(4rem+env(safe-area-inset-top))] z-[5] rounded-t-[22px] bg-surface/80 backdrop-blur-xl backdrop-saturate-150 data-[stuck]:rounded-none data-[stuck]:bg-surface data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
+        ? "sticky top-[calc(4rem+env(safe-area-inset-top))] z-[5] rounded-t-raised bg-surface/80 backdrop-blur-xl backdrop-saturate-150 data-[stuck]:rounded-none data-[stuck]:bg-surface data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
         : swipe.dx !== 0
           ? "relative bg-surface-raised shadow-raised"
           : "relative hover:bg-surface-hover",
@@ -539,17 +539,17 @@
         <div
           data-bundle-piece
           class={[
-            "rounded-[22px] bg-surface shadow-raised",
-            top && "-mt-[72px] pt-[72px]",
+            "rounded-raised bg-surface shadow-raised",
+            top && "-mt-[68px] pt-[68px]",
           ]}
         >
           {#each piece.rows as item, position (item.key)}
             {@const rounding = [
               (top || position > 0) && "border-t border-separator",
-              !top && position === 0 && "rounded-t-[22px]",
+              !top && position === 0 && "rounded-t-raised",
               position === piece.rows.length - 1 &&
                 !(last && footer !== null) &&
-                "rounded-b-[22px]",
+                "rounded-b-raised",
             ]}
             <div in:rowIn={item.key} out:rowOut={item.key}>
               {#if item.kind === "thread"}
@@ -570,10 +570,10 @@
           {/each}
           {#if last && footer !== null}
             {@const footerClass = [
-              "w-full h-12 flex items-center justify-center gap-1.5 rounded-b-[22px] text-[13px] font-semibold text-accent-strong hover:bg-surface-hover transition-colors",
+              "w-full h-12 flex items-center justify-center gap-1.5 rounded-b-raised text-[13px] font-semibold text-accent-strong hover:bg-surface-hover transition-colors",
               top || piece.rows.length > 0
                 ? "border-t border-separator"
-                : "rounded-t-[22px]",
+                : "rounded-t-raised",
             ]}
             {#if footer === "all"}
               <button

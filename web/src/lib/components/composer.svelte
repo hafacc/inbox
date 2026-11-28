@@ -14,7 +14,6 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import Clock from "@lucide/svelte/icons/clock";
-  import Eye from "@lucide/svelte/icons/eye";
   import FileIcon from "@lucide/svelte/icons/file";
   import ImageIcon from "@lucide/svelte/icons/image";
   import Italic from "@lucide/svelte/icons/italic";
@@ -86,7 +85,6 @@
   let imagePicker = $state<HTMLInputElement>();
   let filePicker = $state<HTMLInputElement>();
   let menuOpen = $state(false);
-  let preview = $state(false);
   let minimized = $state(false);
   // A new message takes the whole screen at phone width, where Back closes it.
   const fullScreen = $derived(variant === "floating" && phoneWidth.current);
@@ -158,14 +156,6 @@
   const quotedHtml = $derived(
     composer.quote !== null && quoteOpen
       ? cleanMessageHtml(quoteHtml(composer.quote), imageUrls).html
-      : "",
-  );
-  const previewHtml = $derived(
-    preview
-      ? cleanMessageHtml(
-          composer.html ?? markdownToHtml(composer.markdown, false),
-          imageUrls,
-        ).html
       : "",
   );
   const signatureHtml = $derived(
@@ -353,7 +343,6 @@
   }
 
   function format(command: FormatCommand) {
-    if (preview) preview = false;
     editor?.format(command);
   }
 
@@ -566,7 +555,7 @@
       ? [
           fullScreen
             ? "fixed z-40 inset-0 w-full h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] animate-rise"
-            : "fixed z-30 right-6 bottom-6 rounded-[20px] border border-border shadow-dialog animate-rise max-w-[calc(100vw-48px)]",
+            : "fixed z-30 right-6 bottom-6 rounded-raised border border-border shadow-dialog animate-rise max-w-[calc(100vw-48px)]",
           fullScreen
             ? ""
             : minimized
@@ -575,7 +564,7 @@
                 ? "w-[min(860px,calc(100vw-48px))] h-[calc(100dvh-48px)]"
                 : "w-[560px] h-[min(620px,calc(100dvh-48px))]",
         ]
-      : "mx-2 sm:mx-6 mb-6 rounded-[20px] border border-accent shadow-[0_0_0_3px_var(--color-accent-soft)]",
+      : "rounded-raised border border-accent shadow-[0_0_0_3px_var(--color-accent-soft)]",
     dragging && "ring-2 ring-focus",
     parked && "invisible",
   ]}
@@ -760,30 +749,21 @@
         variant === "floating" ? "flex-1 overflow-y-auto" : "",
       ]}
     >
-      {#if preview}
-        <!-- Sanitized with DOMPurify; richToHtml escapes the text too. -->
-        <div
-          class="rendered-markdown px-4 pt-3.5 pb-2 text-sm leading-[22px] min-h-[72px]"
-        >
-          {@html previewHtml}
-        </div>
-      {:else}
-        <RichEditor
-          bind:this={editor}
-          bind:value={composer.markdown}
-          bind:rendered={composer.html}
-          readonly={locked}
-          oninput={changed}
-          onkeydown={onEditorKeydown}
-          onpaste={onPaste}
-          label={variant === "floating" ? "Message" : "Reply"}
-          placeholder={variant === "inline" ? "Write a reply…" : ""}
-          grow={variant === "inline"}
-          class={variant === "floating"
-            ? "flex-1 min-h-[160px]"
-            : "min-h-[72px] max-h-[60vh]"}
-        />
-      {/if}
+      <RichEditor
+        bind:this={editor}
+        bind:value={composer.markdown}
+        bind:rendered={composer.html}
+        readonly={locked}
+        oninput={changed}
+        onkeydown={onEditorKeydown}
+        onpaste={onPaste}
+        label={variant === "floating" ? "Message" : "Reply"}
+        placeholder={variant === "inline" ? "Write a reply…" : ""}
+        grow={variant === "inline"}
+        class={variant === "floating"
+          ? "flex-1 min-h-[160px]"
+          : "min-h-[72px] max-h-[60vh]"}
+      />
       {#if signatureHtml}
         <div
           class="rendered-markdown mx-4 mb-3 pt-2.5 border-t border-border w-fit min-w-[120px] text-sm text-text-secondary"
@@ -925,8 +905,8 @@
         class={[
           "relative flex-none flex items-center gap-2 px-3",
           variant === "floating"
-            ? "h-14 border-t border-separator"
-            : "h-[52px]",
+            ? "h-[57px] max-sm:h-[65px] border-t border-separator"
+            : "h-14 max-sm:h-16",
         ]}
       >
         <button
@@ -945,9 +925,10 @@
       <div
         class={[
           "relative flex-none flex items-center gap-1 px-3",
+          // A pixel more than Send needs, for the border, so Send sits 8px from the top and bottom.
           variant === "floating"
-            ? "h-14 border-t border-separator"
-            : "h-[52px]",
+            ? "h-[57px] max-sm:h-[65px] border-t border-separator"
+            : "h-14 max-sm:h-16",
         ]}
       >
         <div class="relative mr-2 flex">
@@ -1092,22 +1073,6 @@
             {statusText}
           </span>
         {/if}
-        <button
-          type="button"
-          aria-label={preview ? "Edit" : "Preview"}
-          title={preview ? "Edit" : "Preview"}
-          aria-pressed={preview}
-          onclick={() => {
-            preview = !preview;
-          }}
-          class={toolButton}
-        >
-          {#if preview}
-            <PencilLine class="w-4 h-4" />
-          {:else}
-            <Eye class="w-4 h-4" />
-          {/if}
-        </button>
         <button
           type="button"
           aria-label="Discard draft"

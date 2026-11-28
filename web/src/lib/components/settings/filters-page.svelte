@@ -103,7 +103,7 @@
     <div class="flex flex-col gap-1" aria-busy="true">
       {#each [0, 1, 2] as placeholder (placeholder)}
         <div
-          class="h-[72px] rounded-[22px] bg-surface-muted animate-shimmer"
+          class="h-[72px] rounded-panel bg-surface-muted animate-shimmer"
         ></div>
       {/each}
     </div>

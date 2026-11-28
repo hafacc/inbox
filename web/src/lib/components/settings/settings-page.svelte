@@ -153,7 +153,7 @@
         href={link.href}
         target={link.external ? "_blank" : undefined}
         rel={link.external ? "noopener noreferrer" : undefined}
-        class="h-9 flex items-center gap-3 px-3 rounded-full text-[13px] text-text-secondary hover:bg-sidebar-hover hover:text-text transition-colors"
+        class="h-9 flex items-center gap-3.5 px-3 rounded-full text-[13px] text-text-secondary hover:bg-sidebar-hover hover:text-text transition-colors"
       >
         <link.icon class="w-4 h-4 shrink-0" aria-hidden="true" />
         {link.label}

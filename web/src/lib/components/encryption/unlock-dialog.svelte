@@ -135,7 +135,7 @@
   onclick={(event) => {
     if (event.target === dialog && busy === null) close();
   }}
-  class="m-auto w-[480px] max-w-[calc(100vw-32px)] rounded-2xl border border-border bg-surface text-text shadow-dialog px-6 pt-2 pb-6"
+  class="m-auto w-[480px] max-w-[calc(100vw-32px)] rounded-[28px] bg-surface text-text shadow-dialog px-6 pt-2 pb-6"
 >
   <div class="h-14 flex items-center gap-3">
     <h2

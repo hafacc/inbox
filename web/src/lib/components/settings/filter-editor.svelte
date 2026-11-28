@@ -405,7 +405,7 @@
     element.addEventListener("keydown", onKey);
     return () => element.removeEventListener("keydown", onKey);
   }}
-  class="my-3 rounded-[22px] bg-surface-raised shadow-pop"
+  class="my-3 rounded-panel bg-surface-raised shadow-pop"
 >
   <div class="h-14 px-4 flex items-center gap-3 border-b border-separator">
     <span

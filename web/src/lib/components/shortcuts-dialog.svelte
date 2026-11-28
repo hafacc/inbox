@@ -35,7 +35,7 @@
   onclick={(event) => {
     if (event.target === dialog) open = false;
   }}
-  class="m-auto w-[880px] max-w-[calc(100vw-32px)] rounded-[24px] bg-surface text-text shadow-dialog px-6 pt-2 pb-6"
+  class="m-auto w-[880px] max-w-[calc(100vw-32px)] rounded-[28px] bg-surface text-text shadow-dialog px-6 pt-2 pb-6"
 >
   <div class="h-14 flex items-center gap-3">
     <h2 id="keys-title" class="flex-1 text-lg font-semibold tracking-[-0.01em]">

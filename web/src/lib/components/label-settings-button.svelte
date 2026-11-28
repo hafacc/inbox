@@ -45,7 +45,7 @@
       })}
       transition:scale={{ duration: motion, start: 0.96, easing: cubicOut }}
       class={[
-        "absolute right-0 z-30 w-[300px] p-3 rounded-[20px] bg-surface-raised shadow-pop",
+        "absolute right-0 z-30 w-[300px] p-3 rounded-raised bg-surface-raised shadow-pop",
         above
           ? "bottom-full mb-2 origin-bottom-right"
           : "top-full mt-2 origin-top-right",

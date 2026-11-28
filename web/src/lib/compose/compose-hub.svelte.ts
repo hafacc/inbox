@@ -101,7 +101,6 @@ import {
   randomId,
   type SourceMessage,
   savedDraftParts,
-  sendProblem,
   snapshotFromDraft,
   snapshotFromSaved,
 } from "./compose-model";
@@ -923,80 +922,13 @@ export class ComposeHub {
     else void this.#quoteImages(composer, message);
   };
 
-  /** How the thread's quick reply answers its last message: Reply all when that reaches more than one other person. */
-  quickReplyMode(detail: ThreadDetail): "reply" | "replyAll" {
+  /** Whether answering the thread's last message offers Reply all: it reached more than one other person. */
+  offersReplyAll(detail: ThreadDetail): boolean {
     const message = detail.messages.at(-1);
-    if (!message?.headers) return "reply";
+    if (!message?.headers) return false;
     const { from, replyTo, to, cc } = sourceOf(message, detail.subject);
-    return offersReplyAll({ from, replyTo, to, cc }, this.ownAddresses)
-      ? "replyAll"
-      : "reply";
+    return offersReplyAll({ from, replyTo, to, cc }, this.ownAddresses);
   }
-
-  /**
-   * Answer the open thread's last message with what was typed in the thread's quick reply: send
-   * it now, through the same draft, encryption and undo-send path as Send, or open it in the full
-   * composer. A reply this device already started for the thread opens with the text added
-   * instead, and anything that stops the send opens the composer to show why. Resolves false when
-   * the thread can't be answered yet, so the text should stay where it was typed.
-   */
-  quickReply = async (
-    mode: "reply" | "replyAll",
-    markdown: string,
-    action: "send" | "open",
-  ): Promise<boolean> => {
-    const detail = this.#mail.detail;
-    const message = detail?.messages.at(-1);
-    if (!detail || !message?.headers) return false;
-    if (this.inline !== null && holdsThread(detail, this.inline.threadId)) {
-      return false;
-    }
-    void this.contacts.ensure();
-    const kept = await this.#keptAnswer(detail);
-    if (this.#mail.openId !== detail.id || this.inline !== null) return false;
-    if (kept) {
-      const composer = this.#composer(kept);
-      composer.markdown =
-        kept.markdown.trim() === ""
-          ? markdown
-          : `${kept.markdown}\n${markdown}`;
-      composer.html = null;
-      this.inline = composer;
-      composer.changed();
-      return true;
-    }
-    const fields = answerFields(
-      sourceOf(message, detail.subject),
-      mode,
-      this.ownAddresses,
-      this.#fallbackFrom(),
-    );
-    const composer = this.#composer({
-      ...blankSnapshot(randomId(), fields.from),
-      ...fields,
-      mode,
-      threadId: message.threadId,
-      markdown,
-      quote: quoteOf(message),
-    });
-    if (action === "open") {
-      this.inline = composer;
-      composer.changed();
-      void this.#quoteImages(composer, message);
-      return true;
-    }
-    await this.#quoteImages(composer, message);
-    const snapshot = composer.snapshot();
-    const built = this.build(snapshot);
-    composer.error = sendProblem(snapshot, built.size) ?? built.problem;
-    if (composer.error === null && (await this.#readyToGo(composer))) {
-      void this.send(composer);
-    } else {
-      this.#reopen(composer);
-      composer.changed();
-    }
-    return true;
-  };
 
   /**
    * Attach the inline images the quote of `message` shows, under their original Content-IDs, so

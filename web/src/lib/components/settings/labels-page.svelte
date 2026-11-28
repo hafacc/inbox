@@ -161,7 +161,7 @@
       event.preventDefault();
       create();
     }}
-    class="mb-4 rounded-[22px] bg-surface-raised shadow-pop p-4 flex flex-col gap-3"
+    class="mb-4 rounded-panel bg-surface-raised shadow-pop p-4 flex flex-col gap-3"
   >
     <div class="flex items-center gap-3">
       <label for="new-label-name" class="w-24 text-sm font-medium">Name</label>
@@ -216,7 +216,7 @@
 {#if mail.userLabels.length > 0}
   <section
     aria-labelledby="labels-shown"
-    class="mb-6 rounded-[22px] bg-surface shadow-card p-5"
+    class="mb-6 rounded-panel bg-surface shadow-card p-5"
   >
     <h2 id="labels-shown" class="text-[15px] font-semibold">
       Sidebar and bundles
@@ -287,7 +287,7 @@
 {#if mail.unlabeledTags.length > 0}
   <section
     aria-labelledby="unlabeled-tags"
-    class="mb-6 rounded-[22px] bg-surface shadow-card p-5"
+    class="mb-6 rounded-panel bg-surface shadow-card p-5"
   >
     <h2 id="unlabeled-tags" class="text-[15px] font-semibold">
       Tags without a label
@@ -323,7 +323,7 @@
     No labels yet. Make one to sort mail into it.
   </p>
 {:else}
-  <ul class="flex flex-col rounded-[22px] bg-surface shadow-card">
+  <ul class="flex flex-col rounded-panel bg-surface shadow-card">
     {#each tree as node, index (node.label.id)}
       {@const label = node.label}
       {@const mode = editing?.id === label.id ? editing.mode : null}

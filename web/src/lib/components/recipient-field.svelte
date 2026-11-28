@@ -194,7 +194,7 @@
       id={`${id}-list`}
       role="listbox"
       aria-label="Contacts"
-      class="absolute z-40 top-full left-[52px] mt-1 w-[320px] p-1.5 rounded-xl border border-border bg-surface-raised shadow-pop"
+      class="absolute z-40 top-full left-[52px] mt-1 w-[320px] p-2 rounded-raised bg-surface-raised shadow-pop"
     >
       {#each suggestions as contact, index (contact.email)}
         <div

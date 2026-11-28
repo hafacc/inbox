@@ -130,7 +130,7 @@
   padded
   fit
   anchored={(above) => [
-    "absolute z-30 right-0 w-[264px] max-w-[calc(100vw-2rem)] p-2 flex flex-col rounded-[20px] bg-surface-raised shadow-pop animate-rise",
+    "absolute z-30 right-0 w-[264px] max-w-[calc(100vw-2rem)] p-2 flex flex-col rounded-raised bg-surface-raised shadow-pop animate-rise",
     above ? "bottom-full mb-1" : "top-full mt-1",
   ]}
 >

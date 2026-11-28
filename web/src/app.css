@@ -74,6 +74,12 @@
   --shadow-dialog:
     0 1px 2px rgb(60 48 30 / 0.08), 0 24px 48px -12px rgb(60 48 30 / 0.28);
 
+  /* Corners, as on Android: a day's card of mail (CARD_RADIUS), an open thread or bundle and the
+     menus and composers that float like them (RAISED_RADIUS), and a settings card. */
+  --radius-card: 18px;
+  --radius-raised: 20px;
+  --radius-panel: 22px;
+
   --font-sans:
     "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
@@ -259,7 +265,7 @@ html.theme-fade *::after {
   }
 }
 
-/* Text the user wrote (composer preview, signature), rendered as recipients will see it. */
+/* Text the user wrote (the signature), rendered as recipients will see it. */
 .rendered-markdown {
   overflow-wrap: anywhere;
 }
@@ -270,7 +276,7 @@ html.theme-fade *::after {
 .rendered-markdown :where(b, strong) {
   font-weight: 600;
 }
-/* Headings, lists, quotes and code, in a message being written and in its preview. */
+/* Headings, lists, quotes and code, in a message being written and in its signature. */
 /* A long touch on a link in the composer opens the app's link menu, not the system's. */
 .rich-editor a {
   -webkit-touch-callout: none;

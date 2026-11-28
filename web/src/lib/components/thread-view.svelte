@@ -1,4 +1,4 @@
-<!-- @component An open thread, in place of its row: subject, actions, its email's todo (a new, empty one from Add todo), and its messages, opened at the first unread one with every unread one and the last expanded; a quick reply at the bottom. At phone width the top bar holds Back, the subject and the importance marker, every other action the thread offers (`threadActions`, placed by `threadActionPlaces`) is a wedge of the round corner button or on the line above the messages, and a sideways swipe slides in the thread before or after it in the list, drawn beside it all along. -->
+<!-- @component An open thread, in place of its row: subject, actions, its email's todo (a new, empty one from Add todo), and its messages, opened at the first unread one with every unread one and the last expanded; Reply, Reply all and Forward at the bottom. At phone width the top bar holds Back, the subject and the importance marker, every other action the thread offers (`threadActions`, placed by `threadActionPlaces`) is a wedge of the round corner button or on the line above the messages, and a sideways swipe slides in the thread before or after it in the list, drawn beside it all along. -->
 <script lang="ts" module>
   // How many phone threads hold the page behind them still.
   let pageLocks = 0;
@@ -52,6 +52,7 @@
     pullTravel,
     setThreadTouches,
   } from "../thread-pull";
+  import AnswerButtons from "./answer-buttons.svelte";
   import CornerButton from "./corner-button.svelte";
   import DraftItem from "./draft-item.svelte";
   import EmailTodoLine from "./email-todo-line.svelte";
@@ -60,7 +61,6 @@
   import MessageItem from "./message-item.svelte";
   import { openDuration, openScrolled, resizeFrom } from "./open-motion.svelte";
   import { phoneWidth, portal } from "./phone";
-  import QuickReply from "./quick-reply.svelte";
   import SnoozePopover from "./snooze-popover.svelte";
   import { stuck } from "./sticky";
   import { lockDirection } from "./swipe";
@@ -717,7 +717,7 @@
         ? undefined
         : pageOpacity(page, innerWidth.current ?? 0)}
       class={[
-        "relative bg-surface scroll-mt-20 rounded-[20px] shadow-raised max-sm:min-h-full max-sm:bg-transparent max-sm:rounded-none max-sm:shadow-none max-sm:pb-[calc(var(--thread-corner)+56px)] max-sm:[--thread-corner:calc(5.5rem+var(--safe-bottom))]",
+        "relative bg-surface scroll-mt-20 rounded-raised shadow-raised max-sm:min-h-full max-sm:bg-transparent max-sm:rounded-none max-sm:shadow-none max-sm:pb-[calc(var(--thread-corner)+56px)] max-sm:[--thread-corner:calc(5.5rem+var(--safe-bottom))]",
         menuOpen && "z-20",
         !dragging &&
           !paging &&
@@ -861,14 +861,14 @@
           {@attach stuck}
           bind:clientHeight={headerHeight}
           {@attach measureHeader}
-          class="sticky top-[calc(4rem+env(safe-area-inset-top))] z-[6] min-h-[72px] py-[18px] pl-7 pr-4 flex items-center gap-3 rounded-t-[20px] bg-surface/80 backdrop-blur-xl backdrop-saturate-150 transition-shadow duration-200 data-[stuck]:rounded-none data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)] [&>*:not(.close-area)]:relative"
+          class="sticky top-[calc(4rem+env(safe-area-inset-top))] z-[6] min-h-[72px] py-[18px] pl-7 pr-4 flex items-center gap-3 rounded-t-raised bg-surface/80 backdrop-blur-xl backdrop-saturate-150 transition-shadow duration-200 data-[stuck]:rounded-none data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)] [&>*:not(.close-area)]:relative"
         >
           <button
             type="button"
             tabindex="-1"
             aria-label="Close thread (Esc)"
             onclick={mail.close}
-            class="close-area absolute inset-0 w-full rounded-t-[20px] cursor-default outline-none"
+            class="close-area absolute inset-0 w-full rounded-t-raised cursor-default outline-none"
           ></button>
           <div
             class="grow basis-40 min-w-0 flex items-center gap-3 pointer-events-none"
@@ -964,12 +964,15 @@
         {/each}
         {#if replying}
           {#key replying.localId}
-            {#await import("./composer.svelte") then { default: Composer }}
-              <Composer composer={replying} variant="inline" />
-            {/await}
+            <!-- Padding, not the composer's margin, which would fall through the card's bottom edge. -->
+            <div class="px-2 sm:px-6 pb-6">
+              {#await import("./composer.svelte") then { default: Composer }}
+                <Composer composer={replying} variant="inline" />
+              {/await}
+            </div>
           {/key}
         {:else if detail.messages.length > 0}
-          <QuickReply {detail} />
+          <AnswerButtons {detail} />
         {/if}
       {:else if mail.detailError && phoneWidth.current}
         <div

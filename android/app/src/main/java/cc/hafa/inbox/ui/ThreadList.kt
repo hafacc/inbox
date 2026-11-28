@@ -209,6 +209,8 @@ import cc.hafa.inbox.core.todo.styledPlain
 import cc.hafa.inbox.core.todo.TODO_PAGE
 import cc.hafa.inbox.core.todo.Todo
 import cc.hafa.inbox.data.TodoSnapshot
+import cc.hafa.inbox.mail.LocalDraft
+import cc.hafa.inbox.mail.rowHasDraft
 import cc.hafa.inbox.ui.theme.Geist
 import cc.hafa.inbox.ui.theme.paper
 import cc.hafa.inbox.ui.theme.rowHighlight
@@ -465,13 +467,16 @@ private data class RowContext(
     val bundleErrors: Map<String, String> = emptyMap(),
     /** the selected threads; while any are, a tap selects rather than opens */
     val selected: Set<String> = emptySet(),
+    /** whether a thread's row says Draft */
+    val drafted: (ThreadSummary) -> Boolean = { false },
 )
 
 /**
  * The current view as a single column of section cards, drawn from the list's rows
  * ([MailModel.list]): todos among the threads when [todos] are on, the open bundle lifted out of its
  * card, the Todos view's lists, and above Drafts' threads its new
- * messages not in Gmail yet ([localDrafts]). It scrolls only where the list
+ * messages not in Gmail yet ([localDrafts]); a row with a draft, Gmail's or one of [deviceDrafts],
+ * says Draft. It scrolls only where the list
  * says: a row the keys reveal comes into view, a request from [toTop] (a tap on the view's name)
  * glides back to the top, and when a new layout takes away the row at the top of the screen, the row
  * the list kept in its place stays there.
@@ -487,6 +492,7 @@ fun ThreadList(
     todoActions: TodoActions? = null,
     localDrafts: LocalOnlyRows = LocalOnlyRows(),
     toTop: TopRequests? = null,
+    deviceDrafts: List<LocalDraft> = emptyList(),
 ) {
     val list = model.currentList
     val rowList = model.list
@@ -502,7 +508,7 @@ fun ThreadList(
         model.bundleLabelIds.filter(model::bundleLoading).toSet(),
         model.bundleLabelIds.mapNotNull { labelId -> model.bundleError(labelId)?.let { labelId to it } }.toMap(),
         rowList.selection.toSet(),
-    )
+    ) { thread -> rowHasDraft(thread, model.threadsOf(thread.id), deviceDrafts, model.outboxDrafts.messageIds) }
     // A page whose threads all filter out leaves no rows, so the next page is fetched rather than "Nothing here".
     val more = list.nextPageToken != null && list.error == null
     val lines = remember { SummaryLines() }
@@ -1330,7 +1336,7 @@ private fun SectionTitle(title: String, onDoneAll: (() -> Unit)?) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .padding(start = 18.dp, end = 12.dp, bottom = if (onDoneAll == null) 8.dp else 0.dp),
+            .padding(start = 20.dp, end = 8.dp, bottom = if (onDoneAll == null) 8.dp else 0.dp),
     ) {
         Text(
             title,
@@ -1617,6 +1623,16 @@ private fun ThreadRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (context.drafted(thread)) {
+                            Text(
+                                "Draft",
+                                style = SENDER_TEXT,
+                                fontWeight = FontWeight.Medium,
+                                color = paper.danger,
+                                maxLines = 1,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
                         if (thread.messageCount > 1) {
                             Text(
                                 "${thread.messageCount}",

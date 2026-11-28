@@ -296,6 +296,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     val todos by state.todos.snapshot.collectAsStateWithLifecycle()
     val sending = state.sending
     val localOnly by state.localOnly.collectAsStateWithLifecycle()
+    val deviceDrafts by sending.localDrafts.collectAsStateWithLifecycle()
     val composer by sending.composer.collectAsStateWithLifecycle()
     val parked by sending.parked.collectAsStateWithLifecycle()
     // A parked composer's strip takes the bottom of the screen; everything else sits above it.
@@ -772,6 +773,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                                         todoActions = todoActions,
                                                         localDrafts = LocalOnlyRows(localOnly, sending::openLocalDraft),
                                                         toTop = topRequests,
+                                                        deviceDrafts = deviceDrafts,
                                                     )
                                                 }
                                             }

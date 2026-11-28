@@ -55,14 +55,13 @@
   const mail = getMailState();
   // Rows and closed bundles sit joined in a day's card: shared dividers, rounded only at its ends.
   const JOINED =
-    "border-t border-separator first:border-t-0 first:rounded-t-[18px] last:rounded-b-[18px]";
+    "border-t border-separator first:border-t-0 first:rounded-t-card last:rounded-b-card";
   // A row takes its rounding from the wrapper that joins it to its card.
   const IN_CARD = "rounded-[inherit]";
   const RETRY =
     "hit-target h-9 flex items-center gap-2 px-3.5 rounded-full border border-border bg-surface text-[13px] font-medium hover:bg-surface-hover transition-colors";
-  // The heights of a thread's row and a closed bundle's, which an opened one grows out of.
+  // The height of a thread's row and a closed bundle's, which an opened one grows out of.
   const ROW_HEIGHT = 68;
-  const BUNDLE_HEIGHT = 72;
   const showLabels = $derived(mail.view.kind !== "inbox");
   const plan = $derived(
     mail.view.kind === "search"
@@ -270,7 +269,7 @@
         </p>
       {/if}
     {:else if mail.view.kind === "search"}
-      <div class="h-9 flex items-end justify-between gap-3 px-1 pb-2">
+      <div class="h-9 flex items-end justify-between gap-3 px-5 pb-2">
         <h2 class="text-sm font-semibold text-text-secondary">
           Threads
           {#if mail.currentList.loaded}
@@ -291,7 +290,7 @@
           <button
             type="button"
             onclick={() => mail.editFilter(editorFromSearch(searchQuery))}
-            class="hit-target -mb-1 h-7 flex items-center gap-1.5 px-2 rounded-full text-[13px] font-medium text-text-secondary hover:bg-surface-hover hover:text-text transition-colors"
+            class="hit-target -mb-1 -mr-2 h-7 flex items-center gap-1.5 px-2 rounded-full text-[13px] font-medium text-text-secondary hover:bg-surface-hover hover:text-text transition-colors"
           >
             <Funnel class="w-4 h-4" aria-hidden="true" />
             Make a filter from this search
@@ -310,7 +309,7 @@
       <!-- Pages whose threads are all snoozed show nothing; more load by themselves meanwhile. -->
       {#if emptyState === "loading"}
         <div
-          class="mt-9 flex flex-col rounded-[18px] bg-surface shadow-card"
+          class="mt-9 flex flex-col rounded-card bg-surface shadow-card"
           aria-busy="true"
         >
           {#each [0, 1, 2, 3, 4] as placeholder (placeholder)}
@@ -380,7 +379,7 @@
       <div
         {@attach awayFromBundle}
         class={[
-          "flex items-end justify-between px-1.5 pb-2.5 transition-opacity duration-200",
+          "flex items-end justify-between px-5 pb-2.5 transition-opacity duration-200",
           sectionIndex === 0 ? "h-9" : "h-14",
           spotlight && "opacity-45",
         ]}
@@ -392,7 +391,7 @@
           <button
             type="button"
             onclick={() => mail.doneSection(section.key)}
-            class="hit-target -mb-1 h-7 flex items-center gap-1.5 px-2.5 rounded-full text-[13px] font-medium text-text-secondary hover:bg-accent-soft hover:text-accent-strong focus-visible:bg-accent-soft focus-visible:text-accent-strong transition-colors"
+            class="hit-target -mb-1 -mr-2.5 h-7 flex items-center gap-1.5 px-2.5 rounded-full text-[13px] font-medium text-text-secondary hover:bg-accent-soft hover:text-accent-strong focus-visible:bg-accent-soft focus-visible:text-accent-strong transition-colors"
           >
             <CheckCheck class="w-4 h-4" aria-hidden="true" />
             Done all
@@ -413,7 +412,7 @@
             class="my-4"
             out:rowOut={chunk.key}
             {@attach unfold(
-              BUNDLE_HEIGHT,
+              ROW_HEIGHT,
               () => closingGroups.has(chunk.key),
               false,
             )}
@@ -430,7 +429,7 @@
           <div
             {@attach awayFromBundle}
             class={[
-              "flex flex-col rounded-[18px] bg-surface shadow-card transition-opacity duration-200 starting:opacity-100",
+              "flex flex-col rounded-card bg-surface shadow-card transition-opacity duration-200 starting:opacity-100",
               spotlight && "opacity-45",
               !menuWithin(chunk.items) &&
                 "[content-visibility:auto] [contain-intrinsic-size:auto_300px]",

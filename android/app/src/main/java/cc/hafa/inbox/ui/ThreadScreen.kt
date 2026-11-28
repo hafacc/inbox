@@ -999,7 +999,7 @@ private fun DraftRow(snippet: String, sending: Boolean, onEdit: () -> Unit) {
             if (sending) "Sending…" else "Draft",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = if (sending) paper.textSecondary else paper.snooze,
+            color = if (sending) paper.textSecondary else paper.danger,
         )
         Text(
             if (sending) snippet else snippet.ifEmpty { "(empty)" },

@@ -79,7 +79,7 @@
     newPhrase = null;
   }
 
-  const card = "rounded-[22px] bg-surface shadow-card";
+  const card = "rounded-panel bg-surface shadow-card";
   const button =
     "h-9 flex items-center gap-2 px-3.5 rounded-full border border-border text-sm font-medium hover:bg-surface-hover disabled:opacity-50";
   const iconButton =
