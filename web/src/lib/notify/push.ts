@@ -1,4 +1,7 @@
+import { offersReplyAll, type ReplyParticipants } from "@inbox/shared/compose";
+import { parseAddressList } from "@inbox/shared/mime";
 import { firebaseConfig } from "../firebase-config";
+import type { ThreadDetail } from "../thread-detail";
 
 /** The FCM data a notification carries; see `functions/src/lib/notification.ts`. */
 export type PushPayload = {
@@ -33,12 +36,22 @@ export type NotificationContent = {
   };
 };
 
+/** The answer a notification's Reply starts. */
+export type ReplyAnswer = "reply" | "replyAll";
+
 /** The buttons a notification offers. */
-export type NotificationAction = "done" | "reply";
+export type NotificationAction = "done" | ReplyAnswer;
 
 /** What tapping a notification or one of its buttons does. */
 export type ClickPlan =
-  | { kind: "open"; threadId: string }
+  | {
+      kind: "open";
+      threadId: string;
+      /** the answer to start in the thread, or null to only open it */
+      answer: ReplyAnswer | null;
+      /** the notified message, which the answer waits for */
+      messageId: string;
+    }
   | {
       kind: "call";
       threadId: string;
@@ -46,6 +59,17 @@ export type ClickPlan =
     };
 
 const REGION = "us-central1";
+
+/** How long a notification waits to learn whether its Reply is a Reply all. */
+export const REPLY_ANSWER_TIMEOUT_MS = 3_000;
+
+/** Key in the cache's `meta` store of the user's own addresses, which the app keeps for the service worker. */
+export const OWN_ADDRESSES_KEY = "ownAddresses";
+
+/** Address parameter naming the answer a notification's Reply starts. */
+export const ANSWER_PARAM = "answer";
+/** Address parameter naming the notified message that answer waits for. */
+export const ANSWER_MESSAGE_PARAM = "message";
 
 const PAYLOAD_KEYS = [
   "threadId",
@@ -82,11 +106,15 @@ export function parsePush(body: unknown): PushPayload | null {
   };
 }
 
-/** Build the notification for a push, with as many buttons as the platform shows; icons come from `scope`, the app's base URL. */
+/**
+ * Build the notification for a push, with as many buttons as the platform shows; icons come from
+ * `scope`, the app's base URL, and the reply button starts `answer`.
+ */
 export function notificationContent(
   payload: PushPayload,
   maxActions: number,
   scope: string,
+  answer: ReplyAnswer = "reply",
 ): NotificationContent {
   const sender = payload.sender || payload.senderAddress || "Someone";
   const body =
@@ -96,7 +124,7 @@ export function notificationContent(
   const sentAt = Number(payload.sentAt);
   const actions: { action: NotificationAction; title: string }[] = [
     { action: "done", title: "Done" },
-    { action: "reply", title: "Reply" },
+    { action: answer, title: answer === "replyAll" ? "Reply all" : "Reply" },
   ];
   return {
     title: sender,
@@ -113,9 +141,12 @@ export function notificationContent(
   };
 }
 
-/** Decide what a tap does: Done goes to the server, anything else opens the thread. */
+/**
+ * Decide what a tap does: Done goes to the server, Reply or Reply all opens the thread with that
+ * answer started, anything else opens the thread.
+ */
 export function clickPlan(action: string, payload: PushPayload): ClickPlan {
-  const { threadId, actionToken: token } = payload;
+  const { threadId, messageId, actionToken: token } = payload;
   if (action === "done" && token) {
     return {
       kind: "call",
@@ -123,7 +154,52 @@ export function clickPlan(action: string, payload: PushPayload): ClickPlan {
       body: { data: { token, action: "done" } },
     };
   }
-  return { kind: "open", threadId };
+  return { kind: "open", threadId, answer: answerOf(action), messageId };
+}
+
+/** The answer an action or address parameter names, or null. */
+export function answerOf(value: unknown): ReplyAnswer | null {
+  return value === "reply" || value === "replyAll" ? value : null;
+}
+
+/** Reply all when answering the notified message would reach more than one other person, else Reply. */
+export function notificationAnswer(
+  participants: ReplyParticipants | null,
+  ownAddresses: readonly string[],
+): ReplyAnswer {
+  return participants !== null &&
+    ownAddresses.length > 0 &&
+    offersReplyAll(participants, ownAddresses)
+    ? "replyAll"
+    : "reply";
+}
+
+/** Who message `messageId` of a saved thread was from and to, or null when the saved copy doesn't say. */
+export function savedParticipants(
+  saved: ThreadDetail | undefined,
+  messageId: string,
+): ReplyParticipants | null {
+  const headers = saved?.messages.find(
+    (message) => message.id === messageId,
+  )?.headers;
+  if (!headers) return null;
+  const { from, replyTo, to, cc } = headers;
+  return { from, replyTo, to, cc };
+}
+
+/** Who a message was from and to, read from the headers of a Gmail `format=metadata` fetch. */
+export function headerParticipants(
+  headers: readonly { name: string; value: string }[],
+): ReplyParticipants {
+  const header = (name: string) =>
+    headers.find((entry) => entry.name.toLowerCase() === name.toLowerCase())
+      ?.value ?? null;
+  return {
+    from: parseAddressList(header("From")),
+    replyTo: parseAddressList(header("Reply-To")),
+    to: parseAddressList(header("To")),
+    cc: parseAddressList(header("Cc")),
+  };
 }
 
 /** Whether a host is this machine, where the app talks to the Firebase emulators. */
@@ -139,9 +215,18 @@ export function functionUrl(name: string, hostname: string): string {
     : `https://${REGION}-${project}.cloudfunctions.net/${name}`;
 }
 
-/** The app URL that opens a thread. */
-export function threadUrl(scope: string, threadId: string): string {
+/** The app URL that opens a thread, with `answer` started once message `messageId` shows, if given. */
+export function threadUrl(
+  scope: string,
+  threadId: string,
+  answer: ReplyAnswer | null = null,
+  messageId = "",
+): string {
   const url = new URL(scope);
   url.searchParams.set("thread", threadId);
+  if (answer !== null) {
+    url.searchParams.set(ANSWER_PARAM, answer);
+    if (messageId) url.searchParams.set(ANSWER_MESSAGE_PARAM, messageId);
+  }
   return url.href;
 }

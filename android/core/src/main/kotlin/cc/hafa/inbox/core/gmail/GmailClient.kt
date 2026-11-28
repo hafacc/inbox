@@ -171,6 +171,9 @@ private data class GmailForwardingList(val forwardingAddresses: List<GmailForwar
 /** Headers fetched for list rows. */
 private val METADATA_HEADERS = listOf("From", "Subject", "To", "Cc", "Content-Type", "Message-ID", "In-Reply-To", "References")
 
+// The headers a reply's recipients come from.
+private val RECIPIENT_HEADERS = listOf("From", "Reply-To", "To", "Cc")
+
 /** The parts of a `metadata` thread read that list rows use. */
 private const val METADATA_FIELDS = "id,historyId,snippet,messages(id,threadId,labelIds,snippet,historyId,internalDate,payload(mimeType,headers))"
 
@@ -338,6 +341,12 @@ class GmailClient(
         val params = mutableListOf("q" to query, "maxResults" to maxResults.toString())
         pageToken?.let { params += "pageToken" to it }
         return get("/messages?${queryString(params)}")
+    }
+
+    /** One message's `From`, `Reply-To`, `To` and `Cc` headers, and nothing else. */
+    suspend fun getMessageRecipients(id: String): GmailMessage {
+        val params = listOf("format" to "metadata") + RECIPIENT_HEADERS.map { "metadataHeaders" to it } + ("fields" to "id,payload(headers)")
+        return get("/messages/${encode(id)}?${queryString(params)}")
     }
 
     /** One message with its whole MIME tree. */

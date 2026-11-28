@@ -91,7 +91,7 @@ fun joinedGroups(ids: Collection<String>, summaries: Map<String, ThreadSummary>)
 /**
  * One row's summary for a joined group, [members] lead first: the lead's id and subject, the
  * newest member's snippet, senders in order without repeats, the counts added up, the latest dates
- * and history id, every label, unread when any member is, and encrypted when any member is.
+ * and history id, every label, unread and encrypted when any member is, and every member's messages.
  */
 fun joinSummaries(members: List<ThreadSummary>): ThreadSummary {
     val lead = members.first()
@@ -117,6 +117,7 @@ fun joinSummaries(members: List<ThreadSummary>): ThreadSummary {
         labelIds = members.flatMap { it.labelIds }.toSortedSet().toList(),
         unread = members.any { it.unread },
         encrypted = members.any { it.encrypted },
+        gmailMessages = members.flatMap { it.gmailMessages },
     )
 }
 

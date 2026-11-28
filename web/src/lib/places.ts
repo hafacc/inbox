@@ -1,5 +1,11 @@
 import { type ViewStep, viewStep } from "@inbox/shared/back-stack";
 import {
+  ANSWER_MESSAGE_PARAM,
+  ANSWER_PARAM,
+  answerOf,
+  type ReplyAnswer,
+} from "./notify/push";
+import {
   SETTINGS_SECTIONS,
   sameView,
   VIEW_TITLES,
@@ -22,6 +28,9 @@ const PARAMS = [
   SEARCH_PARAM,
   SETTINGS_PARAM,
   THREAD_PARAM,
+  // A notification's Reply, taken once; writing any place drops them.
+  ANSWER_PARAM,
+  ANSWER_MESSAGE_PARAM,
 ];
 
 /** Whether two places show the same view with the same thread open. */
@@ -66,6 +75,16 @@ export function placeFromUrl(url: URL): Place | null {
   }
   if (view === null && thread === null) return null;
   return { view: view ?? { kind: "inbox" }, thread };
+}
+
+/** The answer a notification's Reply asks the address to start, and the message it waits for, or null. */
+export function answerFromUrl(
+  url: URL,
+): { answer: ReplyAnswer; messageId: string } | null {
+  const answer = answerOf(url.searchParams.get(ANSWER_PARAM));
+  return answer === null
+    ? null
+    : { answer, messageId: url.searchParams.get(ANSWER_MESSAGE_PARAM) ?? "" };
 }
 
 /**

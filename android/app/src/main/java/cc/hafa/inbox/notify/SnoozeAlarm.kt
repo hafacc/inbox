@@ -10,6 +10,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import cc.hafa.inbox.InboxApplication
+import cc.hafa.inbox.core.compose.ComposeKind
 import cc.hafa.inbox.core.label.labelPrefsFrom
 import cc.hafa.inbox.core.mail.CATEGORY_NAMES
 import cc.hafa.inbox.core.mail.PINNED_LABEL
@@ -32,6 +33,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -247,13 +250,20 @@ object SnoozeAlarm {
             if (result.ended.isNotEmpty() && !onScreen()) {
                 val session = app.session.value
                 val snoozeAt = if (result.ended.any { todoIdOf(it.itemId) == null }) Notifier.snoozeTime(context) else null
+                // Each thread's Reply or Reply all, learned side by side so many ending at once wait as long as one.
+                val replies = coroutineScope {
+                    result.ended.filter { todoIdOf(it.itemId) == null && it.itemId !in pending.quiet }
+                        .associate { snooze -> snooze.itemId to async { Notifier.replyKind(context, snooze.itemId, "") } }
+                        .mapValues { (_, kind) -> kind.await() }
+                }
                 for (snooze in result.ended) {
                     if (snooze.itemId in pending.quiet) {
                         continue
                     } else if (todoIdOf(snooze.itemId) != null) {
                         Notifier.showTodoSnoozeEnded(context, todoSnoozeEndedContent(snooze, pending.todoTexts[snooze.itemId].orEmpty(), zone))
                     } else if (session?.wokenByMail(snooze.itemId) != true) {
-                        Notifier.showSnoozeEnded(context, snoozeEndedPayload(snooze, session?.summary(snooze.itemId), zone), snoozeAt)
+                        val reply = replies[snooze.itemId] ?: ComposeKind.REPLY
+                        Notifier.showSnoozeEnded(context, snoozeEndedPayload(snooze, session?.summary(snooze.itemId), zone), snoozeAt, reply)
                     }
                 }
             }

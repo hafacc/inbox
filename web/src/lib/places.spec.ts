@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  answerFromUrl,
   type Place,
   placeFromUrl,
   placeStep,
@@ -46,6 +47,29 @@ describe("place addresses", () => {
     const from = new URL("https://inbox.hafa.cc/?label=L&thread=t&utm=x");
     expect(placeUrl(done, from).href).toBe(
       "https://inbox.hafa.cc/?utm=x&view=done",
+    );
+  });
+
+  test("a notification's Reply is read once and dropped from the next address", () => {
+    const tapped = new URL(
+      "https://inbox.hafa.cc/?thread=t1&answer=replyAll&message=m1",
+    );
+    expect(placeFromUrl(tapped)).toEqual({
+      view: { kind: "inbox" },
+      thread: "t1",
+    });
+    expect(answerFromUrl(tapped)).toEqual({
+      answer: "replyAll",
+      messageId: "m1",
+    });
+    expect(
+      placeUrl({ view: { kind: "inbox" }, thread: "t1" }, tapped).href,
+    ).toBe("https://inbox.hafa.cc/?thread=t1");
+    expect(
+      answerFromUrl(new URL("https://inbox.hafa.cc/?thread=t1&answer=x")),
+    ).toBe(null);
+    expect(answerFromUrl(new URL("https://inbox.hafa.cc/?thread=t1"))).toBe(
+      null,
     );
   });
 

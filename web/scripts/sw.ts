@@ -20,13 +20,20 @@ import {
 import {
   clickPlan,
   functionUrl,
+  headerParticipants,
   isLocalHost,
+  notificationAnswer,
   notificationContent,
+  OWN_ADDRESSES_KEY,
   type PushPayload,
   parsePush,
+  REPLY_ANSWER_TIMEOUT_MS,
+  type ReplyAnswer,
+  savedParticipants,
   threadUrl,
 } from "../src/lib/notify/push";
 import { DEVICE_RECORD_KEY, privateKeyOf } from "../src/lib/pgp/device-key";
+import type { ThreadDetail } from "../src/lib/thread-detail";
 
 declare const self: ServiceWorkerGlobalScope & {
   __VERSION: string;
@@ -117,7 +124,30 @@ function signedInUser(): Promise<User | null> {
   return authReady.then((auth) => auth.currentUser);
 }
 
-async function gmailToken(user: User): Promise<string> {
+// Access tokens last an hour; one push asks for one at most once, though decrypting and the reply
+// check both need it.
+const TOKEN_REUSE_MS = 5 * 60 * 1000;
+let lastToken: { uid: string; at: number; token: Promise<string> } | null =
+  null;
+
+function gmailToken(user: User): Promise<string> {
+  if (
+    lastToken !== null &&
+    lastToken.uid === user.uid &&
+    Date.now() - lastToken.at < TOKEN_REUSE_MS
+  ) {
+    return lastToken.token;
+  }
+  const token = fetchGmailToken(user);
+  const entry = { uid: user.uid, at: Date.now(), token };
+  lastToken = entry;
+  token.catch(() => {
+    if (lastToken === entry) lastToken = null;
+  });
+  return token;
+}
+
+async function fetchGmailToken(user: User): Promise<string> {
   const response = await fetch(
     functionUrl("gmailToken", self.location.hostname),
     {
@@ -171,18 +201,73 @@ async function withDecrypted(payload: PushPayload): Promise<PushPayload> {
   return Promise.race([decryptPush(payload, deps), timeout]);
 }
 
+// Reply all or Reply for the notified message, read from the saved copy, else Gmail's headers.
+async function notifiedAnswer(payload: PushPayload): Promise<ReplyAnswer> {
+  const user = await signedInUser();
+  if (!user || !payload.messageId) return "reply";
+  const cache = new Idb(`inbox:${user.uid}`);
+  let own: unknown;
+  let saved: ThreadDetail | undefined;
+  try {
+    [own, saved] = await Promise.all([
+      cache.get("meta", OWN_ADDRESSES_KEY),
+      cache.get("threads", payload.threadId),
+    ]);
+  } finally {
+    await cache.close();
+  }
+  if (!Array.isArray(own) || !own.every((entry) => typeof entry === "string")) {
+    return "reply";
+  }
+  let participants = savedParticipants(saved, payload.messageId);
+  if (participants === null) {
+    const query = ["From", "Reply-To", "To", "Cc"]
+      .map((name) => `metadataHeaders=${encodeURIComponent(name)}`)
+      .join("&");
+    const response = await fetch(
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(payload.messageId)}?format=metadata&${query}`,
+      {
+        headers: { Authorization: `Bearer ${await gmailToken(user)}` },
+        signal: AbortSignal.timeout(REPLY_ANSWER_TIMEOUT_MS),
+      },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = (await response.json()) as {
+      payload?: { headers?: { name: string; value: string }[] };
+    };
+    participants = headerParticipants(body.payload?.headers ?? []);
+  }
+  return notificationAnswer(participants, own);
+}
+
+// Reply all or Reply, settling on Reply when that can't be learned in time.
+function replyAnswer(payload: PushPayload): Promise<ReplyAnswer> {
+  const timeout = new Promise<ReplyAnswer>((resolve) =>
+    setTimeout(() => resolve("reply"), REPLY_ANSWER_TIMEOUT_MS),
+  );
+  const learned = notifiedAnswer(payload).catch((error) => {
+    console.warn("reply all check failed", error);
+    return "reply" as const;
+  });
+  return Promise.race([learned, timeout]);
+}
+
 async function showPush(received: PushPayload): Promise<void> {
   const windows = await windowClients();
   for (const client of windows) client.postMessage({ type: "mail-changed" });
   // The open app shows new mail itself.
   if (windows.some((client) => client.focused)) return;
-  const payload = await withDecrypted(received);
+  const [payload, answer] = await Promise.all([
+    withDecrypted(received),
+    replyAnswer(received),
+  ]);
   const { title, options } = notificationContent(
     payload,
     // Not in TypeScript's lib: only some browsers have it.
     (Notification as typeof Notification & { maxActions?: number })
       .maxActions ?? 2,
     SCOPE,
+    answer,
   );
   await self.registration.showNotification(title, options);
 }
@@ -198,20 +283,28 @@ self.addEventListener("push", (event) => {
   if (payload) event.waitUntil(showPush(payload));
 });
 
-async function openThread(threadId: string): Promise<void> {
+async function openThread(
+  threadId: string,
+  answer: ReplyAnswer | null = null,
+  messageId = "",
+): Promise<void> {
   const windows = await windowClients();
   const existing = windows.find((client) => client.url.startsWith(SCOPE));
   if (existing) {
     await existing.focus();
-    existing.postMessage({ type: "open-thread", threadId });
+    existing.postMessage({ type: "open-thread", threadId, answer, messageId });
   } else {
-    await self.clients.openWindow(threadUrl(SCOPE, threadId));
+    await self.clients.openWindow(
+      threadUrl(SCOPE, threadId, answer, messageId),
+    );
   }
 }
 
 async function runClick(action: string, payload: PushPayload): Promise<void> {
   const plan = clickPlan(action, payload);
-  if (plan.kind === "open") return openThread(plan.threadId);
+  if (plan.kind === "open") {
+    return openThread(plan.threadId, plan.answer, plan.messageId);
+  }
   try {
     const response = await fetch(
       functionUrl("notificationAction", self.location.hostname),

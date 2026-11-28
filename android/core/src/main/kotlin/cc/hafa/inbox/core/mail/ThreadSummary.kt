@@ -63,6 +63,8 @@ data class ThreadSummary(
     val answers: List<String> = emptyList(),
     /** epoch milliseconds of its earliest message, which orders a joined row's threads */
     val firstDate: Long = 0,
+    /** its Gmail messages, drafts marked, oldest first, for whether its row says Draft ([hasDraft]) */
+    val gmailMessages: List<GmailThreadMessage> = emptyList(),
 ) {
     /** The thread as Sent lists it: placed, sorted and dated by its latest message the user sent. */
     fun sentDated(): ThreadSummary = copy(lastDate = sentDate)
@@ -129,6 +131,7 @@ fun summarizeThread(thread: GmailThread): ThreadSummary {
         messageIds = keys.messageIds,
         answers = keys.answers,
         firstDate = keys.firstDate,
+        gmailMessages = messages.map { GmailThreadMessage(it.id, it.isDraft()) },
     )
 }
 
@@ -175,6 +178,7 @@ fun savedSummary(detail: ThreadDetail, labels: Map<String, List<String>>, base: 
         messageIds = joinBase?.messageIds ?: keys.messageIds,
         answers = joinBase?.answers ?: keys.answers,
         firstDate = keys.firstDate,
+        gmailMessages = detail.drafts.map { it.id }.toSet().let { drafts -> all.map { GmailThreadMessage(it.id, it.id in drafts) } },
     )
 }
 

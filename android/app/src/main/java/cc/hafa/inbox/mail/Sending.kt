@@ -2,7 +2,6 @@ package cc.hafa.inbox.mail
 
 import android.content.Context
 import android.util.Log
-import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import cc.hafa.inbox.core.address.ADDRESS_DOMAIN
@@ -13,7 +12,6 @@ import cc.hafa.inbox.core.compose.DraftFile
 import cc.hafa.inbox.core.compose.InvalidAddressError
 import cc.hafa.inbox.core.compose.PendingSend
 import cc.hafa.inbox.core.compose.addressKey
-import cc.hafa.inbox.core.compose.addressProblem
 import cc.hafa.inbox.core.compose.buildProblem
 import cc.hafa.inbox.core.compose.buildMime
 import cc.hafa.inbox.core.compose.composeInput
@@ -113,7 +111,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -650,11 +647,6 @@ class Sending(
         }
     }
 
-    /** Open a composer replying to (or forwarding) [message] of [threadId]; a reply's body starts as [markdown], the caret after it. */
-    fun composeTo(kind: ComposeKind, threadId: String, message: MessageView, markdown: String = "") {
-        show(startSession(kind, threadId, message, markdown))
-    }
-
     /**
      * Answer [message] of [threadId] in the composer (a reply, reply all or forward, by [kind]); a
      * reply or forward this device already started in the row's [rowThreads] opens again as it was.
@@ -672,56 +664,25 @@ class Sending(
                 keepFromDiscard(kept.content.localId)
                 show(ComposeSession(kept.content, ComposeKind.REPLY))
             } else {
-                show(startSession(kind, threadId, message, ""))
+                show(startSession(kind, threadId, message))
             }
         }
     }
 
-    /**
-     * Send [markdown] as a reply to [message] of [threadId] from a notification, once the quote's
-     * images are in, with nothing opened, returning once the send is saved on the device to go out
-     * (with the undo delay). Returns its outbox and local ids, for undo; null when it can't go as is
-     * (no recipient, an address problem, a locked key).
-     */
-    suspend fun replyFromNotification(threadId: String, message: MessageView, markdown: String): Pair<String, String>? {
-        val fetches = mutableListOf<Job>()
-        val session = startSession(ComposeKind.REPLY, threadId, message, markdown, fetches)
-        fetches.joinAll()
-        val recipients = session.to + session.cc + session.bcc
-        if (recipients.isEmpty() || addressProblem(listOf(session.from) + recipients) != null || needsUnlock(session)) return null
-        val outboxId = OutboxStore.newId()
-        val sendAt = System.currentTimeMillis() + SendSuggestions.UNDO_SEND_DELAY_MS
-        val content = session.content().copy(outboxId = outboxId)
-        noticeState.value = SendNotice.Sending(outboxId, content.localId, sendAt)
-        sendingLocal += content.localId
-        saveSend(content, PendingSend(outboxId, sendAt, null, now = true))
-        return outboxId to content.localId
-    }
-
-    // A composer for [kind] on [message], its files' fetches added to [fetches].
-    private fun startSession(
-        kind: ComposeKind,
-        threadId: String,
-        message: MessageView,
-        markdown: String,
-        fetches: MutableList<Job> = mutableListOf(),
-    ): ComposeSession {
+    // A composer for [kind] on [message], its files fetched meanwhile.
+    private fun startSession(kind: ComposeKind, threadId: String, message: MessageView): ComposeSession {
         val localId = newLocalId()
         val content = when (kind) {
             ComposeKind.FORWARD -> forwardDraft(localId, threadId, message, defaultFrom(), signature(), ZoneId.systemDefault())
             ComposeKind.NEW -> DraftContent(localId = localId, from = defaultFrom(), signature = signature())
             else -> replyDraft(localId, threadId, message, senders.value, defaultFrom(), kind == ComposeKind.REPLY_ALL, signature())
         }
-        val reply = kind == ComposeKind.REPLY || kind == ComposeKind.REPLY_ALL
-        val session = ComposeSession(if (reply && markdown.isNotEmpty()) content.copy(markdown = markdown) else content, kind)
-        if (reply && markdown.isNotEmpty()) {
-            session.body.state.selection = TextRange(session.body.state.annotatedString.text.length)
-        }
-        if (reply) fetches += attachQuotedImages(session, message)
+        val session = ComposeSession(content, kind)
+        if (kind == ComposeKind.REPLY || kind == ComposeKind.REPLY_ALL) attachQuotedImages(session, message)
         if (kind == ComposeKind.FORWARD) {
             for (attachment in message.body.attachments) {
                 val file = DraftFile(newFileId(), attachment.filename, attachment.mimeType.ifEmpty { "application/octet-stream" }, attachment.size)
-                fetches += fetchFile(session, file) {
+                fetchFile(session, file) {
                     attachment.data?.let { decoded(it) } ?: attachmentBytes(message.id, attachment.partId, attachment.attachmentId ?: error("no data"))
                 }
             }

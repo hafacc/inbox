@@ -11,22 +11,23 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import cc.hafa.inbox.InboxApplication
 import cc.hafa.inbox.MainActivity
 import cc.hafa.inbox.R
+import cc.hafa.inbox.core.compose.ComposeKind
 import cc.hafa.inbox.core.notify.NotificationContent
 import cc.hafa.inbox.core.notify.PushPayload
 import cc.hafa.inbox.core.notify.notificationContent
 import cc.hafa.inbox.core.notify.notificationSnoozeTime
 import cc.hafa.inbox.core.notify.notificationTag
 import cc.hafa.inbox.core.notify.snoozeActionLabel
-import cc.hafa.inbox.core.send.SendSuggestions
 import cc.hafa.inbox.core.snooze.SnoozeStatsSnapshot
 import cc.hafa.inbox.core.snooze.SnoozeStatsWire
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
@@ -45,32 +46,22 @@ private const val THREAD_TAG_PREFIX = "thread:"
 private const val TAG = "Notifier"
 // How long a notification waits for the account's learned snooze picks.
 private const val STATS_WAIT_MS = 3_000L
+// How long a notification waits to learn whether its Reply is a Reply all.
+private const val REPLY_KIND_WAIT_MS = 3_000L
 
 /** Builds and posts mail notifications and snooze reminders, each on its own channel and in its own group. */
 object Notifier {
     /** Intent extra naming the thread to open. */
     const val EXTRA_THREAD_ID = "threadId"
 
-    /** Intent extra asking for the reply box. */
-    const val EXTRA_REPLY = "reply"
+    /** Intent extra naming the answer to open in the thread: a [ComposeKind] name, absent for none. */
+    const val EXTRA_ANSWER = "answer"
 
-    /** Intent extra with text the reply box starts with. */
-    const val EXTRA_REPLY_TEXT = "replyText"
-
-    /** Intent extra naming the message a notification is about. */
+    /** Intent extra naming the notified message the answer waits for, absent for none. */
     const val EXTRA_MESSAGE_ID = "messageId"
 
     /** Intent extra with the time Snooze snoozes to, epoch milliseconds. */
     const val EXTRA_SNOOZE_AT = "snoozeAt"
-
-    /** Intent extra naming the outbox doc of a send to take back. */
-    const val EXTRA_UNDO_OUTBOX = "undoOutboxId"
-
-    /** Intent extra naming the draft (on this device) of a send to take back. */
-    const val EXTRA_UNDO_LOCAL = "undoLocalId"
-
-    /** The inline reply's text in a Reply action's results. */
-    const val KEY_REPLY_TEXT = "replyText"
 
     /** Whether the user lets the app post notifications. */
     fun allowed(context: Context): Boolean =
@@ -87,12 +78,12 @@ object Notifier {
         )
     }
 
-    private fun openIntent(context: Context, threadId: String, reply: Boolean, text: String = ""): PendingIntent {
+    private fun openIntent(context: Context, threadId: String, answer: ComposeKind? = null, messageId: String = ""): PendingIntent {
         val intent = Intent(context, NotificationOpenActivity::class.java)
-            .setAction(if (reply) "reply:$threadId" else "open:$threadId")
+            .setAction(if (answer != null) "reply:$threadId" else "open:$threadId")
             .putExtra(EXTRA_THREAD_ID, threadId)
-            .putExtra(EXTRA_REPLY, reply)
-            .putExtra(EXTRA_REPLY_TEXT, text)
+            .apply { answer?.let { putExtra(EXTRA_ANSWER, it.name) } }
+            .apply { if (answer != null && messageId.isNotEmpty()) putExtra(EXTRA_MESSAGE_ID, messageId) }
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
@@ -119,6 +110,21 @@ object Notifier {
         return notificationSnoozeTime(stats, Instant.now(), ZoneId.systemDefault())
     }
 
+    /**
+     * The answer a notification's Reply opens on [threadId]: Reply all when the message it is about
+     * ([messageId], else the thread's newest) reaches more than one other person, as the thread's
+     * own buttons decide; Reply when that can't be learned in time.
+     */
+    suspend fun replyKind(context: Context, threadId: String, messageId: String): ComposeKind {
+        val app = context.applicationContext as? InboxApplication
+        val kind = if (app?.authManager?.currentUser?.value == null) {
+            null
+        } else {
+            withTimeoutOrNull(REPLY_KIND_WAIT_MS) { app.session.filterNotNull().first().notificationReplyKind(threadId, messageId) }
+        }
+        return kind ?: ComposeKind.REPLY
+    }
+
     private suspend fun storedStats(uid: String): SnoozeStatsSnapshot? =
         try {
             withTimeoutOrNull(STATS_WAIT_MS) {
@@ -132,15 +138,18 @@ object Notifier {
             null
         }
 
-    /** Post the notification for a push, with Done, Snooze (until [snoozeAt], when there is one) and Reply. */
-    fun show(context: Context, payload: PushPayload, snoozeAt: Long?) =
-        showThread(context, payload.threadId, payload.messageId, notificationContent(payload), CHANNEL_ID, MAIL_GROUP, snoozeAt)
+    /**
+     * Post the notification for a push, with Done, Snooze (until [snoozeAt], when there is one) and
+     * Reply or Reply all ([reply]), which opens the thread with that answer in the composer.
+     */
+    fun show(context: Context, payload: PushPayload, snoozeAt: Long?, reply: ComposeKind) =
+        showThread(context, payload.threadId, payload.messageId, notificationContent(payload), CHANNEL_ID, MAIL_GROUP, snoozeAt, reply)
 
     /**
-     * Post the phone's own notification for a snooze that ended, with Done, Snooze and Reply. Done
-     * goes through the app's queue, as a push's does, so it needs no token from the server.
+     * Post the phone's own notification for a snooze that ended, with Done, Snooze and Reply or Reply
+     * all. Done goes through the app's queue, as a push's does, so it needs no token from the server.
      */
-    fun showSnoozeEnded(context: Context, payload: PushPayload, snoozeAt: Long?) =
+    fun showSnoozeEnded(context: Context, payload: PushPayload, snoozeAt: Long?, reply: ComposeKind) =
         showThread(
             context,
             payload.threadId,
@@ -149,6 +158,7 @@ object Notifier {
             REMINDER_CHANNEL_ID,
             REMINDER_GROUP,
             snoozeAt,
+            reply,
         )
 
     private fun showThread(
@@ -159,24 +169,18 @@ object Notifier {
         channel: String,
         group: String,
         snoozeAt: Long?,
+        reply: ComposeKind,
     ) {
         if (!allowed(context)) return
         ensureChannel(context)
-        val builder = base(context, content, openIntent(context, threadId, reply = false), channel)
+        val builder = base(context, content, openIntent(context, threadId), channel)
         if (content.canDone) {
             builder.addAction(0, "Done", NotificationActions.donePendingIntent(context, threadId))
         }
         snoozeAt?.let { at ->
             builder.addAction(0, snoozeActionLabel(at, Instant.now(), ZoneId.systemDefault()), NotificationActions.snoozePendingIntent(context, threadId, at))
         }
-        val replyInput = RemoteInput.Builder(KEY_REPLY_TEXT).setLabel("Reply").build()
-        builder.addAction(
-            NotificationCompat.Action.Builder(0, "Reply", NotificationActions.replyPendingIntent(context, threadId, messageId))
-                .addRemoteInput(replyInput)
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-                .setShowsUserInterface(false)
-                .build(),
-        )
+        builder.addAction(0, if (reply == ComposeKind.REPLY_ALL) "Reply all" else "Reply", openIntent(context, threadId, reply, messageId))
         post(context, content.tag, builder, group)
     }
 
@@ -190,47 +194,7 @@ object Notifier {
         if (!allowed(context)) return
         ensureChannel(context)
         val content = NotificationContent(title, "Tap to open the thread.", tag, null, canDone = false)
-        post(context, tag, base(context, content, openIntent(context, threadId, reply = false)).setSilent(true), MAIL_GROUP)
-    }
-
-    /** Show a thread's reply on its way while it is saved, in place of its notification, quietly. */
-    fun showReplySaving(context: Context, threadId: String, text: String) {
-        if (!allowed(context)) return
-        ensureChannel(context)
-        val content = NotificationContent("Sending your reply…", text, notificationTag(threadId), null, canDone = false)
-        post(context, content.tag, base(context, content, openIntent(context, threadId, reply = false)).setSilent(true), null)
-    }
-
-    /**
-     * Show a reply going out, with Undo until it goes; Undo takes the send back and opens the draft
-     * in the app. It goes by itself when the undo time is up.
-     */
-    fun showReplySending(context: Context, threadId: String, text: String, outboxId: String, localId: String) {
-        if (!allowed(context)) return
-        ensureChannel(context)
-        val tag = notificationTag(threadId)
-        val content = NotificationContent("Sending your reply…", text, tag, null, canDone = false)
-        val undo = Intent(context, NotificationOpenActivity::class.java)
-            .setAction("undo:$outboxId")
-            .putExtra(EXTRA_THREAD_ID, threadId)
-            .putExtra(EXTRA_UNDO_OUTBOX, outboxId)
-            .putExtra(EXTRA_UNDO_LOCAL, localId)
-        val undoIntent = PendingIntent.getActivity(context, 0, undo, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val builder = base(context, content, openIntent(context, threadId, reply = false))
-            .setSilent(true)
-            .setTimeoutAfter(SendSuggestions.UNDO_SEND_DELAY_MS)
-            .addAction(0, "Undo", undoIntent)
-        post(context, tag, builder, null)
-    }
-
-    /** Show that a reply from a notification couldn't go; Open starts a reply in the app with [text]. */
-    fun showReplyFailed(context: Context, threadId: String, text: String) {
-        if (!allowed(context)) return
-        ensureChannel(context)
-        val tag = notificationTag(threadId)
-        val content = NotificationContent("Couldn't send your reply", text, tag, null, canDone = false)
-        val open = openIntent(context, threadId, reply = true, text = text)
-        post(context, tag, base(context, content, open).setSilent(true).addAction(0, "Open", open), MAIL_GROUP)
+        post(context, tag, base(context, content, openIntent(context, threadId)).setSilent(true), MAIL_GROUP)
     }
 
     /**
@@ -240,7 +204,7 @@ object Notifier {
     fun showTodoSnoozeEnded(context: Context, content: NotificationContent) {
         if (!allowed(context)) return
         ensureChannel(context)
-        val builder = base(context, content, openIntent(context, content.tag, reply = false), REMINDER_CHANNEL_ID)
+        val builder = base(context, content, openIntent(context, content.tag), REMINDER_CHANNEL_ID)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .addAction(0, "Done", NotificationActions.donePendingIntent(context, content.tag))
         post(context, content.tag, builder, REMINDER_GROUP)
@@ -251,7 +215,7 @@ object Notifier {
         if (!allowed(context)) return
         ensureChannel(context)
         val content = NotificationContent("Couldn't mark as done", "Tap to open the todo.", tag, null, canDone = false)
-        val builder = base(context, content, openIntent(context, tag, reply = false), REMINDER_CHANNEL_ID).setSilent(true)
+        val builder = base(context, content, openIntent(context, tag), REMINDER_CHANNEL_ID).setSilent(true)
         post(context, tag, builder, REMINDER_GROUP)
     }
 
