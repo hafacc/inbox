@@ -18,10 +18,18 @@ permissions:
   contents: read
 
 jobs:
+  # Started from another branch, this fails and nothing else runs: the push below
+  # could fast-forward main onto that branch.
+  main-only:
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Start this from main, not ${GITHUB_REF_NAME}."
+          exit 1
+
   test:
-    # run from another branch, the push below could fast-forward main onto that branch; checked
-    # before the tests, and skipped tests skip the cut too
-    if: github.ref == 'refs/heads/main'
+    needs: main-only
     uses: ./.github/workflows/android-tests.yml
 
   cut:
