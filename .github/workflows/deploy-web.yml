@@ -12,9 +12,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Started from another branch, nothing runs.
+  # Started from another branch, this fails and nothing else runs.
+  main-only:
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Start this from main, not ${GITHUB_REF_NAME}."
+          exit 1
+
   test:
-    if: github.ref == 'refs/heads/main'
+    needs: main-only
     uses: ./.github/workflows/web-tests.yml
 
   # No base path: the custom domain serves the app at its root. The Firebase web config is
