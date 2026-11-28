@@ -80,4 +80,11 @@ class ThreadDraftsFixturesTest {
             assertEquals(case["name"] as String, expected, heldDraftStates(kept, ids(case["thrown"]), ids(case["sending"])))
         }
     }
+
+    @Test
+    fun hasDraft() {
+        for (case in Fixtures.cases(Fixtures.threadDrafts, "hasDraft")) {
+            assertEquals(case["name"] as String, case["expect"] as Boolean, hasDraft(messages(case["messages"]), local(case["local"]), outbox(case["outbox"])))
+        }
+    }
 }

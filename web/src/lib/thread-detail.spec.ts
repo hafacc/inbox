@@ -6,6 +6,7 @@ import {
   holdsThread,
   joinDetails,
   relabelDetail,
+  rowHasDraft,
   savedSummary,
   threadDetail,
   threadItems,
@@ -133,6 +134,32 @@ test("a sent message Gmail has replaces the one being sent", () => {
   });
   const items = threadItems(detail, [local("a", "d1", "sending")]);
   expect(items.map((item) => item.kind)).toEqual(["message", "message"]);
+});
+
+test("a row says Draft for Gmail's draft or this device's, in any thread it stands for", () => {
+  const plainThread = summarizeThread({
+    id: "t",
+    messages: [plain("m1", 1000)],
+  });
+  const drafted = summarizeThread({
+    id: "t",
+    messages: [plain("m1", 1000), plain("d1", 2000, true)],
+  });
+  expect(rowHasDraft(plainThread, ["t"], [])).toBe(false);
+  expect(rowHasDraft(drafted, ["t"], [])).toBe(true);
+  expect(rowHasDraft(drafted, ["t"], [local("a", "d1", "deleted")])).toBe(
+    false,
+  );
+  expect(rowHasDraft(drafted, ["t"], [], new Set(["d1"]))).toBe(false);
+  expect(rowHasDraft(plainThread, ["t"], [local("a", null, "draft")])).toBe(
+    true,
+  );
+  expect(rowHasDraft(plainThread, ["t"], [local("a", null, "sending")])).toBe(
+    false,
+  );
+  const reply = local("a", null, "draft", "split");
+  expect(rowHasDraft(plainThread, ["t"], [reply])).toBe(false);
+  expect(rowHasDraft(plainThread, ["t", "split"], [reply])).toBe(true);
 });
 
 function encrypted(

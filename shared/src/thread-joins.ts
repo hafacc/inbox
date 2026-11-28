@@ -3,8 +3,9 @@
 // back to the thread it answers and shows them as one row. Gmail itself stays split. Web and Android
 // (:core ThreadJoins.kt) both run shared/testdata/thread-join-fixtures.json.
 
-// Imports with `.js` and only from `wake`: functions/ (NodeNext) compiles this in for Done from a
-// notification (`answeredSearch`).
+// Imports with `.js`, and code only from `wake`: functions/ (NodeNext) compiles this in for Done
+// from a notification (`answeredSearch`).
+import type { GmailThreadMessage } from "./thread-drafts.js";
 import { compareHistoryIds } from "./wake.js";
 
 /** Most `Message-ID`s the search for the threads an encrypted reply answers names. */
@@ -115,12 +116,14 @@ export type JoinSummary = {
   labelIds: readonly string[];
   /** whether any of its messages is unread */
   unread: boolean;
+  /** its Gmail messages, drafts marked, oldest first */
+  gmailMessages: readonly GmailThreadMessage[];
 };
 
 /**
  * One row's summary for a joined group, `members` lead first: the lead's id and subject, the
  * newest member's snippet, senders in order without repeats, the counts added up, the latest dates
- * and history id, every label, and unread when any member is.
+ * and history id, every label, unread when any member is, and every member's messages.
  */
 export function joinSummaries<Summary extends JoinSummary>(
   members: readonly Summary[],
@@ -152,6 +155,7 @@ export function joinSummaries<Summary extends JoinSummary>(
     sentDate: Math.max(...members.map((member) => member.sentDate)),
     labelIds: [...new Set(members.flatMap((member) => member.labelIds))].sort(),
     unread: members.some((member) => member.unread),
+    gmailMessages: members.flatMap((member) => member.gmailMessages),
   };
 }
 

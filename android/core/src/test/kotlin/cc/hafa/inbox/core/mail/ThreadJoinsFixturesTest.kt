@@ -39,6 +39,10 @@ class ThreadJoinsFixturesTest {
             labelIds = strings(summary["labelIds"]),
             unread = summary["unread"] as Boolean,
             sentDate = long(summary["sentDate"]),
+            gmailMessages = (summary["gmailMessages"] as List<*>).map { entry ->
+                val message = entry as Map<*, *>
+                GmailThreadMessage(message["id"] as String, message["draft"] as Boolean)
+            },
         )
     }
 

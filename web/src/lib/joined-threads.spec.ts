@@ -49,6 +49,7 @@ function summary(
     unread: false,
     messageIds: [`<${id}@x>`],
     firstDate: NOW - hoursAgo * HOUR,
+    gmailMessages: [],
     ...extra,
   };
 }

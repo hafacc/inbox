@@ -85,6 +85,21 @@ export function threadEntries(
   return entries;
 }
 
+/**
+ * Whether a thread's row says it has a draft: what its open thread shows (`threadEntries`) holds a
+ * draft, Gmail's or this device's, and not one being sent.
+ */
+export function hasDraft(
+  messages: readonly GmailThreadMessage[],
+  local: readonly LocalThreadDraft[],
+  outbox: ReadonlySet<string> = new Set(),
+): boolean {
+  return threadEntries(messages, local, outbox).some(
+    (entry) =>
+      entry.kind === "draft" || (entry.kind === "local" && !entry.sending),
+  );
+}
+
 function shows(draft: LocalThreadDraft, outbox: ReadonlySet<string>): boolean {
   if (draft.state === "deleted") return false;
   return (

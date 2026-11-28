@@ -6,6 +6,7 @@ import {
   type GmailThreadMessage,
   type HeldDraftState,
   type HeldDraftsInput,
+  hasDraft,
   heldDraftStates,
   type LocalThreadDraft,
   type ThreadEntry,
@@ -30,6 +31,13 @@ type Fixtures = {
     expect: string | null;
   }[];
   held: (HeldDraftsInput & { name: string; expect: HeldDraftState[] })[];
+  hasDraft: {
+    name: string;
+    messages: GmailThreadMessage[];
+    local: LocalThreadDraft[];
+    outbox?: string[];
+    expect: boolean;
+  }[];
 };
 
 const fixtures: Fixtures = JSON.parse(
@@ -80,6 +88,20 @@ describe("heldDraftStates (must match Android)", () => {
   for (const { name, expect: expected, ...input } of fixtures.held) {
     test(name, () => {
       expect(heldDraftStates(input)).toEqual(expected);
+    });
+  }
+});
+
+describe("hasDraft (must match Android)", () => {
+  for (const fixture of fixtures.hasDraft) {
+    test(fixture.name, () => {
+      expect(
+        hasDraft(
+          fixture.messages,
+          fixture.local,
+          new Set(fixture.outbox ?? []),
+        ),
+      ).toBe(fixture.expect);
     });
   }
 });

@@ -39,7 +39,7 @@
     class={[ROW, "text-left hover:bg-surface-muted transition-colors"]}
   >
     <span class={SPACE}></span>
-    <span class={[WORD, "text-snooze"]}>Draft</span>
+    <span class={[WORD, "text-danger"]}>Draft</span>
     <span class="flex-1 min-w-0 truncate text-text-secondary max-sm:text-[13px]"
       >{snippet || "(empty)"}</span
     >
