@@ -325,12 +325,12 @@
   {#each sections as section (section.key)}
     <section aria-label={section.title} class="mb-2">
       <h2
-        class="h-12 flex items-end pb-2 px-1 text-[13px] font-semibold text-text-secondary"
+        class="h-12 flex items-end pb-2 px-4 text-[13px] font-semibold text-text-secondary"
       >
         {section.title}
       </h2>
       <ul
-        class="flex flex-col gap-px bg-border border border-border rounded-xl overflow-hidden"
+        class="flex flex-col gap-px bg-border border border-border rounded-card overflow-hidden"
       >
         {#each section.items as item (item.key)}
           {#if item.kind === "held"}

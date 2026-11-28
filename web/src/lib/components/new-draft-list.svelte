@@ -19,18 +19,18 @@
 </script>
 
 {#if hub.newDrafts.length > 0}
-  <div class="h-9 flex items-end px-1.5 pb-2.5">
+  <div class="h-9 flex items-end px-5 pb-2.5">
     <h2 class="text-[13px] font-semibold text-text-secondary">
       Not in Gmail yet
     </h2>
   </div>
-  <ul class="mb-4 flex flex-col rounded-[18px] bg-surface shadow-card">
+  <ul class="mb-4 flex flex-col rounded-card bg-surface shadow-card">
     {#each hub.newDrafts as draft (draft.localId)}
       {@const first = draft.to[0] ??
         draft.cc[0] ??
         draft.bcc[0] ?? { name: "", email: "?" }}
       <li
-        class="border-t border-separator first:border-t-0 first:rounded-t-[18px] last:rounded-b-[18px]"
+        class="border-t border-separator first:border-t-0 first:rounded-t-card last:rounded-b-card"
       >
         <button
           type="button"

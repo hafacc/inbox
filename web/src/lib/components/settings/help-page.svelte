@@ -12,7 +12,7 @@
 
   const hub = getComposeHub();
 
-  const card = "rounded-[22px] bg-surface shadow-card p-5";
+  const card = "rounded-panel bg-surface shadow-card p-5";
 </script>
 
 <h1 class="h-16 flex items-center text-xl font-semibold tracking-[-0.01em]">

@@ -17,7 +17,7 @@
   type Opened = { kind: "open"; key: string; row: Row };
 
   const JOINED =
-    "border-t border-separator first:border-t-0 first:rounded-t-[18px] last:rounded-b-[18px]";
+    "border-t border-separator first:border-t-0 first:rounded-t-card last:rounded-b-card";
   // The row an open email grows out of and shrinks back into.
   const ROW_HEIGHT = 56;
 
@@ -80,7 +80,7 @@
   {:else}
     <div class="relative">
       {#each shownBuckets as bucket (bucket.label)}
-        <div class="h-14 flex items-end gap-2 px-1.5 pb-2.5">
+        <div class="h-14 flex items-end gap-2 px-5 pb-2.5">
           <h2 class="text-[13px] font-semibold text-text-secondary">
             {bucket.label}
           </h2>
@@ -99,7 +99,7 @@
           {:else}
             <div
               class={[
-                "flex flex-col rounded-[18px] bg-surface shadow-card transition-opacity duration-200",
+                "flex flex-col rounded-card bg-surface shadow-card transition-opacity duration-200",
                 mail.openId !== null && "opacity-45",
               ]}
             >

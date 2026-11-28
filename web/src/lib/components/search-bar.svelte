@@ -550,11 +550,11 @@
       id="search-completions"
       role="listbox"
       aria-label={heading}
-      class="absolute top-12 left-0 z-30 w-[320px] p-2 rounded-[20px] bg-surface-raised shadow-pop animate-rise"
+      class="absolute top-12 left-0 z-30 w-[320px] p-2 rounded-raised bg-surface-raised shadow-pop animate-rise"
     >
       <div
         aria-hidden="true"
-        class="h-7 flex items-center px-2 text-[13px] font-semibold text-text-secondary"
+        class="h-7 flex items-center px-2.5 text-[13px] font-semibold text-text-secondary"
       >
         {heading}
       </div>
@@ -616,11 +616,11 @@
       id="search-recent"
       role="listbox"
       aria-label="Recent searches"
-      class="absolute top-12 left-0 z-30 w-[min(360px,calc(100vw-2rem))] p-2 rounded-[20px] bg-surface-raised shadow-pop animate-rise"
+      class="absolute top-12 left-0 z-30 w-[min(360px,calc(100vw-2rem))] p-2 rounded-raised bg-surface-raised shadow-pop animate-rise"
     >
       <div
         aria-hidden="true"
-        class="h-7 flex items-center px-2 text-[13px] font-semibold text-text-secondary"
+        class="h-7 flex items-center px-2.5 text-[13px] font-semibold text-text-secondary"
       >
         Recent searches
       </div>

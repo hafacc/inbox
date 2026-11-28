@@ -287,6 +287,12 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
 - **Important:** Gmail's own `IMPORTANT` label, shown as a small marker in the theme's accent color by the sender and set
   or cleared from the open thread (on a phone: the marker beside the subject in its top bar; on a wide web screen: its
   header button; `+` / `-`) through `threads.modify`, queued like any label change.
+- **Draft:** a thread's row says "Draft" in the theme's danger red after its senders, as Gmail does, exactly when its
+  open thread would show a draft line: a Gmail draft (the `DRAFT` label) or one this device holds, but not one being
+  sent or one the Outbox holds (`hasDraft`, `shared/src/thread-drafts.ts`; fixtures in
+  `shared/testdata/thread-draft-fixtures.json`). The row reads its messages' draft marks from its summary, so it costs
+  no extra Gmail call. A reply open in the thread's composer counts too, and a joined row counts each of its threads.
+  The senders are cut short first, so the word always shows. A bundle's row doesn't say it; its threads do.
 - **Delete:** moves the thread to Gmail's trash: adds `TRASH` and takes `INBOX` off through `threads.modify`, queued
   like any label change, and drops any snooze, with the usual undo ("Moved to trash"). A thread in the trash offers
   Move to inbox instead (takes `TRASH` off, puts `INBOX` back). From the open thread, or `#` on it or a focused
@@ -305,8 +311,9 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
   sides while the button shows, its text wrapping to two lines; the button never moves for it. With
   no Compose button on screen the bar may take the full width, less the margins. While an open thread's or
   the selection's round corner button shows, the bar sits above that button, never under it.
-- **Reply on a phone** opens the full composer, as Reply all does (a reply started on the device
-  opens again as it was); there is no short reply field under the thread there. Reply, Reply all
+- **Reply** opens the full composer on every width, as Reply all and Forward do (a reply started on
+  the device opens again as it was); there is no short reply field under the thread. Under the last
+  message an open thread shows Reply, Reply all and Forward buttons. On a phone, Reply, Reply all
   and Forward open the full-screen composer a new message uses, over the thread (the web at phone
   width too, rather than inside the thread card), so they can be parked like it (see "Parking a
   message on a phone"). Opening an email on a phone always shows the email: a reply parked in the
@@ -904,7 +911,7 @@ All sends go one way:
    cursor. TalkBack lists Open link, Edit link and Remove link among the field's actions. Web runs
    Tiptap's commands (`rich-doc.ts`), Android the same edits on a line's runs (`:core`
    `compose/RichLinks.kt`); both pass the `links` cases of `rich-fixtures.json`. The HTML part comes from the rich text; the plain-text part is it as markdown,
-   markers back in, with the signature after a `-- ` line. A reply
+   markers back in, with the signature after a `-- ` line (its self-named links bare, as the body's). A reply
    quotes the message it answers below the signature, the way Gmail does: "On Mon, Nov 2, 2026 at
    11:50, Maya Chen <maya.chen@gmail.example.com> wrote:" (24-hour), then the original in Gmail's
    `gmail_quote` blockquote in HTML (so Gmail folds it) and as `> ` lines in plain text. Clients
@@ -1199,14 +1206,24 @@ result. Nothing else is offered afterwards.
 ### Notifications
 
 FCM to every device in `users/{uid}/devices` — Android natively, the web app through its service
-worker. On the web, notifications carry Done (runs without opening the app) and Reply (opens the
-thread). On Android they carry Done, Snooze (to the first time the snooze sheet suggests, named on
-the button, e.g. "Snooze until 18:00"; no button while the sheet has no learned suggestion) and an
-inline Reply, all working with the app closed: the
-reply goes to the thread's last message through the drafts and outbox like any send, with the 10 s
-undo shown on the notification; when it can't go, a notification says so and opens a reply with the
-text. Android groups new mail and reminders apart (each its own channel and summary). While the app
-is on screen it refreshes instead of notifying. Gmail's watch only reports changes that touch
+worker. On the web, notifications carry Done (runs without opening the app) and Reply. On Android
+they carry Done, Snooze (to the first time the snooze sheet suggests, named on the button, e.g.
+"Snooze until 18:00"; no button while the sheet has no learned suggestion), both working with the
+app closed, and Reply. On both, Reply opens the app on the thread with the full composer already
+answering its last message, as the thread's own Reply button does (a reply this device already
+started in the thread opens again instead). The button says Reply all, and opens a reply all, when
+the message it is about reaches more than one other person (`offersReplyAll`, the rule the
+thread's buttons use, with the user's own addresses as the composer's From list has them). Each
+device reads that message's `From`, `Reply-To`, `To` and `Cc` as it posts the notification, from
+its saved copy, else from Gmail (`format=metadata`), waiting up to 3 s before settling on Reply.
+The web app keeps the user's own addresses in its on-device cache (`ownAddresses` in the `meta`
+store) for the service worker, which has no settings of its own; without them it says Reply. On
+the web, Reply focuses an open app tab and opens the thread there, else opens a tab at
+`/?thread=<id>&answer=<reply|replyAll>&message=<id>` (the app drops `answer` and `message` from the
+address once read); then, on both platforms, the composer waits up to 5 s for the notified
+message to show in the thread, so it doesn't answer an older saved copy, and answers the thread
+as it is after that. Android groups new mail and reminders apart (each its own channel and
+summary). While the app is on screen it refreshes instead of notifying. Gmail's watch only reports changes that touch
 `INBOX`; other changes are read from history at the next push.
 
 An Android notification goes once its thread is opened, done, snoozed or read in the app, or once
@@ -1347,7 +1364,11 @@ of our code to be up.
   `filter-fixtures.json`); Cancel drops a change. Leaving a label's
   edit (Back in Android's label editor, Escape in a web rename) keeps the change the same way,
   while a new label is made only by its Create button: leaving the form drops it, on both. The
-  signature saves as it is typed.
+  signature saves as it is typed. It is typed in the composer's editor (web `rich-editor.svelte`,
+  Android `RichBodyField`), so bold and italic show in place with no `*` or `_` markers and no
+  preview; Bold and Italic buttons sit by it (beside its heading in web's Settings › General, under
+  the note on Android's Signature screen), and ⌘B/Ctrl+B and ⌘I/Ctrl+I work on web as in the
+  composer. It is stored as this app's markdown, read with bare addresses as links.
 - Labels: create, rename, color, nest (`labels.*`). A rename carries the todos' tags along, and a
   label's list shows the todos (and their emails) whose tags name it ("Todos", Tags and labels).
 - Per-label settings live in `users/{uid}/labelPrefs/{labelId}` (`shared/src/label-prefs.ts`, fixtures in

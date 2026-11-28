@@ -77,9 +77,9 @@
           open = false;
         },
       })}
-      class="absolute bottom-full mb-2 left-0 w-56 rounded-[20px] bg-surface-raised shadow-pop z-30 animate-rise p-2 flex flex-col gap-2"
+      class="absolute bottom-full mb-2 left-0 w-56 rounded-raised bg-surface-raised shadow-pop z-30 animate-rise p-2 flex flex-col gap-2"
     >
-      <div class="px-2 pt-1 text-xs text-text-secondary truncate">
+      <div class="px-2.5 pt-1 text-xs text-text-secondary truncate">
         {mail.email}
       </div>
       <ThemeSegmented />
@@ -95,7 +95,7 @@
           title={notifications.status === "blocked"
             ? "Allow notifications for this site in the browser's settings"
             : undefined}
-          class="w-full h-9 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover disabled:hover:bg-transparent transition-colors"
+          class="w-full h-10 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover disabled:hover:bg-transparent transition-colors"
         >
           {#if notifications.status === "on"}
             <Bell class="w-4 h-4 text-text-secondary" aria-hidden="true" />
@@ -121,7 +121,7 @@
           open = false;
           onSettings();
         }}
-        class="w-full h-9 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover transition-colors"
+        class="w-full h-10 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover transition-colors"
       >
         <IndicatorDot
           show={addressTrouble !== null}
@@ -138,7 +138,7 @@
           open = false;
           onSignOut();
         }}
-        class="w-full h-9 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover transition-colors"
+        class="w-full h-10 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover transition-colors"
       >
         <LogOut class="w-4 h-4 text-text-secondary" aria-hidden="true" />
         Sign out

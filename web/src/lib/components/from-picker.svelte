@@ -60,7 +60,7 @@
       })}
       role="menu"
       aria-label="Send as"
-      class="absolute z-40 top-full left-0 mt-1 w-[340px] p-2 rounded-[22px] bg-surface-raised shadow-pop animate-rise flex flex-col gap-0.5"
+      class="absolute z-40 top-full left-0 mt-1 w-[340px] p-2 rounded-raised bg-surface-raised shadow-pop animate-rise flex flex-col gap-0.5"
     >
       <div
         class="h-8 flex items-center px-2.5 text-[13px] font-semibold text-text-secondary"

@@ -344,7 +344,7 @@
             fit: true,
           })}
           {@attach focusFirst}
-          class="absolute z-30 right-0 top-full mt-2 w-64 overflow-y-auto p-2 flex flex-col rounded-[20px] bg-surface-raised shadow-pop animate-rise"
+          class="absolute z-30 right-0 top-full mt-2 w-64 overflow-y-auto p-2 flex flex-col rounded-raised bg-surface-raised shadow-pop animate-rise"
         >
           {#each collapsed as action (action)}
             {@const key = threadActionKey(action)}
@@ -352,7 +352,7 @@
               type="button"
               role="menuitem"
               onclick={() => pick(action)}
-              class="w-full h-9 shrink-0 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover outline-none transition-colors"
+              class="w-full h-10 shrink-0 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover outline-none transition-colors"
             >
               <span class="text-text-secondary">
                 {@render face(action, "w-4 h-4")}

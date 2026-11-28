@@ -92,7 +92,7 @@
   {onKey}
   onkeydown={(event) => event.stopPropagation()}
   anchored={(above) => [
-    "absolute z-30 right-0 rounded-[20px] bg-surface-raised shadow-pop animate-rise",
+    "absolute z-30 right-0 rounded-raised bg-surface-raised shadow-pop animate-rise",
     // Sized by its content, not by the button it hangs from (its containing block).
     mail.snoozeMenuStep === "menu"
       ? "w-[296px]"

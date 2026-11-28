@@ -109,16 +109,16 @@ All of this shows only when Show todos is on: `users/{uid}.settings.showTodos`, 
 as on.
 
 - **Inbox list:** active todos sit among threads, each its own row, placed in the time sections by
-  the time their key starts with; pinned todos join starred threads in Pinned. A todo row: a round
-  check, the text with inline styles and tag chips, a repeat line when it repeats. A "Todos" view in
+  the time their key starts with; pinned todos join starred threads in Pinned. A todo row: a select
+  dot, the text with inline styles and tag chips, a repeat line when it repeats. A "Todos" view in
   the sidebar shows todos only, in latr's order.
 - **Snoozed** todos with snoozed threads, by wake time; the same snooze menu.
 - **Done** todos with done mail. Done on a repeating todo makes the next copy. Undo, 5 seconds, one
   slot, shared with mail actions.
 - **Compose a todo:** "New todo" under Compose (`n`); a row opens at the top of the inbox for
   typing, and Enter leaves it open for the next one.
-- **Search:** todos searched on the device (text with markers removed, as latr does) above mail
-  results; `is:todo` / `-is:todo`; tag completion after `#`.
+- **Search:** todos searched on the device (text with markers removed, as latr does), mixed in
+  with mail results by date; `is:todo` / `-is:todo`; tag completion after `#`.
 - **Notifications:** when a todo's snooze ends, inbox's Android app notifies the same way it does for
   threads (`meta/snoozeWaits` is already generic over items).
 
