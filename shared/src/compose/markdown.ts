@@ -34,7 +34,7 @@ export function markdownToText(source: string): string {
  *
  * HTML: `<div dir="auto">` + body (`bodyHtml`, the editor's HTML of it, when given) + `</div>`, then `<div class="signature">` + signature + `</div>`,
  * then for a reply `<br>` and `quoteHtml(quote)`.
- * Text: body (`plainLinks`: a link whose text is its address as that bare address), then a blank line, `-- `, and the signature; then for a reply a blank line and
+ * Text: body (`plainLinks`: a link whose text is its address as that bare address), then a blank line, `-- `, and the signature (`plainLinks` too); then for a reply a blank line and
  * `quoteText(quote)`. An empty or blank signature adds nothing.
  */
 export function bodyParts(
@@ -48,7 +48,7 @@ export function bodyParts(
   let text = plainLinks(markdownToText(body));
   if (sign !== "") {
     html += `<div class="signature">${markdownToHtml(sign)}</div>`;
-    text = `${text === "" ? "" : `${text}\n\n`}${SIGNATURE_SEPARATOR}\n${sign}`;
+    text = `${text === "" ? "" : `${text}\n\n`}${SIGNATURE_SEPARATOR}\n${plainLinks(sign)}`;
   }
   if (quote !== null) {
     html += `<br>${quoteHtml(quote)}`;

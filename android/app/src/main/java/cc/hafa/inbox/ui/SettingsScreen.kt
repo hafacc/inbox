@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -35,6 +33,8 @@ import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.FormatItalic
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
@@ -73,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -84,6 +83,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.hafa.inbox.InboxApplication
+import cc.hafa.inbox.core.compose.markdownToRich
+import cc.hafa.inbox.core.compose.runs
 import cc.hafa.inbox.core.mail.MAX_OFFLINE_DAYS
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.formatSize
@@ -94,6 +95,7 @@ import cc.hafa.inbox.core.theme.ThemePalette
 import cc.hafa.inbox.data.ImagePolicy
 import cc.hafa.inbox.data.ThemeMode
 import cc.hafa.inbox.mail.OfflineCopy
+import cc.hafa.inbox.mail.RichBody
 import cc.hafa.inbox.mail.Sending
 import cc.hafa.inbox.pgp.EncryptionStatus
 import cc.hafa.inbox.ui.theme.LocalDarkTheme
@@ -167,7 +169,7 @@ fun SettingsScreen(
                 SettingRow(
                     Icons.Outlined.Draw,
                     "Signature",
-                    settings.signature?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: "None",
+                    settings.signature?.let(::signatureLine) ?: "None",
                     onClick = onSignature,
                 )
                 ImagesRow(settings.imagePolicy, sending.account::setImagePolicy)
@@ -607,7 +609,7 @@ internal fun SignatureScreen(sending: Sending, onBack: () -> Unit) {
         PlainTopBar("Signature", onBack)
         HorizontalDivider(color = paper.separator)
         Text(
-            "Added below every message you write, after a \"-- \" line. *bold* and _italic_ work here too.",
+            "Added below every message you write, after a \"-- \" line.",
             style = MaterialTheme.typography.bodySmall,
             color = paper.textSecondary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -617,31 +619,35 @@ internal fun SignatureScreen(sending: Sending, onBack: () -> Unit) {
     }
 }
 
+// The signature's first line with words in it, as plain text without its markers; null for none.
+private fun signatureLine(signature: String): String? =
+    markdownToRich(signature).map { block -> block.runs.joinToString("") { it.text } }.firstOrNull { it.isNotBlank() }
+
 @Composable
 private fun SignatureField(sending: Sending, saved: String) {
-    var text by rememberSaveable { mutableStateOf(saved) }
-    // Typed but not saved yet, which leaving saves at once.
-    var unsaved by remember { mutableStateOf(false) }
-    val latest by rememberUpdatedState(text)
-    LaunchedEffect(text) {
+    // A bare web address in a signature is a link, as when it is sent.
+    val body = remember { RichBody(saved, bareLinks = true) }
+    // The markdown last saved, or as loaded: the editor writes a loaded bare address out as a link.
+    var stored by remember { mutableStateOf(body.markdown) }
+    val unsaved = body.markdown != stored
+    val latest by rememberUpdatedState(body.markdown)
+    LaunchedEffect(body.markdown) {
         if (unsaved) {
             delay(SIGNATURE_SAVE_DELAY_MS)
-            sending.account.setSignature(text)
-            unsaved = false
+            sending.account.setSignature(body.markdown)
+            stored = body.markdown
         }
     }
-    DisposableEffect(Unit) { onDispose { if (unsaved) sending.account.setSignature(latest) } }
-    Box(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
-        if (text.isEmpty()) Text("No signature", color = paper.faint)
-        BasicTextField(
-            value = text,
-            onValueChange = {
-                if (it != text) unsaved = true
-                text = it
-            },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = paper.text),
-            cursorBrush = SolidColor(paper.accent),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).semantics { contentDescription = "Signature" },
-        )
+    DisposableEffect(Unit) { onDispose { if (latest != stored) sending.account.setSignature(latest) } }
+    Row(modifier = Modifier.padding(horizontal = 8.dp)) {
+        FormatButton(Icons.Outlined.FormatBold, "Bold") { body.toggleBold() }
+        FormatButton(Icons.Outlined.FormatItalic, "Italic") { body.toggleItalic() }
     }
+    RichBodyField(
+        body,
+        readOnly = false,
+        label = "Signature",
+        placeholder = "No signature",
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+    )
 }

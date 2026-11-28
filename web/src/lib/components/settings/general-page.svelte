@@ -1,18 +1,23 @@
 <!-- @component Settings › General: signature, the default From address, images, varied send times, todos, mail saved for offline, the theme, and deleting the account. -->
 <script lang="ts">
-  import { markdownToHtml } from "@inbox/shared/compose";
   import { MAX_OFFLINE_DAYS } from "@inbox/shared/offline-set";
   import {
     MAX_MAX_SHIFT_MINUTES,
     MIN_MAX_SHIFT_MINUTES,
   } from "@inbox/shared/send-suggest";
   import { formatSize } from "@inbox/shared/time-format";
+  import Bold from "@lucide/svelte/icons/bold";
+  import Italic from "@lucide/svelte/icons/italic";
   import X from "@lucide/svelte/icons/x";
   import { getComposeHub } from "../../compose/compose-hub.svelte";
+  import type { FormatCommand } from "../../compose/markdown-edit";
   import { cornerSide } from "../../corner-side.svelte";
   import type { ImageMode } from "../../images/image-settings";
+  import { isCommandChord, isMacPlatform } from "../../keyboard";
   import { getMailState } from "../../mail-state.svelte";
-  import { cleanMessageHtml } from "../../sanitize";
+  import { chordTitle } from "../../shortcuts";
+  import { iconButton } from "../icon-button";
+  import RichEditor from "../rich-editor.svelte";
   import ThemePicker from "../theme-picker.svelte";
   import ThemeSegmented from "../theme-segmented.svelte";
 
@@ -72,11 +77,8 @@
     dragMinutes ?? hub.settings.send.varySendMaxMinutes,
   );
 
-  const preview = $derived(
-    signature.trim() === ""
-      ? ""
-      : cleanMessageHtml(markdownToHtml(signature), new Map()).html,
-  );
+  let signatureEditor = $state<RichEditor>();
+  const commandKey = isMacPlatform() ? "⌘" : "Ctrl+";
 
   const imageSenders = $derived([...hub.settings.images.senders].sort());
 
@@ -114,6 +116,17 @@
     }, SAVE_DELAY_MS);
   }
 
+  function onSignatureKeydown(event: KeyboardEvent) {
+    if (!isCommandChord(event) || event.shiftKey || event.altKey) return;
+    const command = (
+      { b: "bold", i: "italic" } as Record<string, FormatCommand>
+    )[event.key.toLowerCase()];
+    if (command) {
+      event.preventDefault();
+      signatureEditor?.format(command);
+    }
+  }
+
   function flushSignature() {
     if (saveTimer === null) return;
     clearTimeout(saveTimer);
@@ -122,7 +135,7 @@
   }
 
   const heading = "text-sm font-semibold";
-  const card = "rounded-[22px] bg-surface shadow-card px-4 pt-3.5 pb-4";
+  const card = "rounded-panel bg-surface shadow-card px-4 pt-3.5 pb-4";
   const hint = "text-[13px] text-text-secondary";
 </script>
 
@@ -133,30 +146,39 @@
   <section aria-labelledby="sig-title" class={card}>
     <div class="flex items-center justify-between">
       <h2 id="sig-title" class={heading}>Signature</h2>
-      <span class="text-xs text-text-secondary">*bold* _italic_</span>
-    </div>
-    <div class="mt-2.5 grid grid-cols-2 gap-3">
-      <label class="sr-only" for="settings-signature">Signature</label>
-      <textarea
-        id="settings-signature"
-        rows="3"
-        bind:value={signature}
-        oninput={saveSignatureSoon}
-        onblur={flushSignature}
-        placeholder="— Your name"
-        class="w-full resize-y rounded-xl border border-border-strong bg-field px-3 py-2 font-mono text-[13px] leading-5 outline-none focus:border-focus focus:ring-1 focus:ring-focus"
-      ></textarea>
-      <div class="rounded-xl bg-surface-muted px-3 py-2 min-h-[72px]">
-        <div class="text-xs text-text-secondary mb-1">Preview</div>
-        {#if preview}
-          <!-- Sanitized with DOMPurify; markdownToHtml escapes the text too. -->
-          <div class="rendered-markdown text-sm leading-[22px]">
-            {@html preview}
-          </div>
-        {:else}
-          <div class={hint}>No signature</div>
-        {/if}
+      <div class="flex items-center -my-1.5 -mr-1.5">
+        <button
+          type="button"
+          aria-label={`Bold (${commandKey}B)`}
+          title={chordTitle("Bold", `${commandKey}B`)}
+          onclick={() => signatureEditor?.format("bold")}
+          class={iconButton("small")}
+        >
+          <Bold class="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          aria-label={`Italic (${commandKey}I)`}
+          title={chordTitle("Italic", `${commandKey}I`)}
+          onclick={() => signatureEditor?.format("italic")}
+          class={iconButton("small")}
+        >
+          <Italic class="w-4 h-4" />
+        </button>
       </div>
+    </div>
+    <div class="mt-2.5" onfocusout={flushSignature}>
+      <RichEditor
+        bind:this={signatureEditor}
+        bind:value={signature}
+        bareLinks
+        oninput={saveSignatureSoon}
+        onkeydown={onSignatureKeydown}
+        label="Signature"
+        placeholder="— Your name"
+        fieldClass="px-3 py-2 min-h-[72px]"
+        class="rounded-xl border border-border-strong bg-field focus-within:border-focus focus-within:ring-1 focus-within:ring-focus"
+      />
     </div>
     <p class={[hint, "mt-2"]}>
       Added under every message you send, after a “-- ” line in plain text.

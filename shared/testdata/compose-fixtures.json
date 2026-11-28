@@ -2,7 +2,7 @@
   "_doc": {
     "about": "Message building every client must match: web (shared/src/compose, TypeScript) and Android :core (Kotlin). Line breaks inside expected strings are exact; built messages use CRLF.",
     "markdown": "markdownToHtml(markdown), compared after normalizeHtml, and markdownToText(markdown). The text styles are latr's (markdown-span-fixtures.json and inline-style-fixtures.json): *bold* becomes <b>, _italic_ <i>, both without their markers; a bare URL becomes <a href> (a www. one to http://); ![alt](cid:id) becomes <img src=\"cid:id\" alt=\"alt\">; everything else as rich-fixtures.json reads it (markdownToRich, then richToHtml): inline code, ~~strike~~, [links](url), # headings, - and 1. lists, > quotes and ``` code blocks; text is escaped (& < > \"), and the line breaks between plain lines are <br>. normalizeHtml: replace /\\s*\\/>/ with '>', '&#39;' with \"'\", />\\s+</ with '><', then trim. Plain text is the source as typed: CRLF/CR to LF, trailing spaces and tabs removed from each line, leading and trailing blank lines removed; the HTML is rendered from that trimmed text.",
-    "body": "bodyParts(body, signature): html (normalized) is <div dir=\"auto\">BODY</div> then <div class=\"signature\">SIGNATURE</div>; text is BODY, a blank line, '-- ' (dash dash space) and the signature. A null or blank signature adds nothing; an empty body leaves just '-- ' and the signature. With `quote` (a reply): html gains '<br>' + '<div class=\"gmail_quote gmail_quote_container\"><div dir=\"ltr\" class=\"gmail_attr\">' + escaped attribution + '<br></div><blockquote class=\"gmail_quote\" style=\"margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex\">' + (quotableHtml(html), or when html is null '<div dir=\"auto\">' + escaped text lines joined by '<br>' + '</div>') + '</blockquote></div>'; text gains a blank line (unless empty so far) and quoteText(quote). quote.dateLocal is a local time.",
+    "body": "bodyParts(body, signature): html (normalized) is <div dir=\"auto\">BODY</div> then <div class=\"signature\">SIGNATURE</div>; text is BODY, a blank line, '-- ' (dash dash space) and the signature, both through plainLinks (a link whose text is its address written as that bare address). A null or blank signature adds nothing; an empty body leaves just '-- ' and the signature. With `quote` (a reply): html gains '<br>' + '<div class=\"gmail_quote gmail_quote_container\"><div dir=\"ltr\" class=\"gmail_attr\">' + escaped attribution + '<br></div><blockquote class=\"gmail_quote\" style=\"margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex\">' + (quotableHtml(html), or when html is null '<div dir=\"auto\">' + escaped text lines joined by '<br>' + '</div>') + '</blockquote></div>'; text gains a blank line (unless empty so far) and quoteText(quote). quote.dateLocal is a local time.",
     "replySubject": "Kept when it starts (after trimming) with Re: in any case, or Re[n]:; else 'Re: ' + trimmed subject; empty gives 'Re:'.",
     "forwardSubject": "Kept when it starts with Fwd: or Fw: (any case); else 'Fwd: ' + trimmed; empty gives 'Fwd:'.",
     "replyHeaders": "In-Reply-To = the source's Message-ID. References = message ids (<...>) of the source's References, or when it has none its In-Reply-To if that holds exactly one id, then the source's own id last; each id once, with no limit on how many. Null when the source's Message-ID holds no <id> (an id is <, then one or more characters that are not <, >, whitespace or a control character, then >): nothing of a raw value is copied.",
@@ -116,6 +116,13 @@
       "signature": "*Ana*  \nInbox",
       "html": "<div dir=\"auto\">Hi</div><div class=\"signature\"><b>Ana</b><br>Inbox</div>",
       "text": "Hi\n\n-- \n*Ana*\nInbox"
+    },
+    {
+      "name": "signature links from the editor are bare addresses in text",
+      "body": "Hi",
+      "signature": "_Ana_\n[https://hafa.cc](https://hafa.cc) · [Blog](https://hafa.cc/blog)",
+      "html": "<div dir=\"auto\">Hi</div><div class=\"signature\"><i>Ana</i><br><a href=\"https://hafa.cc\">https://hafa.cc</a> · <a href=\"https://hafa.cc/blog\">Blog</a></div>",
+      "text": "Hi\n\n-- \n_Ana_\nhttps://hafa.cc · [Blog](https://hafa.cc/blog)"
     },
     {
       "name": "reply quoting HTML, after the signature",
