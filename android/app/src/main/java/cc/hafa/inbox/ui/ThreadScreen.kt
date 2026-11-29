@@ -65,11 +65,13 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Report
 import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,6 +121,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -144,6 +147,7 @@ import cc.hafa.inbox.core.mail.PageStep
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.ThreadAction
 import cc.hafa.inbox.core.mail.ThreadDetail
+import cc.hafa.inbox.core.mail.ThreadRow
 import cc.hafa.inbox.core.mail.ThreadSummary
 import cc.hafa.inbox.core.mail.ThreadTodoAction
 import cc.hafa.inbox.core.mail.View
@@ -152,11 +156,13 @@ import cc.hafa.inbox.core.mail.cleanMessageHtml
 import cc.hafa.inbox.core.mail.darkenMessageHtml
 import cc.hafa.inbox.core.mail.displayName
 import cc.hafa.inbox.core.mail.fitWideLayouts
+import cc.hafa.inbox.core.mail.foldOlder
 import cc.hafa.inbox.core.mail.formatMessageDate
 import cc.hafa.inbox.core.mail.formatWakeTime
 import cc.hafa.inbox.core.mail.hasOwnBackground
 import cc.hafa.inbox.core.mail.messageDocument
 import cc.hafa.inbox.core.mail.missingPartLabel
+import cc.hafa.inbox.core.mail.olderRuns
 import cc.hafa.inbox.core.mail.openNeighbors
 import cc.hafa.inbox.core.mail.pageOffset
 import cc.hafa.inbox.core.mail.pageOpacity
@@ -630,6 +636,8 @@ private fun PreviewMessages(model: MailModel, saved: ThreadDetail) {
     val opening = remember(saved) { threadOpenState(saved.messages) }
     val from = saved.messages.indexOfFirst { it.id == opening.scrollTo }.coerceAtLeast(0)
     val shown = saved.messages.drop(from)
+    // Its read messages folded as the open thread folds them.
+    val rows = remember(saved) { foldOlder(shown, { it.id }, olderRuns(saved.messages)) }
     Column(
         modifier = Modifier
             .padding(horizontal = MESSAGE_CARD_INSET, vertical = 8.dp)
@@ -637,8 +645,13 @@ private fun PreviewMessages(model: MailModel, saved: ThreadDetail) {
             .clip(RoundedCornerShape(12.dp))
             .background(paper.card),
     ) {
-        shown.forEachIndexed { index, message ->
+        rows.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider(color = paper.separator)
+            if (row is ThreadRow.Older) {
+                OlderMessagesRow(row.ids.size) {}
+                return@forEachIndexed
+            }
+            val message = (row as ThreadRow.Item).item
             val open = message.id in opening.expanded
             MessageHeader(message, model, open) {}
             if (open) {
@@ -820,7 +833,10 @@ private fun MessageList(
         summary?.let { userLabelsOf(it, model.listLabels.map { label -> label.id }) }.orEmpty()
     }
     val localDrafts by state.sending.localDrafts.collectAsStateWithLifecycle()
-    val shown = remember(detail, localDrafts, model.outboxDrafts) { threadItems(detail, localDrafts, model.outboxDrafts.messageIds) }
+    val items = remember(detail, localDrafts, model.outboxDrafts) { threadItems(detail, localDrafts, model.outboxDrafts.messageIds) }
+    // The runs of read messages folded into one row, as the thread opened; one shown stays shown.
+    var folded by remember(detail.id) { mutableStateOf(olderRuns(detail.messages)) }
+    val shown = remember(items, folded) { foldOlder(items, { (it as? ThreadItem.Message)?.message?.id }, folded) }
     // In the row's thread order, as Edit todo picks it, then any other thread the open copy holds.
     val linked = remember(model.threadTodos, detail.threadIds, model.joinedThreads) {
         val rowThreads = model.threadsOf(detail.id)
@@ -832,7 +848,10 @@ private fun MessageList(
     val leading = listOfNotNull(SUBJECT_ITEM, TODOS_ITEM.takeIf { todosShown })
     // Opens already at the first unread message (else the last); one at the top keeps the subject in view.
     val listState = remember(detail.id) {
-        val target = shown.indexOfFirst { it is ThreadItem.Message && it.message.id == opening.scrollTo }
+        val target = shown.indexOfFirst { row ->
+            val item = (row as? ThreadRow.Item)?.item
+            item is ThreadItem.Message && item.message.id == opening.scrollTo
+        }
         val atTop = opening.scrollTo == detail.messages.firstOrNull()?.id || target < 0
         LazyListState(firstVisibleItemIndex = if (atTop) 0 else leading.size + target)
     }
@@ -875,10 +894,23 @@ private fun MessageList(
                 ThreadTodoCard(linked, todos, todoActions, joined = shown.isNotEmpty())
             }
         }
-        itemsIndexed(shown, key = { _, item -> threadItemKey(item) }) { index, item ->
+        itemsIndexed(shown, key = { _, row -> threadRowKey(row) }) { index, row ->
             // The messages and drafts are one card, the email's todo, when shown, at its top.
             val first = index == 0 && !todosShown
             val last = index == shown.lastIndex
+            if (row is ThreadRow.Older) {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = MESSAGE_CARD_INSET)
+                        .clip(messageShape(first, last))
+                        .background(paper.card),
+                ) {
+                    if (!first) HorizontalDivider(color = paper.separator)
+                    OlderMessagesRow(row.ids.size) { folded = folded.filterNot { row.ids.first() in it } }
+                }
+                return@itemsIndexed
+            }
+            val item = (row as ThreadRow.Item).item
             if (item !is ThreadItem.Message) {
                 Column(
                     modifier = Modifier
@@ -973,11 +1005,47 @@ private fun ThreadTodoCard(todo: EmailTodo, todos: ThreadTodos, actions: TodoAct
 private const val SUBJECT_ITEM = "subject"
 private const val TODOS_ITEM = "todos"
 
+private fun threadRowKey(row: ThreadRow<ThreadItem>): String = when (row) {
+    is ThreadRow.Older -> "older:${row.ids.first()}"
+    is ThreadRow.Item -> threadItemKey(row.item)
+}
+
 private fun threadItemKey(item: ThreadItem): String = when (item) {
     is ThreadItem.Message -> item.message.id
     is ThreadItem.Draft -> "draft:${item.message.id}"
     is ThreadItem.Local -> "local:${item.draft.draft.localId}"
     is ThreadItem.Scheduled -> "scheduled:${item.messageId}"
+}
+
+/**
+ * A run of read messages folded into one row of the messages' card ("7 older messages"), as tall as
+ * a folded message's header; [onShow] shows them in its place.
+ */
+@Composable
+private fun OlderMessagesRow(count: Int, onShow: () -> Unit) {
+    val typography = MaterialTheme.typography
+    // As tall as a folded header's two lines: the sender's, in the default style, then the snippet's.
+    val measurer = rememberTextMeasurer()
+    val senderStyle = LocalTextStyle.current
+    val lines = with(LocalDensity.current) {
+        (measurer.measure("A", senderStyle).size.height + measurer.measure("A", typography.bodySmall).size.height).toDp()
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { contentDescription = "Show $count older messages" }
+            .clickable(role = Role.Button, onClick = onShow)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).background(paper.muted, CircleShape)) {
+            Icon(Icons.Outlined.UnfoldMore, contentDescription = null, tint = paper.textSecondary, modifier = Modifier.size(18.dp))
+        }
+        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.heightIn(min = lines)) {
+            Text("$count older messages", style = typography.bodyMedium, fontWeight = FontWeight.Medium, color = paper.accentStrong)
+        }
+    }
 }
 
 /** A draft in the thread, or a message being sent from this device: a row of the messages' card. */

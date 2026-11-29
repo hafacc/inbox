@@ -621,8 +621,18 @@ except where the list says.
   12 above and below, the sender (16 px, semibold while unread), a lock when encrypted, the date,
   then the sender's address when open, then a line of whom it went to (Cc and Bcc too) when open
   or its snippet when folded. A tap on the header folds or opens any message, the last one too
-  (everywhere, the wide web as well). An open message's body sits 8 in from the card's edges with 16
-  below; its signature note and an encrypted message it can't show sit 16 in. Unsubscribe stays on its message, and Reply, Reply all and Forward at the end of the thread
+  (everywhere, the wide web as well). In a long thread, read messages in the middle fold into one row
+  of the card, "7 older messages": the first message, the last 3, every unread one and every one the
+  thread opens expanded or scrolled to keep their own rows (drafts and the scheduled line stay as they
+  are); the rest form runs between them, and only a run of 3 or more folds, so nothing folds under 7
+  messages and an unread one splits a run (`olderRuns` and `foldOlder` in `shared/src/thread-open.ts`,
+  `collapse` and `fold` in the thread-open fixtures). The row is as tall as a folded message's header,
+  under the same separator: a 36 (wide web: 28) muted circle with an up-and-down chevron where the
+  avatar sits, then the words in the strong accent, medium weight. It is a button named "Show 7 older
+  messages"; a tap puts those messages in its place as folded headers (focus moves to the first on the
+  web), and they stay so while the thread is open. Reopening the thread folds them again; mail arriving
+  while it is open never folds anything. A neighbor drawn for a swipe folds the same runs. An open
+  message's body sits 8 in from the card's edges with 16 below; its signature note and an encrypted message it can't show sit 16 in. Unsubscribe stays on its message, and Reply, Reply all and Forward at the end of the thread
   (`threadActionPlaces` in `shared/src/view-filter.ts`, same fixtures).
 - **Swiping between threads on a phone.** The threads before and after the open one in the list
   stay drawn on either side of it, off screen, so a sideways drag slides the real neighbor in:

@@ -166,6 +166,76 @@ fun threadOpenState(messages: List<MessageView>): ThreadOpenState {
     return ThreadOpenState(expanded, (messages.firstOrNull { it.unread } ?: last)?.id)
 }
 
+/** The fewest read messages in a row that fold into one "N older messages" row. */
+const val OLDER_RUN_MIN = 3
+
+/** How many of a thread's last messages always show as their own rows. */
+const val OLDER_KEPT_LAST = 3
+
+/**
+ * The runs of message ids that fold into one "N older messages" row when a thread opens, oldest
+ * first, matching web's `olderRuns` in `shared/src/thread-open.ts`.
+ *
+ * The first message, the last [OLDER_KEPT_LAST], every unread one, and every one [threadOpenState]
+ * expands or scrolls to keep their own rows. The rest form runs between them, and a run folds only
+ * when it holds at least [OLDER_RUN_MIN] messages.
+ */
+fun olderRuns(messages: List<MessageView>): List<List<String>> {
+    val opening = threadOpenState(messages)
+    val kept = opening.expanded.toSet() + listOfNotNull(opening.scrollTo)
+    val runs = mutableListOf<List<String>>()
+    var run = mutableListOf<String>()
+    fun close() {
+        if (run.size >= OLDER_RUN_MIN) runs += run
+        run = mutableListOf()
+    }
+    messages.forEachIndexed { index, message ->
+        val keep = index == 0 || index >= messages.size - OLDER_KEPT_LAST || message.unread || message.id in kept
+        if (keep) close() else run += message.id
+    }
+    close()
+    return runs
+}
+
+/** A row of an open thread's card: one of its items, or a run of messages folded into one row. */
+sealed interface ThreadRow<out T> {
+    /** An item shown as itself. */
+    data class Item<T>(
+        /** the item */
+        val item: T,
+    ) : ThreadRow<T>
+
+    /** A run of messages folded into one row. */
+    data class Older(
+        /** ids of the folded messages, oldest first */
+        val ids: List<String>,
+    ) : ThreadRow<Nothing>
+}
+
+/**
+ * [items] with each of [runs] (from [olderRuns]) folded into one row where its first message was,
+ * matching web's `foldOlder`. [messageId] gives an item's message id, or null for a draft or
+ * scheduled line, which always shows. A run folds only while at least [OLDER_RUN_MIN] of its
+ * messages are still among the items.
+ */
+fun <T> foldOlder(items: List<T>, messageId: (T) -> String?, runs: List<List<String>>): List<ThreadRow<T>> {
+    val present = items.mapNotNull(messageId).toSet()
+    val runOf = mutableMapOf<String, List<String>>()
+    for (run in runs) {
+        val ids = run.filter { it in present }
+        if (ids.size >= OLDER_RUN_MIN) for (id in ids) runOf[id] = ids
+    }
+    return items.mapNotNull { item ->
+        val id = messageId(item)
+        val ids = id?.let { runOf[it] }
+        when {
+            ids == null -> ThreadRow.Item(item)
+            ids.first() == id -> ThreadRow.Older(ids)
+            else -> null
+        }
+    }
+}
+
 private val DATE_COMMENT_RE = Regex("""\([^)]*\)""")
 private val DATE_SPACES_RE = Regex("""\s+""")
 
