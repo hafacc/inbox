@@ -25,6 +25,7 @@ credentials = "1.6.0"
 playPublisher = "4.1.2"
 detekt = "1.23.8"
 robolectric = "4.18"
+roborazzi = "1.79.0"
 richEditor = "1.2.1"
 
 [libraries]
@@ -35,6 +36,10 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 # name newer ones.
 robolectric-android-all-sdk35 = { group = "org.robolectric", name = "android-all-instrumented", version = "15-robolectric-14663667-2-i7" }
 robolectric-android-all-sdk36 = { group = "org.robolectric", name = "android-all-instrumented", version = "16-robolectric-13921718-2-i7" }
+# Saves what Robolectric draws as PNGs (-Pscreenshots=<folder>).
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+# Firestore's channel, which the offline tests point at an address that never resolves; the version Firestore uses.
+grpc-api = { group = "io.grpc", name = "grpc-api", version = "1.84.0" }
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-lifecycle-runtime = { group = "androidx.lifecycle", name = "lifecycle-runtime", version.ref = "lifecycle" }

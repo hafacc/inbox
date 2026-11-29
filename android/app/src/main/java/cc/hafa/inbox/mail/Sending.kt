@@ -32,6 +32,7 @@ import cc.hafa.inbox.core.gmail.GmailDraft
 import cc.hafa.inbox.core.gmail.GmailException
 import cc.hafa.inbox.core.gmail.GmailHeader
 import cc.hafa.inbox.core.gmail.GmailSendAs
+import cc.hafa.inbox.core.gmail.HttpTransport
 import cc.hafa.inbox.core.gmail.TokenSource
 import cc.hafa.inbox.core.gmail.isNotFound
 import cc.hafa.inbox.core.gmail.isRetryable
@@ -242,6 +243,8 @@ class Sending(
     private val scope: CoroutineScope,
     private val gmail: GmailClient,
     tokens: TokenSource,
+    /** how contacts are reached */
+    transport: HttpTransport,
     firestore: FirebaseFirestore,
     /** The account's address and settings. */
     val account: AccountStore,
@@ -269,7 +272,7 @@ class Sending(
     val outbox = OutboxStore(firestore, uid)
 
     /** Contacts for autocomplete. */
-    val contacts = ContactsStore(dao, cache, PeopleClient(tokens)) { url -> PhotoCache.forget(appContext, url) }
+    val contacts = ContactsStore(dao, cache, PeopleClient(tokens, transport)) { url -> PhotoCache.forget(appContext, url) }
 
     /** Learned send times, kept apart from snooze's. */
     val sendStats = SnoozeStatsStore(firestore, uid, scope, docName = SendSuggestions.STATS_DOC)

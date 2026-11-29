@@ -614,7 +614,7 @@ class MailState(
     private val onNotificationDoneFailed: (String) -> Unit,
     /** whether focus mode is on */
     private val focusOn: StateFlow<Boolean>,
-    /** how Gmail is reached */
+    /** how Gmail, contacts and Calendar are reached */
     transport: HttpTransport = UrlConnectionTransport,
     /** where Gmail requests and their decoding run */
     gmailIo: CoroutineDispatcher = Dispatchers.IO,
@@ -734,6 +734,7 @@ class MailState(
         scope = scope,
         gmail = gmail,
         tokens = tokens,
+        transport = transport,
         firestore = firestore,
         account = account,
         encryption = encryption,
@@ -751,7 +752,7 @@ class MailState(
     val filters = FilterStore(gmail, state.flow.map { it.accountQueue }.distinctUntilChanged(), scope)
 
     /** Calendar invites: the card's details and RSVP. */
-    val invites = Invites(CalendarClient(tokens), sending, ::attachmentBytes)
+    val invites = Invites(CalendarClient(tokens, transport), sending, ::attachmentBytes)
 
     /** The mail saved on this device for reading offline. */
     val savedMail = OfflineCopy(gmail, cache, SavedMailHost(), scope)
