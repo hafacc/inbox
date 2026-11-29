@@ -287,12 +287,19 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
 - **Important:** Gmail's own `IMPORTANT` label, shown as a small marker in the theme's accent color by the sender and set
   or cleared from the open thread (on a phone: the marker beside the subject in its top bar; on a wide web screen: its
   header button; `+` / `-`) through `threads.modify`, queued like any label change.
-- **Draft:** a thread's row says "Draft" in the theme's danger red after its senders, as Gmail does, exactly when its
+- **Draft / Scheduled / Not sent:** a thread's row says "Draft" in the theme's danger red after its senders, as Gmail does, exactly when its
   open thread would show a draft line: a Gmail draft (the `DRAFT` label) or one this device holds, but not one being
   sent or one the Outbox holds (`hasDraft`, `shared/src/thread-drafts.ts`; fixtures in
   `shared/testdata/thread-draft-fixtures.json`). The row reads its messages' draft marks from its summary, so it costs
   no extra Gmail call. A reply open in the thread's composer counts too, and a joined row counts each of its threads.
   The senders are cut short first, so the word always shows. A bundle's row doesn't say it; its threads do.
+  With no such draft, a row whose thread has a send the Outbox holds that hasn't gone yet (an outbox doc not sent,
+  Gmail's listing of a held draft, or a send queued here names the thread) says "Scheduled" in the accent-strong
+  green the Outbox gives scheduled times; a draft and a scheduled send together say "Draft". A thread this device is
+  sending a message of says neither, so Send with undo doesn't read as scheduled. A thread with a failed send says
+  "Not sent" in the danger red, before a draft or a scheduled send (`rowDraftMark`, fixtures `rowMark`).
+  A scheduled send's last save gives its draft a new message id that Gmail's push (inbox only) never announces, so
+  the device reads mail again right after it; until then the row would hold the old copy and say Draft.
 - **Delete:** moves the thread to Gmail's trash: adds `TRASH` and takes `INBOX` off through `threads.modify`, queued
   like any label change, and drops any snooze, with the usual undo ("Moved to trash"). A thread in the trash offers
   Move to inbox instead (takes `TRASH` off, puts `INBOX` back). From the open thread, or `#` on it or a focused

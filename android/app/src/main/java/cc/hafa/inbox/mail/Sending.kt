@@ -256,6 +256,9 @@ class Sending(
     /** Whether the app is online; offline, a send waits on the device even when Gmail holds its draft. */
     var online: () -> Boolean = { true }
 
+    /** Read mail again: a scheduled send's draft was saved, which Gmail's push (inbox only) doesn't announce. */
+    var scheduledSaved: () -> Unit = {}
+
     /** What the saved copy and this device know of drafts, to open one offline. */
     var offlineDrafts: suspend () -> OfflineDraftsInput? = { null }
 
@@ -1421,6 +1424,8 @@ class Sending(
             }
         }
         if (written) dropCopies(replaced) else deleteDrafts(created)
+        // The save gave the draft a new message id; until read again its row holds the old copy as a Draft.
+        if (written && !pending.now) scheduledSaved()
         if (written && pending.now && docs.size == 1) sendWhenDue(pending.outboxId, docs.single().second, content.from.email, pending.sendAt)
         return written
     }

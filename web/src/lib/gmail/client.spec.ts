@@ -66,6 +66,28 @@ test("lists threads with repeated labelIds and retries once with a fresh token o
   );
 });
 
+test("lists every page of drafts", async () => {
+  const urls: string[] = [];
+  const client = new GmailClient(tokens(), async (url) => {
+    urls.push(url);
+    const draft = (id: string) => ({
+      id,
+      message: { id: `m${id}`, threadId: `t${id}` },
+    });
+    return Response.json(
+      urls.length === 1
+        ? { drafts: [draft("1")], nextPageToken: "next" }
+        : { drafts: [draft("2")] },
+    );
+  });
+  const drafts = await client.listDrafts();
+  expect(drafts.map((draft) => draft.id)).toEqual(["1", "2"]);
+  expect(urls).toEqual([
+    "https://gmail.googleapis.com/gmail/v1/users/me/drafts?maxResults=500",
+    "https://gmail.googleapis.com/gmail/v1/users/me/drafts?maxResults=500&pageToken=next",
+  ]);
+});
+
 test("reports Gmail's error message and status", async () => {
   const client = new GmailClient(tokens(), async () =>
     Response.json({ error: { message: "Not Found" } }, { status: 404 }),

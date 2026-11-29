@@ -332,12 +332,21 @@ export class GmailClient {
     });
   }
 
-  /** The account's drafts: ids and the message and thread each holds. */
+  /** The account's drafts, every page: ids and the message and thread each holds. */
   async listDrafts(): Promise<GmailDraft[]> {
-    const result = await this.#request<{ drafts?: GmailDraft[] }>(
-      "/drafts?maxResults=500",
-    );
-    return result.drafts ?? [];
+    const drafts: GmailDraft[] = [];
+    let pageToken: string | undefined;
+    do {
+      const params = new URLSearchParams({ maxResults: "500" });
+      if (pageToken) params.set("pageToken", pageToken);
+      const result = await this.#request<{
+        drafts?: GmailDraft[];
+        nextPageToken?: string;
+      }>(`/drafts?${params}`);
+      drafts.push(...(result.drafts ?? []));
+      pageToken = result.nextPageToken;
+    } while (pageToken);
+    return drafts;
   }
 
   /** A draft with its message parsed (`full`), headers only (`metadata`) or as written (`raw`). */

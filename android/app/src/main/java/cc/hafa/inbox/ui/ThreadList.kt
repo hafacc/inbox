@@ -173,6 +173,7 @@ import cc.hafa.inbox.core.mail.MailModel
 import cc.hafa.inbox.core.mail.Mailbox
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.Row as MailRow
+import cc.hafa.inbox.core.mail.RowDraftMark
 import cc.hafa.inbox.core.mail.SnoozeStatus
 import cc.hafa.inbox.core.mail.BundleSwipeAction
 import cc.hafa.inbox.core.mail.SweptThread
@@ -210,7 +211,7 @@ import cc.hafa.inbox.core.todo.TODO_PAGE
 import cc.hafa.inbox.core.todo.Todo
 import cc.hafa.inbox.data.TodoSnapshot
 import cc.hafa.inbox.mail.LocalDraft
-import cc.hafa.inbox.mail.rowHasDraft
+import cc.hafa.inbox.mail.rowDraftMark
 import cc.hafa.inbox.ui.theme.Geist
 import cc.hafa.inbox.ui.theme.paper
 import cc.hafa.inbox.ui.theme.rowHighlight
@@ -467,8 +468,8 @@ private data class RowContext(
     val bundleErrors: Map<String, String> = emptyMap(),
     /** the selected threads; while any are, a tap selects rather than opens */
     val selected: Set<String> = emptySet(),
-    /** whether a thread's row says Draft */
-    val drafted: (ThreadSummary) -> Boolean = { false },
+    /** what a thread's row says of its mail not sent yet: Not sent, Draft, Scheduled or nothing */
+    val draftMark: (ThreadSummary) -> RowDraftMark? = { null },
 )
 
 /**
@@ -476,7 +477,8 @@ private data class RowContext(
  * ([MailModel.list]): todos among the threads when [todos] are on, the open bundle lifted out of its
  * card, the Todos view's lists, and above Drafts' threads its new
  * messages not in Gmail yet ([localDrafts]); a row with a draft, Gmail's or one of [deviceDrafts],
- * says Draft. It scrolls only where the list
+ * says Draft, one with only a send the Outbox holds says Scheduled, and one with a failed send says
+ * Not sent. It scrolls only where the list
  * says: a row the keys reveal comes into view, a request from [toTop] (a tap on the view's name)
  * glides back to the top, and when a new layout takes away the row at the top of the screen, the row
  * the list kept in its place stays there.
@@ -508,7 +510,7 @@ fun ThreadList(
         model.bundleLabelIds.filter(model::bundleLoading).toSet(),
         model.bundleLabelIds.mapNotNull { labelId -> model.bundleError(labelId)?.let { labelId to it } }.toMap(),
         rowList.selection.toSet(),
-    ) { thread -> rowHasDraft(thread, model.threadsOf(thread.id), deviceDrafts, model.outboxDrafts.messageIds) }
+    ) { thread -> rowDraftMark(thread, model.threadsOf(thread.id), deviceDrafts, model.outboxDrafts) }
     // A page whose threads all filter out leaves no rows, so the next page is fetched rather than "Nothing here".
     val more = list.nextPageToken != null && list.error == null
     val lines = remember { SummaryLines() }
@@ -1623,12 +1625,17 @@ private fun ThreadRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (context.drafted(thread)) {
+                        val mark = context.draftMark(thread)
+                        if (mark != null) {
                             Text(
-                                "Draft",
+                                when (mark) {
+                                    RowDraftMark.NOT_SENT -> "Not sent"
+                                    RowDraftMark.DRAFT -> "Draft"
+                                    RowDraftMark.SCHEDULED -> "Scheduled"
+                                },
                                 style = SENDER_TEXT,
                                 fontWeight = FontWeight.Medium,
-                                color = paper.danger,
+                                color = if (mark == RowDraftMark.SCHEDULED) paper.accentStrong else paper.danger,
                                 maxLines = 1,
                                 modifier = Modifier.padding(start = 8.dp),
                             )

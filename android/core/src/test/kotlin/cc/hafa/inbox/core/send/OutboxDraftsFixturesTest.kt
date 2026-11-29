@@ -33,6 +33,8 @@ class OutboxDraftsFixturesTest {
             assertEquals(name, expect["messageIds"], outbox.messageIds.sorted())
             assertEquals(name, expect["threadIds"], outbox.threadIds.sorted())
             assertEquals(name, (expect["count"] as Number).toLong(), draftThreadCount((case["labelThreads"] as Number).toLong(), outbox))
+            assertEquals(name, expect["sendThreadIds"], outbox.sendThreadIds.sorted())
+            assertEquals(name, expect["failedThreadIds"], outbox.failedThreadIds.sorted())
         }
     }
 

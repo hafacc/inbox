@@ -8,8 +8,16 @@ import {
   parseAddress,
   parseAddressList,
 } from "@inbox/shared/mime";
+import {
+  NO_OUTBOX_DRAFTS,
+  type OutboxDrafts,
+} from "@inbox/shared/outbox-drafts";
 import { threadDates } from "@inbox/shared/thread-dates";
-import { hasDraft, threadEntries } from "@inbox/shared/thread-drafts";
+import {
+  rowDraftMark as draftMark,
+  type RowDraftMark,
+  threadEntries,
+} from "@inbox/shared/thread-drafts";
 import { compareHistoryIds } from "@inbox/shared/wake";
 import type { LocalDraft } from "./compose/local-drafts";
 import type { GmailMessage, GmailThread } from "./gmail/types";
@@ -354,21 +362,25 @@ export function threadItems(
 }
 
 /**
- * Whether the row of `thread` says Draft, as its open thread would show a draft line (`hasDraft`):
- * `threadIds` are the Gmail threads it stands for (a joined row's each), `local` this device's
- * drafts, `outbox` the message ids of drafts the Outbox holds. Android's `rowHasDraft` matches.
+ * What the row of `thread` says of its mail not sent yet (`rowDraftMark`): Not sent for a failed
+ * send, else Draft as its open thread would show a draft line, else Scheduled for a send the Outbox
+ * holds. `threadIds` are the Gmail
+ * threads it stands for (a joined row's each), `local` this device's drafts, `outbox` the drafts
+ * the Outbox holds. Android's `rowDraftMark` matches.
  */
-export function rowHasDraft(
+export function rowDraftMark(
   thread: ThreadSummary,
   threadIds: readonly string[],
   local: Iterable<LocalDraft>,
-  outbox: ReadonlySet<string> = new Set(),
-): boolean {
-  return hasDraft(
+  outbox: OutboxDrafts = NO_OUTBOX_DRAFTS,
+): RowDraftMark {
+  return draftMark(
     thread.gmailMessages,
     [...local].filter(
       (draft) => draft.threadId !== null && threadIds.includes(draft.threadId),
     ),
-    outbox,
+    outbox.messageIds,
+    threadIds.some((id) => outbox.sendThreadIds.has(id)),
+    threadIds.some((id) => outbox.failedThreadIds.has(id)),
   );
 }

@@ -1,5 +1,5 @@
 {
-  "_doc": "Drafts the Outbox holds (shared/src/outbox-drafts.ts, Android :core OutboxDrafts.kt). A scheduled send stays a Gmail draft until it goes, but shows only in the Outbox. `drafts` are Gmail's (drafts.list) as {draftId, messageId, threadId}; `docs` the outbox docs as {draftId, status}. outboxDrafts(drafts, docs, sending, listedFor): every doc but a `sent` one holds its draft; `messageIds` are those drafts' message ids, `threadIds` the threads with no draft but those (sorted here). `count` is draftThreadCount(labelThreads, outbox): the DRAFT label's thread count less threadIds' size, never below 0. `listed` cases: onlyInOutbox(threadId, sentOrReceived, outboxDrafts(drafts, docs)) is true when the thread has no sent or received message and every draft in it is held, so it shows in no view but the Outbox (search included). `sending` (absent: none) are the drafts this device is sending, queued or with a doc just written, as {draftId, messageId, threadId} (any may be null); they hold their draft too, and their messageId is hidden. Gmail's listing lags, so `listedFor` (absent: none) is the drafts the Outbox held when `drafts` was listed: a held draft the listing leaves out and wasn't made for is newer than it and leaves Drafts by the threadId its sending entry or doc (`docs` may carry threadId) names, unless that thread has a draft not held; one the listing was made for and left out is gone and hides nothing. A sending entry with no draftId isn't in Gmail yet and hides no thread.",
+  "_doc": "Drafts the Outbox holds (shared/src/outbox-drafts.ts, Android :core OutboxDrafts.kt). A scheduled send stays a Gmail draft until it goes, but shows only in the Outbox. `drafts` are Gmail's (drafts.list) as {draftId, messageId, threadId}; `docs` the outbox docs as {draftId, status}. outboxDrafts(drafts, docs, sending, listedFor): every doc but a `sent` one holds its draft; `messageIds` are those drafts' message ids, `threadIds` the threads with no draft but those (sorted here). `count` is draftThreadCount(labelThreads, outbox): the DRAFT label's thread count less threadIds' size, never below 0. `listed` cases: onlyInOutbox(threadId, sentOrReceived, outboxDrafts(drafts, docs)) is true when the thread has no sent or received message and every draft in it is held, so it shows in no view but the Outbox (search included). `sending` (absent: none) are the drafts this device is sending, queued or with a doc just written, as {draftId, messageId, threadId} (any may be null); they hold their draft too, and their messageId is hidden. Gmail's listing lags, so `listedFor` (absent: none) is the drafts the Outbox held when `drafts` was listed: a held draft the listing leaves out and wasn't made for is newer than it and leaves Drafts by the threadId its sending entry or doc (`docs` may carry threadId) names, unless that thread has a draft not held; one the listing was made for and left out is gone and hides nothing. A sending entry with no draftId isn't in Gmail yet and hides no thread. `sendThreadIds` (sorted here) are the threads with a send the Outbox holds, whose rows say Scheduled: every thread of a listed held draft, of a sending entry, and of a doc not sent (by its threadId) unless the listing was made for its draft and left it out. `failedThreadIds` (sorted here) are those of them whose doc failed, whose rows say Not sent.",
   "cases": [
     {
       "name": "no outbox: every draft shows",
@@ -20,7 +20,9 @@
       "expect": {
         "messageIds": [],
         "threadIds": [],
-        "count": 2
+        "count": 2,
+        "sendThreadIds": [],
+        "failedThreadIds": []
       }
     },
     {
@@ -51,7 +53,9 @@
         "threadIds": [
           "t1"
         ],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -80,7 +84,9 @@
           "m1"
         ],
         "threadIds": [],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -139,7 +145,9 @@
           "t3",
           "t4"
         ],
-        "count": 0
+        "count": 0,
+        "sendThreadIds": ["t1", "t2", "t3", "t4"],
+        "failedThreadIds": ["t4"]
       }
     },
     {
@@ -161,7 +169,9 @@
       "expect": {
         "messageIds": [],
         "threadIds": [],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": [],
+        "failedThreadIds": []
       }
     },
     {
@@ -207,7 +217,9 @@
         "threadIds": [
           "t1"
         ],
-        "count": 0
+        "count": 0,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -229,7 +241,9 @@
       "expect": {
         "messageIds": [],
         "threadIds": [],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": [],
+        "failedThreadIds": []
       }
     },
     {
@@ -255,7 +269,9 @@
         "threadIds": [
           "t1"
         ],
-        "count": 0
+        "count": 0,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -277,7 +293,9 @@
         "threadIds": [
           "t1"
         ],
-        "count": 0
+        "count": 0,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -311,7 +329,9 @@
         "threadIds": [
           "t1"
         ],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -329,7 +349,9 @@
       "expect": {
         "messageIds": [],
         "threadIds": [],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -355,7 +377,9 @@
           "m1"
         ],
         "threadIds": [],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -380,7 +404,9 @@
         "threadIds": [
           "t1"
         ],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -403,7 +429,9 @@
       "expect": {
         "messageIds": [],
         "threadIds": [],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -429,7 +457,9 @@
       "expect": {
         "messageIds": [],
         "threadIds": [],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": [],
+        "failedThreadIds": []
       }
     },
     {
@@ -452,7 +482,9 @@
           "m1"
         ],
         "threadIds": [],
-        "count": 0
+        "count": 0,
+        "sendThreadIds": ["t1"],
+        "failedThreadIds": []
       }
     },
     {
@@ -469,7 +501,9 @@
       "expect": {
         "messageIds": [],
         "threadIds": [],
-        "count": 1
+        "count": 1,
+        "sendThreadIds": [],
+        "failedThreadIds": []
       }
     }
   ],
