@@ -1071,9 +1071,18 @@ suggestion, and only `chosenAt` feeds `sendStats`.
 
 Undo send is just `sendAt` = the press of Send + 10 s (never varied, and not restarted when the draft reaches
 Gmail); undo deletes the outbox doc. Scheduled mail is visible and
-editable in the Gmail draft until it goes. In the app it shows only in the Outbox: Drafts, its count and
+editable in the Gmail draft until it goes. In the app it is never a draft: Drafts, its count and
 a thread's drafts leave out every draft an outbox doc not yet sent names (`shared/src/outbox-drafts.ts`,
 fixtures in `shared/testdata/outbox-draft-fixtures.json`), and canceling the send brings it back to Drafts.
+Its thread shows it instead as a scheduled line at the bottom, after every message and draft (`threadEntries`
+in `shared/src/thread-drafts.ts`): the word (`scheduledWord`: Scheduled, Sending… while it goes out or is
+retried, Not sent once it failed), when it goes as the Outbox says it (`20:30`, `Tue 09:00`, `Nov 19 09:00`)
+while waiting, and its first words. Tapping a send in the Outbox opens a reply that hasn't gone (waiting,
+retrying, blocked or failed, with a sent or received message in its thread) in its thread (`outboxOpening`);
+a new message, or one going out right now, opens in the composer as before (read only while it goes). On the
+web the thread opens in the inbox with the send already open in the thread's composer (its line hidden while it
+is); on Android the composer is its own screen, so the thread shows the line and tapping it opens the composer.
+A tap on the line does the same on the web.
 A message is never in both at once. Gmail's listing of drafts, which says which thread and message
 each draft is, lags: so a send the device holds or just wrote a doc for leaves Drafts by what the
 device knows of its draft (draft id, message id, thread), and a doc newer than the listing leaves

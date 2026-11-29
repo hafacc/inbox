@@ -61,6 +61,7 @@ import cc.hafa.inbox.ui.theme.paper
  * Everything not sent yet: scheduled sends, ones going out or being retried, ones waiting for a
  * sign-in or a server fix, and ones that failed, with edit, cancel and send again. Its name in the
  * top bar scrolls back to the top on a tap and switches views on a hold ([onView]), as in the mail views.
+ * A tap on a reply that hasn't gone opens its thread through [onOpenThread] ([Sending.openScheduled]).
  */
 @Composable
 fun OutboxScreen(
@@ -70,6 +71,7 @@ fun OutboxScreen(
     onMenu: () -> Unit,
     todosOn: Boolean,
     onView: (View) -> Unit,
+    onOpenThread: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
     val items by sending.outboxItems.collectAsStateWithLifecycle()
@@ -101,7 +103,7 @@ fun OutboxScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             ) {
-                items(items, key = { it.doc.id }) { item -> OutboxCard(item, sending, now) }
+                items(items, key = { it.doc.id }) { item -> OutboxCard(item, sending, now) { sending.openScheduled(it, onOpenThread) } }
             }
         }
     }
@@ -144,7 +146,7 @@ fun outboxLook(doc: OutboxDoc, now: Long): OutboxLook = when (doc.status) {
 }
 
 @Composable
-private fun OutboxCard(item: OutboxItem, sending: Sending, now: Long) {
+private fun OutboxCard(item: OutboxItem, sending: Sending, now: Long, onOpen: (OutboxDoc) -> Unit) {
     val doc = item.doc
     val failed = doc.status == OutboxStatus.FAILED
     val editable = !item.held && (doc.status == OutboxStatus.WAITING || doc.status == OutboxStatus.BLOCKED || failed)
@@ -155,7 +157,7 @@ private fun OutboxCard(item: OutboxItem, sending: Sending, now: Long) {
             .clip(RoundedCornerShape(12.dp))
             .background(paper.card)
             .border(1.dp, paper.border, RoundedCornerShape(12.dp))
-            .clickable(enabled = !item.held, onClickLabel = if (editable) "Edit" else "View") { sending.editScheduled(doc) }
+            .clickable(enabled = !item.held, onClickLabel = if (editable) "Edit" else "View") { onOpen(doc) }
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -210,18 +212,18 @@ private fun OutboxCard(item: OutboxItem, sending: Sending, now: Long) {
                 TextButton(onClick = { sending.cancelHeld(item.localId) }) { Text("Cancel", color = paper.textSecondary) }
             }
         } else if (!item.held) {
-            OutboxActions(item, sending, editable)
+            OutboxActions(item, sending, editable, onOpen)
         }
     }
 }
 
 // Edit, send again and cancel under a send that has its outbox doc.
 @Composable
-private fun OutboxActions(item: OutboxItem, sending: Sending, editable: Boolean) {
+private fun OutboxActions(item: OutboxItem, sending: Sending, editable: Boolean, onOpen: (OutboxDoc) -> Unit) {
     val doc = item.doc
     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
         if (editable) {
-            TextButton(onClick = { sending.editScheduled(doc) }) { Text("Edit", color = paper.accent) }
+            TextButton(onClick = { onOpen(doc) }) { Text("Edit", color = paper.accent) }
         }
         if (doc.canSendAgain) {
             TextButton(onClick = { sending.sendAgain(doc) }) { Text("Send again", color = paper.accent, fontWeight = FontWeight.SemiBold) }

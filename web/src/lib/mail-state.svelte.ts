@@ -4896,6 +4896,12 @@ export class MailState {
     };
   }
 
+  /** Open a thread from the Outbox, which lists no threads: in the inbox, as from a notification. */
+  openFromPage = (id: string): void => {
+    if (this.view.kind === "outbox") this.setView({ kind: "inbox" });
+    this.open(id);
+  };
+
   /** Open a thread from a notification: show the inbox, fetch it fresh, and open the thread there. */
   openFromNotification = async (id: string): Promise<void> => {
     if (this.view.kind !== "inbox") this.setView({ kind: "inbox" });

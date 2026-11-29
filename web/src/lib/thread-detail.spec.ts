@@ -122,9 +122,29 @@ test("a thread shows its drafts in place, the device's copies over Gmail's", () 
     items.map((item) =>
       item.kind === "local"
         ? `${item.sending ? "sending" : "local"}:${item.draft.localId}`
-        : `${item.kind}:${item.message.id}`,
+        : item.kind === "scheduled"
+          ? `scheduled:${item.messageId}`
+          : `${item.kind}:${item.message.id}`,
     ),
   ).toEqual(["message:m1", "draft:d1", "message:m2", "local:a", "sending:c"]);
+});
+
+test("a send the Outbox holds shows last, with its first words", () => {
+  const detail = threadDetail({
+    id: "t",
+    messages: [plain("m1", 1000), plain("d1", 2000, true), plain("m2", 3000)],
+  });
+  const items = threadItems(detail, [], new Set(["d1"]));
+  expect(items.at(-1)).toEqual({
+    kind: "scheduled",
+    messageId: "d1",
+    snippet: detail.drafts[0]!.snippet,
+  });
+  expect(items.map((item) => item.kind)).toEqual([
+    "message",
+    "message",
+    "scheduled",
+  ]);
 });
 
 test("a sent message Gmail has replaces the one being sent", () => {
@@ -154,6 +174,7 @@ test("a row says Draft for Gmail's draft or this device's, in any thread it stan
     threadIds: new Set<string>(),
     sendThreadIds: new Set(sendThreadIds),
     failedThreadIds: new Set(failedThreadIds),
+    draftIds: new Map<string, string>(),
   });
   expect(rowDraftMark(plainThread, ["t"], [])).toBe(null);
   expect(rowDraftMark(drafted, ["t"], [])).toBe("draft");
@@ -283,7 +304,11 @@ test("drafts saved in any thread of a joined row show when it opens", () => {
   expect(
     threadItems(detail, []).map((item) => [
       item.kind,
-      item.kind === "local" ? item.draft.localId : item.message.id,
+      item.kind === "local"
+        ? item.draft.localId
+        : item.kind === "scheduled"
+          ? item.messageId
+          : item.message.id,
     ]),
   ).toEqual([
     ["message", "a1"],

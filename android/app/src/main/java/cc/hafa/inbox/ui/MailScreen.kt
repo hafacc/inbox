@@ -700,6 +700,11 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                         searchBarOver = null
                                         state.setView(view)
                                     },
+                                    onOpenThread = { threadId ->
+                                        page = Page.MAIL
+                                        searchBarOver = null
+                                        state.open(threadId)
+                                    },
                                     contentPadding = buttonsPadding,
                                 )
                                 Page.MAIL -> ListKeys(refocus = Triple(model.view, model.openId, model.list.focus), onEvent = state::dispatch) {

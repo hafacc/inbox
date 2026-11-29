@@ -36,6 +36,7 @@ import cc.hafa.inbox.core.gmail.TokenSource
 import cc.hafa.inbox.core.gmail.isNotFound
 import cc.hafa.inbox.core.gmail.isRetryable
 import cc.hafa.inbox.core.mail.KeptDraftRecord
+import cc.hafa.inbox.core.mail.Labels
 import cc.hafa.inbox.core.mail.LocalDraftState
 import cc.hafa.inbox.core.mail.LocalThreadDraft
 import cc.hafa.inbox.core.mail.MessageView
@@ -62,6 +63,7 @@ import cc.hafa.inbox.core.send.DirectSendDoc
 import cc.hafa.inbox.core.send.DirectSendInput
 import cc.hafa.inbox.core.send.DirectSendResult
 import cc.hafa.inbox.core.send.OutboxDoc
+import cc.hafa.inbox.core.send.OutboxOpening
 import cc.hafa.inbox.core.send.OutboxStatus
 import cc.hafa.inbox.core.send.QueuedSend
 import cc.hafa.inbox.core.send.SendSuggestions
@@ -78,6 +80,7 @@ import cc.hafa.inbox.core.send.isCopyId
 import cc.hafa.inbox.core.send.isGmailRoute
 import cc.hafa.inbox.core.send.mayHaveGone
 import cc.hafa.inbox.core.send.nextCopyNumbers
+import cc.hafa.inbox.core.send.outboxOpening
 import cc.hafa.inbox.core.send.readyToDelete
 import cc.hafa.inbox.core.send.retryingText
 import cc.hafa.inbox.core.send.sendDirectly
@@ -1156,6 +1159,37 @@ class Sending(
     fun editScheduled(doc: OutboxDoc) {
         val main = outbox.docs.value.firstOrNull { it.id == baseOutboxId(doc.id) } ?: doc
         scope.launch { openDraft(main.draftId, main) }
+    }
+
+    /**
+     * Open a send from the Outbox: a reply that hasn't gone ([outboxOpening]) opens its thread
+     * through [openThread], where its line opens it in the composer ([editScheduled]); a new
+     * message, or one going out now, opens in the composer as [editScheduled] does.
+     */
+    fun openScheduled(doc: OutboxDoc, openThread: (String) -> Unit) {
+        val main = outbox.docs.value.firstOrNull { it.id == baseOutboxId(doc.id) } ?: doc
+        val threadId = main.threadId?.takeIf(String::isNotEmpty)
+        scope.launch {
+            val sentOrReceived = threadId?.let { sentOrReceived(it) } ?: 0
+            if (threadId != null && outboxOpening(main.status, sentOrReceived) == OutboxOpening.THREAD) {
+                openThread(threadId)
+            } else {
+                openDraft(main.draftId, main)
+            }
+        }
+    }
+
+    /** The outbox doc of the send whose Gmail draft is [draftId], while not sent; null when none. */
+    fun scheduledDoc(draftId: String?): OutboxDoc? =
+        outbox.docs.value.firstOrNull { it.draftId == draftId && it.status != OutboxStatus.SENT && !isCopyId(it.id) }
+
+    // How many messages of Gmail thread [threadId] were sent or received; 0 when it can't be read.
+    private suspend fun sentOrReceived(threadId: String): Int = try {
+        gmail.getThread(threadId, full = false).messages.orEmpty().count { message -> Labels.DRAFT !in message.labelIds.orEmpty() }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        0
     }
 
     /** Cancel a send that hasn't gone (scheduled, retrying or blocked); the draft stays in Drafts. */

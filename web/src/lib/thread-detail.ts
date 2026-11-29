@@ -85,7 +85,9 @@ export type ThreadItem =
   /** a draft only Gmail has */
   | { kind: "draft"; message: MessageView }
   /** a draft, or a message being sent, as this device holds it */
-  | { kind: "local"; draft: LocalDraft; sending: boolean };
+  | { kind: "local"; draft: LocalDraft; sending: boolean }
+  /** a send the Outbox holds, by its draft's Gmail message id, with its first words */
+  | { kind: "scheduled"; messageId: string; snippet: string };
 
 function dateHeader(value: string | null): number | null {
   if (value === null) return null;
@@ -329,8 +331,8 @@ export function draftIn<Draft extends { message: { threadId: string } }>(
 
 /**
  * What an open thread shows, in order: its messages and drafts, with this device's drafts of the
- * thread in place of Gmail's copies, and none of the drafts the Outbox holds (`outbox`, their
- * message ids) (`threadEntries` in `@inbox/shared/thread-drafts`).
+ * thread in place of Gmail's copies, and the drafts the Outbox holds (`outbox`, their message ids)
+ * as scheduled sends at the end (`threadEntries` in `@inbox/shared/thread-drafts`).
  */
 export function threadItems(
   detail: ThreadDetail,
@@ -354,6 +356,12 @@ export function threadItems(
     if (entry.kind === "local") {
       const draft = byLocal.get(entry.localId);
       return draft ? [{ kind: "local", draft, sending: entry.sending }] : [];
+    } else if (entry.kind === "scheduled") {
+      const snippet =
+        byId.get(entry.id)?.snippet ??
+        mine.find((draft) => draft.messageId === entry.id)?.snippet ??
+        "";
+      return [{ kind: "scheduled", messageId: entry.id, snippet }];
     } else {
       const message = byId.get(entry.id);
       return message ? [{ kind: entry.kind, message }] : [];

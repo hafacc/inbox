@@ -31,7 +31,11 @@ import {
   nextCopyNumbers,
   sendGroup,
 } from "@inbox/shared/outbox-copies";
-import { outboxDraftIds, type SendingDraft } from "@inbox/shared/outbox-drafts";
+import {
+  outboxDraftIds,
+  outboxOpening,
+  type SendingDraft,
+} from "@inbox/shared/outbox-drafts";
 import {
   emptyPartition,
   type LastRow,
@@ -84,6 +88,7 @@ import {
   type ThreadDetail,
   threadDetail,
 } from "../thread-detail";
+import { summarizeThread } from "../thread-summary";
 import {
   answerFields,
   blankSnapshot,
@@ -2988,11 +2993,22 @@ export class ComposeHub {
 
   /**
    * Open an outbox message: a scheduled or failed one to edit (edits save to the same draft while
-   * the schedule stays), one under way read-only.
+   * the schedule stays), one under way read-only. A reply that hasn't gone (`outboxOpening`) opens
+   * its thread, in the inbox when no list is shown, and itself in the thread's composer; a new
+   * message, or one going out now, opens in the floating composer.
    */
   editScheduled = async (entry: OutboxDoc): Promise<void> => {
     const baseId = baseOutboxId(entry.id);
     const main = this.outbox.get(baseId) ?? entry;
+    const threadId = main.threadId;
+    if (
+      threadId !== null &&
+      !this.#mail.inOpenThread(threadId) &&
+      outboxOpening(main.status, await this.#sentOrReceived(threadId)) ===
+        "thread"
+    ) {
+      this.#mail.openFromPage(threadId);
+    }
     const bcc = await this.#copyRecipients(baseId);
     await this.openDraft(main.draftId);
     const composer = [this.floating, this.inline].find(
@@ -3004,6 +3020,19 @@ export class ComposeHub {
       composer.showCopies = true;
     }
   };
+
+  // How many messages of Gmail thread `threadId` were sent or received; 0 when it can't be read.
+  async #sentOrReceived(threadId: string): Promise<number> {
+    const known = this.#mail.summaries.get(threadId);
+    if (known !== undefined) return known.messageCount;
+    try {
+      return summarizeThread(
+        await this.#mail.gmail.getThread(threadId, "metadata"),
+      ).messageCount;
+    } catch {
+      return 0;
+    }
+  }
 
   /** Forget a failed send whose draft is gone. */
   dismissFailed = async (entry: OutboxDoc): Promise<void> => {

@@ -21,6 +21,8 @@ data class OutboxDrafts(
     val threadIds: Set<String> = emptySet(),
     /** threads with a send the Outbox holds, whose rows say Scheduled */
     val sendThreadIds: Set<String> = emptySet(),
+    /** the Gmail draft id of each of [messageIds] where known, to find its outbox doc */
+    val draftIds: Map<String, String> = emptyMap(),
     /** threads with a send that failed, whose rows say Not sent */
     val failedThreadIds: Set<String> = emptySet(),
 )
@@ -75,6 +77,8 @@ fun outboxDrafts(
             outbox.filter { it.draftId in failed }.map { it.threadId } +
                 docsKept.filter { it.status == OutboxStatus.FAILED }.mapNotNull { it.threadId?.takeIf(String::isNotEmpty) }
             ).toSet(),
+        draftIds = outbox.associate { it.messageId to it.draftId } +
+            sending.mapNotNull { send -> send.messageId?.let { messageId -> send.draftId?.let { messageId to it } } },
     )
 }
 
@@ -88,3 +92,46 @@ fun draftThreadCount(labelThreads: Long, outbox: OutboxDrafts): Long =
  */
 fun onlyInOutbox(threadId: String, sentOrReceived: Int, outbox: OutboxDrafts): Boolean =
     sentOrReceived == 0 && threadId in outbox.threadIds
+
+/** Where a tap on a send in the Outbox opens it. */
+enum class OutboxOpening {
+    /** its thread, the send at the bottom */
+    THREAD,
+
+    /** the composer, as a new message (or read only while it goes out) */
+    COMPOSER,
+}
+
+/**
+ * Where a tap on a send in the Outbox opens it: its thread for a reply, one whose thread has
+ * messages sent or received ([sentOrReceived] of them), while it hasn't gone ([status] waiting,
+ * retrying, blocked or failed); else the composer, as for a new message or one going out now.
+ * Matches web's `outboxOpening`.
+ */
+fun outboxOpening(status: OutboxStatus, sentOrReceived: Int): OutboxOpening {
+    val pending = status == OutboxStatus.WAITING || status == OutboxStatus.RETRYING ||
+        status == OutboxStatus.BLOCKED || status == OutboxStatus.FAILED
+    return if (pending && sentOrReceived > 0) OutboxOpening.THREAD else OutboxOpening.COMPOSER
+}
+
+/** The word a scheduled send's line in its thread starts with. */
+enum class ScheduledWord(
+    /** the word as shown */
+    val text: String,
+) {
+    /** waiting for its time, or blocked until it may go */
+    SCHEDULED("Scheduled"),
+
+    /** going out, or being tried again */
+    SENDING("Sending…"),
+
+    /** failed */
+    NOT_SENT("Not sent"),
+}
+
+/** The word a scheduled send's line in its thread starts with, by its outbox doc's [status]. Matches web's `scheduledWord`. */
+fun scheduledWord(status: OutboxStatus): ScheduledWord = when (status) {
+    OutboxStatus.SENDING, OutboxStatus.RETRYING -> ScheduledWord.SENDING
+    OutboxStatus.FAILED -> ScheduledWord.NOT_SENT
+    else -> ScheduledWord.SCHEDULED
+}

@@ -1,5 +1,5 @@
 {
-  "_doc": "Drafts the Outbox holds (shared/src/outbox-drafts.ts, Android :core OutboxDrafts.kt). A scheduled send stays a Gmail draft until it goes, but shows only in the Outbox. `drafts` are Gmail's (drafts.list) as {draftId, messageId, threadId}; `docs` the outbox docs as {draftId, status}. outboxDrafts(drafts, docs, sending, listedFor): every doc but a `sent` one holds its draft; `messageIds` are those drafts' message ids, `threadIds` the threads with no draft but those (sorted here). `count` is draftThreadCount(labelThreads, outbox): the DRAFT label's thread count less threadIds' size, never below 0. `listed` cases: onlyInOutbox(threadId, sentOrReceived, outboxDrafts(drafts, docs)) is true when the thread has no sent or received message and every draft in it is held, so it shows in no view but the Outbox (search included). `sending` (absent: none) are the drafts this device is sending, queued or with a doc just written, as {draftId, messageId, threadId} (any may be null); they hold their draft too, and their messageId is hidden. Gmail's listing lags, so `listedFor` (absent: none) is the drafts the Outbox held when `drafts` was listed: a held draft the listing leaves out and wasn't made for is newer than it and leaves Drafts by the threadId its sending entry or doc (`docs` may carry threadId) names, unless that thread has a draft not held; one the listing was made for and left out is gone and hides nothing. A sending entry with no draftId isn't in Gmail yet and hides no thread. `sendThreadIds` (sorted here) are the threads with a send the Outbox holds, whose rows say Scheduled: every thread of a listed held draft, of a sending entry, and of a doc not sent (by its threadId) unless the listing was made for its draft and left it out. `failedThreadIds` (sorted here) are those of them whose doc failed, whose rows say Not sent.",
+  "_doc": "Drafts the Outbox holds (shared/src/outbox-drafts.ts, Android :core OutboxDrafts.kt). A scheduled send stays a Gmail draft until it goes, but shows only in the Outbox. `drafts` are Gmail's (drafts.list) as {draftId, messageId, threadId}; `docs` the outbox docs as {draftId, status}. outboxDrafts(drafts, docs, sending, listedFor): every doc but a `sent` one holds its draft; `messageIds` are those drafts' message ids, `threadIds` the threads with no draft but those (sorted here). `count` is draftThreadCount(labelThreads, outbox): the DRAFT label's thread count less threadIds' size, never below 0. `listed` cases: onlyInOutbox(threadId, sentOrReceived, outboxDrafts(drafts, docs)) is true when the thread has no sent or received message and every draft in it is held, so it shows in no view but the Outbox (search included). `sending` (absent: none) are the drafts this device is sending, queued or with a doc just written, as {draftId, messageId, threadId} (any may be null); they hold their draft too, and their messageId is hidden. Gmail's listing lags, so `listedFor` (absent: none) is the drafts the Outbox held when `drafts` was listed: a held draft the listing leaves out and wasn't made for is newer than it and leaves Drafts by the threadId its sending entry or doc (`docs` may carry threadId) names, unless that thread has a draft not held; one the listing was made for and left out is gone and hides nothing. A sending entry with no draftId isn't in Gmail yet and hides no thread. `sendThreadIds` (sorted here) are the threads with a send the Outbox holds, whose rows say Scheduled: every thread of a listed held draft, of a sending entry, and of a doc not sent (by its threadId) unless the listing was made for its draft and left it out. `failedThreadIds` (sorted here) are those of them whose doc failed, whose rows say Not sent. `draftIds` maps each held draft's message id to its Gmail draft id where known: from the listing, and from sending entries with both. `opening`: outboxOpening(status, sentOrReceived), where a tap on a send in the Outbox opens it: \"thread\" for a reply (its thread has a sent or received message) while it hasn't gone (waiting, retrying, blocked, failed), else \"composer\". `word`: scheduledWord(status), the word its line in the thread starts with.",
   "cases": [
     {
       "name": "no outbox: every draft shows",
@@ -22,7 +22,8 @@
         "threadIds": [],
         "count": 2,
         "sendThreadIds": [],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {}
       }
     },
     {
@@ -55,7 +56,8 @@
         ],
         "count": 1,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {"m1": "r1"}
       }
     },
     {
@@ -86,7 +88,8 @@
         "threadIds": [],
         "count": 1,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {"m1": "r1"}
       }
     },
     {
@@ -147,7 +150,8 @@
         ],
         "count": 0,
         "sendThreadIds": ["t1", "t2", "t3", "t4"],
-        "failedThreadIds": ["t4"]
+        "failedThreadIds": ["t4"],
+        "draftIds": {"m1": "r1", "m2": "r2", "m3": "r3", "m4": "r4"}
       }
     },
     {
@@ -171,7 +175,8 @@
         "threadIds": [],
         "count": 1,
         "sendThreadIds": [],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {}
       }
     },
     {
@@ -219,7 +224,8 @@
         ],
         "count": 0,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {"m1": "r1", "m2": "r2", "m3": "r3"}
       }
     },
     {
@@ -243,7 +249,8 @@
         "threadIds": [],
         "count": 1,
         "sendThreadIds": [],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {}
       }
     },
     {
@@ -271,7 +278,8 @@
         ],
         "count": 0,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {"m1": "r1"}
       }
     },
     {
@@ -295,7 +303,8 @@
         ],
         "count": 0,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {"m1": "r1"}
       }
     },
     {
@@ -331,7 +340,8 @@
         ],
         "count": 1,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {"m1": "r1", "m1b": "r1"}
       }
     },
     {
@@ -351,7 +361,8 @@
         "threadIds": [],
         "count": 1,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {}
       }
     },
     {
@@ -379,7 +390,8 @@
         "threadIds": [],
         "count": 1,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {"m1": "r1"}
       }
     },
     {
@@ -406,7 +418,8 @@
         ],
         "count": 1,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {}
       }
     },
     {
@@ -431,7 +444,8 @@
         "threadIds": [],
         "count": 1,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {}
       }
     },
     {
@@ -459,7 +473,8 @@
         "threadIds": [],
         "count": 1,
         "sendThreadIds": [],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {}
       }
     },
     {
@@ -484,7 +499,8 @@
         "threadIds": [],
         "count": 0,
         "sendThreadIds": ["t1"],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {"m1": "r1"}
       }
     },
     {
@@ -503,7 +519,8 @@
         "threadIds": [],
         "count": 1,
         "sendThreadIds": [],
-        "failedThreadIds": []
+        "failedThreadIds": [],
+        "draftIds": {}
       }
     }
   ],
@@ -623,5 +640,20 @@
       "sentOrReceived": 0,
       "expect": true
     }
+  ],
+  "opening": [
+    {"name": "a scheduled reply opens its thread", "status": "waiting", "sentOrReceived": 2, "expect": "thread"},
+    {"name": "a reply being retried opens its thread", "status": "retrying", "sentOrReceived": 1, "expect": "thread"},
+    {"name": "a blocked reply opens its thread", "status": "blocked", "sentOrReceived": 1, "expect": "thread"},
+    {"name": "a failed reply opens its thread", "status": "failed", "sentOrReceived": 1, "expect": "thread"},
+    {"name": "a reply going out right now opens in the composer", "status": "sending", "sentOrReceived": 1, "expect": "composer"},
+    {"name": "a scheduled new message opens in the composer", "status": "waiting", "sentOrReceived": 0, "expect": "composer"}
+  ],
+  "word": [
+    {"name": "waiting", "status": "waiting", "expect": "Scheduled"},
+    {"name": "blocked", "status": "blocked", "expect": "Scheduled"},
+    {"name": "sending", "status": "sending", "expect": "Sending…"},
+    {"name": "retrying", "status": "retrying", "expect": "Sending…"},
+    {"name": "failed", "status": "failed", "expect": "Not sent"}
   ]
 }

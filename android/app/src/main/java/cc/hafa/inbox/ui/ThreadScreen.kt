@@ -116,8 +116,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -150,6 +153,7 @@ import cc.hafa.inbox.core.mail.darkenMessageHtml
 import cc.hafa.inbox.core.mail.displayName
 import cc.hafa.inbox.core.mail.fitWideLayouts
 import cc.hafa.inbox.core.mail.formatMessageDate
+import cc.hafa.inbox.core.mail.formatWakeTime
 import cc.hafa.inbox.core.mail.hasOwnBackground
 import cc.hafa.inbox.core.mail.messageDocument
 import cc.hafa.inbox.core.mail.missingPartLabel
@@ -168,6 +172,9 @@ import cc.hafa.inbox.core.pgp.LockState
 import cc.hafa.inbox.core.pgp.MessageLock
 import cc.hafa.inbox.core.pgp.SignatureStatus
 import cc.hafa.inbox.core.pgp.mismatchWarning
+import cc.hafa.inbox.core.send.OutboxStatus
+import cc.hafa.inbox.core.send.ScheduledWord
+import cc.hafa.inbox.core.send.scheduledWord
 import cc.hafa.inbox.core.theme.ColorMode
 import cc.hafa.inbox.core.theme.ThemePalette
 import cc.hafa.inbox.core.todo.EmailTodo
@@ -880,7 +887,7 @@ private fun MessageList(
                         .background(paper.card),
                 ) {
                     if (!first) HorizontalDivider(color = paper.separator)
-                    ThreadDraft(state, item)
+                    ThreadDraft(state, model, item)
                 }
                 return@itemsIndexed
             }
@@ -970,15 +977,67 @@ private fun threadItemKey(item: ThreadItem): String = when (item) {
     is ThreadItem.Message -> item.message.id
     is ThreadItem.Draft -> "draft:${item.message.id}"
     is ThreadItem.Local -> "local:${item.draft.draft.localId}"
+    is ThreadItem.Scheduled -> "scheduled:${item.messageId}"
 }
 
 /** A draft in the thread, or a message being sent from this device: a row of the messages' card. */
 @Composable
-private fun ThreadDraft(state: MailState, item: ThreadItem) {
+private fun ThreadDraft(state: MailState, model: MailModel, item: ThreadItem) {
     when (item) {
         is ThreadItem.Draft -> DraftRow(item.message.snippet, sending = false) { state.sending.openDraftMessage(item.message.id) }
         is ThreadItem.Local -> DraftRow(item.draft.snippet, item.sending) { state.sending.openLocalDraft(item.draft.draft.localId) }
+        is ThreadItem.Scheduled -> {
+            val docs by state.sending.outbox.docs.collectAsStateWithLifecycle()
+            val doc = remember(docs, model.outboxDrafts, item.messageId) { state.sending.scheduledDoc(model.outboxDrafts.draftIds[item.messageId]) }
+            val word = scheduledWord(doc?.status ?: OutboxStatus.WAITING)
+            val whenText = doc?.takeIf { it.status == OutboxStatus.WAITING }?.let { formatWakeTime(it.sendAt, model.now) }
+            ScheduledRow(word, whenText, item.snippet) {
+                if (doc == null) state.sending.openDraftMessage(item.messageId) else state.sending.editScheduled(doc)
+            }
+        }
         is ThreadItem.Message -> Unit
+    }
+}
+
+/** A send the Outbox holds, at the foot of its thread, with when it goes; a tap opens it in the composer. */
+@Composable
+private fun ScheduledRow(word: ScheduledWord, whenText: String?, snippet: String, onOpen: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClickLabel = "Open", onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        // Lines the word up with the senders' names past their 36 dp avatars, as a draft's does.
+        Spacer(Modifier.width(36.dp))
+        Text(
+            word.text,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = when (word) {
+                ScheduledWord.SCHEDULED -> paper.accentStrong
+                ScheduledWord.NOT_SENT -> paper.danger
+                ScheduledWord.SENDING -> paper.textSecondary
+            },
+        )
+        Text(
+            buildAnnotatedString {
+                if (whenText != null) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = paper.text)) { append(whenText) }
+                    append(" · ")
+                }
+                append(snippet.ifEmpty { "(empty)" })
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = paper.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = paper.textSecondary, modifier = Modifier.size(18.dp))
     }
 }
 

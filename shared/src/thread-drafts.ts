@@ -34,7 +34,9 @@ export type ThreadEntry =
   /** a draft only Gmail has */
   | { kind: "draft"; id: string }
   /** a draft (or a message being sent) as this device holds it */
-  | { kind: "local"; localId: string; sending: boolean };
+  | { kind: "local"; localId: string; sending: boolean }
+  /** a send the Outbox holds, by its draft's Gmail message id */
+  | { kind: "scheduled"; id: string };
 
 /**
  * The entries a thread shows, in order, from Gmail's messages and this device's drafts.
@@ -43,8 +45,9 @@ export type ThreadEntry =
  * saved (same message id) shows the local one in its place, or nothing when it was deleted. A sent
  * message Gmail has is shown as Gmail's, whatever the device holds for it. Local drafts Gmail
  * doesn't have yet (not deleted) go at the end, oldest change first. A draft in the Outbox (its
- * Gmail message id in `outbox`, see `outboxDrafts`) shows nowhere here, Gmail's copy or the
- * device's, unless the device holds it as sending.
+ * Gmail message id in `outbox`, see `outboxDrafts`) is a scheduled entry instead, Gmail's copy or
+ * the device's, unless the device holds it as sending or threw it away; scheduled entries come
+ * last, each once, in the order their drafts would have shown.
  */
 export function threadEntries(
   messages: readonly GmailThreadMessage[],
@@ -57,21 +60,26 @@ export function threadEntries(
   }
   const placed = new Set<string>();
   const entries: ThreadEntry[] = [];
+  const scheduled: string[] = [];
+  const schedule = (id: string) => {
+    if (!scheduled.includes(id)) scheduled.push(id);
+  };
   for (const message of messages) {
     const held = byMessage.get(message.id);
     if (held !== undefined) placed.add(held.localId);
     if (!message.draft) {
       entries.push({ kind: "message", id: message.id });
     } else if (held === undefined) {
-      if (!outbox.has(message.id)) {
-        entries.push({ kind: "draft", id: message.id });
-      }
+      if (outbox.has(message.id)) schedule(message.id);
+      else entries.push({ kind: "draft", id: message.id });
     } else if (shows(held, outbox)) {
       entries.push(localEntry(held));
+    } else if (held.state === "draft") {
+      schedule(message.id);
     }
   }
   const unplaced = local
-    .filter((draft) => !placed.has(draft.localId) && shows(draft, outbox))
+    .filter((draft) => !placed.has(draft.localId))
     .sort(
       (left, right) =>
         left.updatedAt - right.updatedAt ||
@@ -81,7 +89,14 @@ export function threadEntries(
             ? 1
             : 0),
     );
-  for (const draft of unplaced) entries.push(localEntry(draft));
+  for (const draft of unplaced) {
+    if (shows(draft, outbox)) {
+      entries.push(localEntry(draft));
+    } else if (draft.state === "draft" && draft.messageId !== null) {
+      schedule(draft.messageId);
+    }
+  }
+  for (const id of scheduled) entries.push({ kind: "scheduled", id });
   return entries;
 }
 
@@ -108,8 +123,8 @@ export type RowDraftMark = "notSent" | "draft" | "scheduled" | null;
  * a failed outbox doc names its thread, see `OutboxDrafts.failedThreadIds`), else Draft when it
  * has a draft (`hasDraft`), else
  * Scheduled when it has a send the Outbox holds: `scheduled` (an outbox doc, Gmail's listing or a
- * send queued here names its thread, see `OutboxDrafts.sendThreadIds`), or a draft of it, Gmail's
- * or this device's, is in `outbox`. A thread this device is sending a message of says neither, so
+ * send queued here names its thread, see `OutboxDrafts.sendThreadIds`), or its entries
+ * (`threadEntries`) hold a scheduled one. A thread this device is sending a message of says neither, so
  * a send with undo isn't Scheduled while its undo lasts.
  */
 export function rowDraftMark(
@@ -124,12 +139,8 @@ export function rowDraftMark(
   if (local.some((draft) => draft.state === "sending")) return null;
   const held =
     scheduled ||
-    messages.some((message) => message.draft && outbox.has(message.id)) ||
-    local.some(
-      (draft) =>
-        draft.state === "draft" &&
-        draft.messageId !== null &&
-        outbox.has(draft.messageId),
+    threadEntries(messages, local, outbox).some(
+      (entry) => entry.kind === "scheduled",
     );
   return held ? "scheduled" : null;
 }
