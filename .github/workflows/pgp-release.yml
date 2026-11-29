@@ -36,7 +36,6 @@ jobs:
         with:
           go-version-file: apple/InboxCore/PGP/go.mod
           cache-dependency-path: apple/InboxCore/PGP/go.sum
-      # Same tools and flags as apple/Makefile's pgp target.
       - name: Build
         working-directory: apple/InboxCore/PGP
         run: |
