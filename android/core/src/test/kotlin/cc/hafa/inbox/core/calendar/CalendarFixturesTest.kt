@@ -85,6 +85,14 @@ class CalendarFixturesTest {
     }
 
     @Test
+    fun eventWhen() {
+        for (case in cases("when")) {
+            val expected = case["expect"] as String
+            assertEquals(expected, expected, eventWhenText(time(case["start"])!!, time(case["end"])!!, case["timeZone"] as String))
+        }
+    }
+
+    @Test
     fun reply() {
         for (case in cases("reply")) {
             val input = ReplyInput(

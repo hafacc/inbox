@@ -1,10 +1,11 @@
 // The invite card: an iCalendar event in the device's zone, 24-hour, with conflicts from the
 // user's Google Calendar, and how an RSVP goes (Calendar API or an iCalendar REPLY by mail).
-import type {
-  Attendee,
-  CalendarEvent,
-  EventTime,
-  ReplyPartstat,
+import {
+  type Attendee,
+  type CalendarEvent,
+  type EventTime,
+  eventWhenText,
+  type ReplyPartstat,
 } from "@inbox/shared/calendar";
 import { LABEL_LOCALE } from "@inbox/shared/format";
 import type {
@@ -98,15 +99,6 @@ function zoneOffset(epoch: number, timeZone: string): number {
   return asUtc - epoch;
 }
 
-function dayText(epoch: number, timeZone: string): string {
-  return new Intl.DateTimeFormat(LABEL_LOCALE, {
-    timeZone,
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(epoch);
-}
-
 function clockText(epoch: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone,
@@ -116,33 +108,23 @@ function clockText(epoch: number, timeZone: string): string {
   }).format(epoch);
 }
 
-function ymdIn(epoch: number, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(epoch);
-}
-
 /** What the card's date tile and time line show. */
 export type InviteWhen = {
   /** `Nov` */
   month: string;
   /** `5` */
   day: string;
-  /** `Thu, Nov 5 · 10:00–10:30`, `Thu, Nov 5 – Sat, Nov 7` (all-day) */
+  /** `Thu, Nov 5 · 10:00–10:30`, `Thu, Nov 5 · All day`, `Thu, Nov 5 – Sat, Nov 7` */
   text: string;
 };
 
 /** When an event happens, in `timeZone`, 24-hour. */
 export function inviteWhen(event: CalendarEvent, timeZone: string): InviteWhen {
-  const start = epochOf(event.start, timeZone);
   const tileZone = event.start.kind === "date" ? "UTC" : timeZone;
   const tileEpoch =
     event.start.kind === "date"
       ? Date.parse(`${event.start.date}T00:00:00Z`)
-      : start;
+      : epochOf(event.start, timeZone);
   const month = new Intl.DateTimeFormat(LABEL_LOCALE, {
     timeZone: tileZone,
     month: "short",
@@ -151,21 +133,11 @@ export function inviteWhen(event: CalendarEvent, timeZone: string): InviteWhen {
     timeZone: tileZone,
     day: "numeric",
   }).format(tileEpoch);
-  if (event.start.kind === "date") {
-    const first = dayText(tileEpoch, "UTC");
-    const endDate =
-      event.end.kind === "date" ? event.end.date : event.start.date;
-    const lastEpoch = Date.parse(`${endDate}T00:00:00Z`) - 24 * 60 * 60 * 1000;
-    const text =
-      lastEpoch > tileEpoch ? `${first} – ${dayText(lastEpoch, "UTC")}` : first;
-    return { month, day, text };
-  }
-  const end = epochOf(event.end, timeZone);
-  const sameDay = ymdIn(start, timeZone) === ymdIn(end, timeZone);
-  const text = sameDay
-    ? `${dayText(start, timeZone)} · ${clockText(start, timeZone)}–${clockText(end, timeZone)}`
-    : `${dayText(start, timeZone)} ${clockText(start, timeZone)} – ${dayText(end, timeZone)} ${clockText(end, timeZone)}`;
-  return { month, day, text };
+  return {
+    month,
+    day,
+    text: eventWhenText(event.start, event.end, timeZone),
+  };
 }
 
 /** Where it happens: the location, else "Google Meet" or "Zoom" when the description links one. */

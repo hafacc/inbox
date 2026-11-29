@@ -15,6 +15,7 @@ import cc.hafa.inbox.core.compose.InvalidAddressError
 import cc.hafa.inbox.core.compose.addressKey
 import cc.hafa.inbox.core.compose.isPlainAddress
 import cc.hafa.inbox.core.mail.Person
+import cc.hafa.inbox.core.snooze.SnoozeSuggestions
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
@@ -23,6 +24,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 /** When an event starts or ends: a whole day (all-day events), or an instant. */
@@ -419,6 +421,36 @@ private fun untilText(until: String, timeZone: String): String? {
         day = local.dayOfMonth
     }
     return "${MONTHS[month - 1]} $day, $year"
+}
+
+private val WHEN_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d", SnoozeSuggestions.LABEL_LOCALE)
+private val WHEN_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", SnoozeSuggestions.LABEL_LOCALE)
+
+/**
+ * when an event happens, 24-hour, its instants in [timeZone]: `Thu, Nov 5 · 10:00–10:30`,
+ * `Thu, Nov 5 22:00 – Fri, Nov 6 01:00`, `Thu, Nov 5 · All day` or `Thu, Nov 5 – Sat, Nov 7`.
+ */
+fun eventWhenText(start: EventTime, end: EventTime, timeZone: String): String = when (start) {
+    is EventTime.DateOnly -> {
+        val first = LocalDate.parse(start.date)
+        val last = (end as? EventTime.DateOnly)?.let { LocalDate.parse(it.date).minusDays(1) } ?: first
+        if (last.isAfter(first)) "${WHEN_DAY.format(first)} – ${WHEN_DAY.format(last)}" else "${WHEN_DAY.format(first)} · All day"
+    }
+    is EventTime.DateTime -> {
+        val zone = ZoneId.of(timeZone)
+        val from = Instant.ofEpochMilli(start.epochMs).atZone(zone)
+        when (end) {
+            is EventTime.DateOnly -> "${WHEN_DAY.format(from)} · ${WHEN_CLOCK.format(from)}"
+            is EventTime.DateTime -> {
+                val to = Instant.ofEpochMilli(end.epochMs).atZone(zone)
+                if (from.toLocalDate() == to.toLocalDate()) {
+                    "${WHEN_DAY.format(from)} · ${WHEN_CLOCK.format(from)}–${WHEN_CLOCK.format(to)}"
+                } else {
+                    "${WHEN_DAY.format(from)} ${WHEN_CLOCK.format(from)} – ${WHEN_DAY.format(to)} ${WHEN_CLOCK.format(to)}"
+                }
+            }
+        }
+    }
 }
 
 private val RRULE_PREFIX_RE = Regex("^RRULE:", RegexOption.IGNORE_CASE)
