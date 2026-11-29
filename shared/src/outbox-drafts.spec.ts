@@ -4,9 +4,13 @@ import {
   draftThreadCount,
   type GmailDraftRef,
   type OutboxDraftDoc,
+  type OutboxOpening,
   onlyInOutbox,
   outboxDrafts,
+  outboxOpening,
+  type ScheduledWord,
   type SendingDraft,
+  scheduledWord,
 } from "./outbox-drafts";
 
 type Fixtures = {
@@ -22,6 +26,7 @@ type Fixtures = {
       threadIds: string[];
       count: number;
       sendThreadIds: string[];
+      draftIds: Record<string, string>;
       failedThreadIds: string[];
     };
   }[];
@@ -35,6 +40,13 @@ type Fixtures = {
     sentOrReceived: number;
     expect: boolean;
   }[];
+  opening: {
+    name: string;
+    status: string;
+    sentOrReceived: number;
+    expect: OutboxOpening;
+  }[];
+  word: { name: string; status: string; expect: ScheduledWord }[];
 };
 
 function outboxOf(fixture: {
@@ -68,6 +80,7 @@ describe("outboxDrafts (must match Android)", () => {
         count: draftThreadCount(fixture.labelThreads, outbox),
         sendThreadIds: [...outbox.sendThreadIds].sort(),
         failedThreadIds: [...outbox.failedThreadIds].sort(),
+        draftIds: Object.fromEntries(outbox.draftIds),
       }).toEqual(fixture.expect);
     });
   }
@@ -80,6 +93,24 @@ describe("onlyInOutbox (must match Android)", () => {
       expect(
         onlyInOutbox(fixture.threadId, fixture.sentOrReceived, outbox),
       ).toBe(fixture.expect);
+    });
+  }
+});
+
+describe("outboxOpening (must match Android)", () => {
+  for (const fixture of fixtures.opening) {
+    test(fixture.name, () => {
+      expect(outboxOpening(fixture.status, fixture.sentOrReceived)).toBe(
+        fixture.expect,
+      );
+    });
+  }
+});
+
+describe("scheduledWord (must match Android)", () => {
+  for (const fixture of fixtures.word) {
+    test(fixture.name, () => {
+      expect(scheduledWord(fixture.status)).toBe(fixture.expect);
     });
   }
 });

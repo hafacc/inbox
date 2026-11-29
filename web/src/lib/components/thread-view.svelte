@@ -7,6 +7,7 @@
 <script lang="ts">
   import { isImportant } from "@inbox/shared/focus";
   import { openNeighbors, rowOf } from "@inbox/shared/list-state";
+  import { scheduledWord } from "@inbox/shared/outbox-drafts";
   import { threadOpenState } from "@inbox/shared/thread-open";
   import {
     type PageStep,
@@ -15,6 +16,7 @@
     pageStarts,
     pageStep,
   } from "@inbox/shared/thread-pager";
+  import { formatWakeTime } from "@inbox/shared/time-format";
   import {
     type ThreadAction,
     threadActionPlaces,
@@ -28,6 +30,7 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { innerWidth } from "svelte/reactivity/window";
   import { getComposeHub } from "../compose/compose-hub.svelte";
+  import { type OutboxDoc, outboxForDraft } from "../compose/outbox";
   import type { GmailLabel } from "../gmail/types";
   import { CHIP_MIN, HEADER_GAP, SUBJECT_MIN } from "../header-fit";
   import { isEditableTarget } from "../keyboard";
@@ -61,6 +64,7 @@
   import MessageItem from "./message-item.svelte";
   import { openDuration, openScrolled, resizeFrom } from "./open-motion.svelte";
   import { phoneWidth, portal } from "./phone";
+  import ScheduledItem from "./scheduled-item.svelte";
   import SnoozePopover from "./snooze-popover.svelte";
   import { stuck } from "./sticky";
   import { lockDirection } from "./swipe";
@@ -107,11 +111,26 @@
         ).filter((item) =>
           item.kind === "local"
             ? item.draft.localId !== replying?.localId
-            : item.kind !== "draft" ||
-              replying === null ||
-              item.message.id !== replying.messageId,
+            : item.kind === "scheduled"
+              ? replying === null ||
+                (item.messageId !== replying.messageId &&
+                  (replying.draftId === null ||
+                    scheduledDraft(item.messageId) !== replying.draftId))
+              : item.kind !== "draft" ||
+                replying === null ||
+                item.message.id !== replying.messageId,
         ),
   );
+
+  // The Gmail draft of a send the Outbox holds, by its message id; null while not known.
+  function scheduledDraft(messageId: string): string | null {
+    return mail.outboxDrafts.draftIds.get(messageId) ?? null;
+  }
+
+  // The outbox doc of a send the Outbox holds, by its draft's message id.
+  function scheduledDoc(messageId: string): OutboxDoc | null {
+    return outboxForDraft(hub.outbox.values(), scheduledDraft(messageId));
+  }
   const subject = $derived(
     rowText(thread.subject, thread.snippet, mail.decryptedSubjectOf(thread.id))
       .subject || "(no subject)",
@@ -926,7 +945,9 @@
       {#if detail}
         {#each items as item, index (item.kind === "local"
           ? `local:${item.draft.localId}`
-          : item.message.id)}
+          : item.kind === "scheduled"
+            ? `scheduled:${item.messageId}`
+            : item.message.id)}
           <!-- On a phone the messages and drafts are one card, joined to the todo above it. -->
           <div
             data-message={item.kind === "message" ? item.message.id : undefined}
@@ -952,6 +973,19 @@
                 snippet={item.message.snippet}
                 sending={false}
                 onOpen={() => void hub.openDraftMessage(item.message.id)}
+              />
+            {:else if item.kind === "scheduled"}
+              {@const doc = scheduledDoc(item.messageId)}
+              <ScheduledItem
+                word={scheduledWord(doc?.status ?? "waiting")}
+                when={doc?.status === "waiting"
+                  ? formatWakeTime(doc.sendAt, mail.now)
+                  : null}
+                snippet={item.snippet}
+                onOpen={() =>
+                  void (doc === null
+                    ? hub.openDraftMessage(item.messageId)
+                    : hub.editScheduled(doc))}
               />
             {:else}
               <DraftItem

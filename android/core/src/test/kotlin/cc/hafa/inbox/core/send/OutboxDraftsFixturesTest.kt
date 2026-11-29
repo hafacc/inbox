@@ -35,6 +35,7 @@ class OutboxDraftsFixturesTest {
             assertEquals(name, (expect["count"] as Number).toLong(), draftThreadCount((case["labelThreads"] as Number).toLong(), outbox))
             assertEquals(name, expect["sendThreadIds"], outbox.sendThreadIds.sorted())
             assertEquals(name, expect["failedThreadIds"], outbox.failedThreadIds.sorted())
+            assertEquals(name, expect["draftIds"], outbox.draftIds)
         }
     }
 
@@ -45,6 +46,25 @@ class OutboxDraftsFixturesTest {
         for (case in cases) {
             val shown = onlyInOutbox(case["threadId"] as String, (case["sentOrReceived"] as Number).toInt(), outbox(case))
             assertEquals(case["name"] as String, case["expect"], shown)
+        }
+    }
+
+    @Test
+    fun opening() {
+        val cases = Fixtures.cases(Fixtures.outboxDrafts, "opening")
+        assertTrue(cases.isNotEmpty())
+        for (case in cases) {
+            val opening = outboxOpening(OutboxStatus.of(case["status"] as String), (case["sentOrReceived"] as Number).toInt())
+            assertEquals(case["name"] as String, case["expect"], opening.name.lowercase())
+        }
+    }
+
+    @Test
+    fun word() {
+        val cases = Fixtures.cases(Fixtures.outboxDrafts, "word")
+        assertTrue(cases.isNotEmpty())
+        for (case in cases) {
+            assertEquals(case["name"] as String, case["expect"], scheduledWord(OutboxStatus.of(case["status"] as String)).text)
         }
     }
 }

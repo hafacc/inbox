@@ -43,6 +43,8 @@ export type OutboxDrafts = {
   threadIds: ReadonlySet<string>;
   /** threads with a send the Outbox holds, whose rows say Scheduled */
   sendThreadIds: ReadonlySet<string>;
+  /** the Gmail draft id of each of `messageIds` where known, to find its outbox doc */
+  draftIds: ReadonlyMap<string, string>;
   /** threads with a send that failed, whose rows say Not sent */
   failedThreadIds: ReadonlySet<string>;
 };
@@ -53,6 +55,7 @@ export const NO_OUTBOX_DRAFTS: OutboxDrafts = {
   threadIds: new Set(),
   sendThreadIds: new Set(),
   failedThreadIds: new Set(),
+  draftIds: new Map(),
 };
 
 /** The draft ids outbox docs name that the outbox still holds: every doc but a sent one. */
@@ -89,6 +92,7 @@ export function outboxDrafts(
   const failed = new Set(
     docList.flatMap((doc) => (doc.status === "failed" ? [doc.draftId] : [])),
   );
+  const draftIds = new Map<string, string>();
   const outboxThreads = new Set<string>();
   const draftThreads = new Set<string>();
   const listed = new Set<string>();
@@ -96,6 +100,7 @@ export function outboxDrafts(
     listed.add(draft.draftId);
     if (held.has(draft.draftId)) {
       messageIds.add(draft.messageId);
+      draftIds.set(draft.messageId, draft.draftId);
       outboxThreads.add(draft.threadId);
       sendThreadIds.add(draft.threadId);
       if (failed.has(draft.draftId)) failedThreadIds.add(draft.threadId);
@@ -108,6 +113,9 @@ export function outboxDrafts(
     draftId !== null && !listed.has(draftId) && !listedFor.has(draftId);
   for (const send of sending) {
     if (send.messageId !== null) messageIds.add(send.messageId);
+    if (send.messageId !== null && send.draftId !== null) {
+      draftIds.set(send.messageId, send.draftId);
+    }
     if (send.threadId) sendThreadIds.add(send.threadId);
     if (send.threadId !== null && unlisted(send.draftId)) {
       outboxThreads.add(send.threadId);
@@ -125,7 +133,13 @@ export function outboxDrafts(
   const threadIds = new Set(
     [...outboxThreads].filter((threadId) => !draftThreads.has(threadId)),
   );
-  return { messageIds, threadIds, sendThreadIds, failedThreadIds };
+  return {
+    messageIds,
+    threadIds,
+    sendThreadIds,
+    failedThreadIds,
+    draftIds,
+  };
 }
 
 /** Drafts' count: Gmail's thread count for the `DRAFT` label less the threads only the Outbox holds. */
@@ -146,4 +160,42 @@ export function onlyInOutbox(
   outbox: OutboxDrafts,
 ): boolean {
   return sentOrReceived === 0 && outbox.threadIds.has(threadId);
+}
+
+/** Where a tap on a send in the Outbox opens it. */
+export type OutboxOpening =
+  /** its thread, the send at the bottom */
+  | "thread"
+  /** the composer, as a new message (or read only while it goes out) */
+  | "composer";
+
+/**
+ * Where a tap on a send in the Outbox opens it: its thread for a reply, one whose thread has
+ * messages sent or received (`sentOrReceived` of them), while it hasn't gone (`status` waiting,
+ * retrying, blocked or failed); else the composer, as for a new message or one going out now.
+ */
+export function outboxOpening(
+  status: string,
+  sentOrReceived: number,
+): OutboxOpening {
+  const pending =
+    status === "waiting" ||
+    status === "retrying" ||
+    status === "blocked" ||
+    status === "failed";
+  return pending && sentOrReceived > 0 ? "thread" : "composer";
+}
+
+/** The word a scheduled send's line in its thread starts with. */
+export type ScheduledWord = "Scheduled" | "Sending…" | "Not sent";
+
+/**
+ * The word a scheduled send's line in its thread starts with, by its outbox doc's `status`:
+ * Sending… while it goes out (sending or retrying), Not sent once it failed, else Scheduled
+ * (waiting, or blocked until it may go).
+ */
+export function scheduledWord(status: string): ScheduledWord {
+  if (status === "sending" || status === "retrying") return "Sending…";
+  else if (status === "failed") return "Not sent";
+  else return "Scheduled";
 }

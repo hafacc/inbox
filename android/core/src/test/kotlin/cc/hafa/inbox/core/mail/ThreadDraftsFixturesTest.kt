@@ -28,6 +28,7 @@ class ThreadDraftsFixturesTest {
         when (entry["kind"]) {
             "message" -> ThreadEntry.Message(entry["id"] as String)
             "draft" -> ThreadEntry.Draft(entry["id"] as String)
+            "scheduled" -> ThreadEntry.Scheduled(entry["id"] as String)
             else -> ThreadEntry.Local(entry["localId"] as String, entry["sending"] as Boolean)
         }
     }

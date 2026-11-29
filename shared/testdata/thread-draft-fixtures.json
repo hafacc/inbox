@@ -1,6 +1,8 @@
 {
-  "_doc": "Drafts in an open thread (shared/src/thread-drafts.ts, Android :core ThreadDrafts.kt). `entries`: threadEntries(messages, local, outbox), `outbox` (absent: none) the Gmail message ids of drafts the Outbox holds: those show nowhere, Gmail's copy or the device's, unless the device holds the draft as sending. `messages` are Gmail's, oldest first, as {id, draft}; `local` are the device's drafts of the thread as {localId, messageId, state, updatedAt}, state one of draft, deleted, sending. `expect` lists what shows, in order: {kind: message|draft, id} for Gmail's copy, {kind: local, localId, sending} for the device's. `snippet`: draftSnippet(markdown), a draft's first words as plain text (at most 200 characters). `opening`: draftsOpening(inDrafts, event, openBefore, openAfter), the thread whose draft opens in the composer in place of the thread a list step opened (`event` the step's type, open before and after it, null for none): in Drafts only, only for a tap or Enter on a row, and only when it opened a thread not open before; `expect` null when the thread opens as usual. `held`: heldDraftStates({kept, thrown, sending}), the drafts this device holds and where each stands: `kept` the device's records as {localId, deleted} (deleted: a delete waiting for Gmail), `thrown` the ids thrown away here (undo window, or delete not done), `sending` the ids being sent here; `expect` lists {localId, state, kept}, kept records first in order, then the rest (thrown before sending), each once. A draft with no kept record is only ever deleted or sending, never a draft, so it can't be listed or opened. `hasDraft`: hasDraft(messages, local, outbox), whether the thread's row says Draft: its entries (as `entries`) hold a draft, Gmail's or this device's, not one being sent. `rowMark`: rowDraftMark(messages, local, outbox, scheduled, failed), what the thread's row says: \"notSent\" when `failed` (absent: false; a send of its thread failed); else \"draft\" when hasDraft holds; else null when the device holds a draft of it as sending; else \"scheduled\" when `scheduled` (absent: false; its thread has a send the Outbox holds) or a Gmail draft, or a local draft in state draft, has its message id in `outbox`; else null.",
+  "_doc": "Drafts in an open thread (shared/src/thread-drafts.ts, Android :core ThreadDrafts.kt). `entries`: threadEntries(messages, local, outbox), `outbox` (absent: none) the Gmail message ids of drafts the Outbox holds: each shows as {kind: scheduled, id} at the end (each once, in the order its draft would have shown), Gmail's copy or the device's, unless the device holds the draft as sending (then as it) or threw it away (then nowhere). `messages` are Gmail's, oldest first, as {id, draft}; `local` are the device's drafts of the thread as {localId, messageId, state, updatedAt}, state one of draft, deleted, sending. `expect` lists what shows, in order: {kind: message|draft, id} for Gmail's copy, {kind: local, localId, sending} for the device's. `snippet`: draftSnippet(markdown), a draft's first words as plain text (at most 200 characters). `opening`: draftsOpening(inDrafts, event, openBefore, openAfter), the thread whose draft opens in the composer in place of the thread a list step opened (`event` the step's type, open before and after it, null for none): in Drafts only, only for a tap or Enter on a row, and only when it opened a thread not open before; `expect` null when the thread opens as usual. `held`: heldDraftStates({kept, thrown, sending}), the drafts this device holds and where each stands: `kept` the device's records as {localId, deleted} (deleted: a delete waiting for Gmail), `thrown` the ids thrown away here (undo window, or delete not done), `sending` the ids being sent here; `expect` lists {localId, state, kept}, kept records first in order, then the rest (thrown before sending), each once. A draft with no kept record is only ever deleted or sending, never a draft, so it can't be listed or opened. `hasDraft`: hasDraft(messages, local, outbox), whether the thread's row says Draft: its entries (as `entries`) hold a draft, Gmail's or this device's, not one being sent. `rowMark`: rowDraftMark(messages, local, outbox, scheduled, failed), what the thread's row says: \"notSent\" when `failed` (absent: false; a send of its thread failed); else \"draft\" when hasDraft holds; else null when the device holds a draft of it as sending; else \"scheduled\" when `scheduled` (absent: false; its thread has a send the Outbox holds) or its entries (as `entries`) hold a scheduled one; else null.",
   "entries": [
+    {"name": "a thrown-away copy of a scheduled draft shows nowhere", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": "d1", "state": "deleted", "updatedAt": 5}], "outbox": ["d1"], "expect": [{"kind": "message", "id": "m1"}]},
+    {"name": "a scheduled draft saved before a newer message still shows last", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}, {"id": "m2", "draft": false}], "local": [], "outbox": ["d1"], "expect": [{"kind": "message", "id": "m1"}, {"kind": "message", "id": "m2"}, {"kind": "scheduled", "id": "d1"}]},
     {
       "name": "nothing",
       "messages": [],
@@ -489,7 +491,7 @@
       ]
     },
     {
-      "name": "a scheduled reply only Gmail has leaves the thread",
+      "name": "a scheduled reply only Gmail has shows as scheduled at the end",
       "messages": [
         {
           "id": "m1",
@@ -505,14 +507,12 @@
         "d1"
       ],
       "expect": [
-        {
-          "kind": "message",
-          "id": "m1"
-        }
+        {"kind": "message", "id": "m1"},
+        {"kind": "scheduled", "id": "d1"}
       ]
     },
     {
-      "name": "a scheduled reply this device holds leaves the thread",
+      "name": "a scheduled reply this device holds shows as scheduled, not as its draft",
       "messages": [
         {
           "id": "m1",
@@ -535,14 +535,12 @@
         "d1"
       ],
       "expect": [
-        {
-          "kind": "message",
-          "id": "m1"
-        }
+        {"kind": "message", "id": "m1"},
+        {"kind": "scheduled", "id": "d1"}
       ]
     },
     {
-      "name": "a scheduled reply whose Gmail copy isn't listed yet leaves the thread too",
+      "name": "a scheduled reply whose Gmail copy isn't listed yet shows as scheduled by the device's copy",
       "messages": [
         {
           "id": "m1",
@@ -561,10 +559,8 @@
         "d1"
       ],
       "expect": [
-        {
-          "kind": "message",
-          "id": "m1"
-        }
+        {"kind": "message", "id": "m1"},
+        {"kind": "scheduled", "id": "d1"}
       ]
     },
     {
@@ -603,7 +599,7 @@
       ]
     },
     {
-      "name": "other drafts of the thread still show",
+      "name": "other drafts of the thread still show, the scheduled one after them",
       "messages": [
         {
           "id": "m1",
@@ -630,19 +626,10 @@
         "d1"
       ],
       "expect": [
-        {
-          "kind": "message",
-          "id": "m1"
-        },
-        {
-          "kind": "draft",
-          "id": "d2"
-        },
-        {
-          "kind": "local",
-          "localId": "l2",
-          "sending": false
-        }
+        {"kind": "message", "id": "m1"},
+        {"kind": "draft", "id": "d2"},
+        {"kind": "local", "localId": "l2", "sending": false},
+        {"kind": "scheduled", "id": "d1"}
       ]
     }
   ],

@@ -56,6 +56,12 @@ sealed interface ThreadEntry {
         /** whether it is being sent */
         val sending: Boolean,
     ) : ThreadEntry
+
+    /** A send the Outbox holds, by its draft's Gmail message id. */
+    data class Scheduled(
+        /** Gmail message id of its draft */
+        val id: String,
+    ) : ThreadEntry
 }
 
 /**
@@ -65,26 +71,36 @@ sealed interface ThreadEntry {
  * saved (same message id) shows the local one in its place, or nothing when it was deleted. A sent
  * message Gmail has is shown as Gmail's, whatever the device holds for it. Local drafts Gmail
  * doesn't have yet (not deleted) go at the end, oldest change first. A draft in the Outbox (its
- * Gmail message id in [outbox]) shows nowhere here, Gmail's copy or the device's, unless the device
- * holds it as sending. Matches web's `shared/src/thread-drafts.ts`.
+ * Gmail message id in [outbox]) is a scheduled entry instead, Gmail's copy or the device's, unless
+ * the device holds it as sending or threw it away; scheduled entries come last, each once, in the
+ * order their drafts would have shown. Matches web's `shared/src/thread-drafts.ts`.
  */
 fun threadEntries(messages: List<GmailThreadMessage>, local: List<LocalThreadDraft>, outbox: Set<String> = emptySet()): List<ThreadEntry> {
     val byMessage = local.filter { it.messageId != null }.associateBy { it.messageId }
     val placed = mutableSetOf<String>()
     val entries = mutableListOf<ThreadEntry>()
+    val scheduled = linkedSetOf<String>()
     for (message in messages) {
         val held = byMessage[message.id]
         if (held != null) placed += held.localId
         when {
             !message.draft -> entries += ThreadEntry.Message(message.id)
-            held == null -> if (message.id !in outbox) entries += ThreadEntry.Draft(message.id)
+            held == null -> if (message.id in outbox) scheduled += message.id else entries += ThreadEntry.Draft(message.id)
             shows(held, outbox) -> entries += localEntry(held)
+            held.state == LocalDraftState.DRAFT -> scheduled += message.id
         }
     }
     local
-        .filter { it.localId !in placed && shows(it, outbox) }
+        .filter { it.localId !in placed }
         .sortedWith(compareBy<LocalThreadDraft> { it.updatedAt }.thenBy { it.localId })
-        .forEach { entries += localEntry(it) }
+        .forEach { draft ->
+            val messageId = draft.messageId
+            when {
+                shows(draft, outbox) -> entries += localEntry(draft)
+                draft.state == LocalDraftState.DRAFT && messageId != null -> scheduled += messageId
+            }
+        }
+    scheduled.forEach { entries += ThreadEntry.Scheduled(it) }
     return entries
 }
 
@@ -111,8 +127,8 @@ enum class RowDraftMark {
  * What a thread's row says of its mail not sent yet, null for nothing. Not sent when a send of it
  * failed ([failed]: a failed outbox doc names its thread, see `OutboxDrafts.failedThreadIds`), else
  * Draft when it has a draft ([hasDraft]), else Scheduled when it has a send the Outbox holds: [scheduled] (an outbox doc,
- * Gmail's listing or a send queued here names its thread, see `OutboxDrafts.sendThreadIds`), or a
- * draft of it, Gmail's or this device's, is in [outbox]. A thread this device is sending a message
+ * Gmail's listing or a send queued here names its thread, see `OutboxDrafts.sendThreadIds`), or its
+ * entries ([threadEntries]) hold a scheduled one. A thread this device is sending a message
  * of says neither, so a send with undo isn't Scheduled while its undo lasts. Matches web's
  * `rowDraftMark`.
  */
@@ -122,17 +138,12 @@ fun rowDraftMark(
     outbox: Set<String> = emptySet(),
     scheduled: Boolean = false,
     failed: Boolean = false,
-): RowDraftMark? {
-    val held = scheduled ||
-        messages.any { it.draft && it.id in outbox } ||
-        local.any { it.state == LocalDraftState.DRAFT && it.messageId != null && it.messageId in outbox }
-    return when {
-        failed -> RowDraftMark.NOT_SENT
-        hasDraft(messages, local, outbox) -> RowDraftMark.DRAFT
-        local.any { it.state == LocalDraftState.SENDING } -> null
-        held -> RowDraftMark.SCHEDULED
-        else -> null
-    }
+): RowDraftMark? = when {
+    failed -> RowDraftMark.NOT_SENT
+    hasDraft(messages, local, outbox) -> RowDraftMark.DRAFT
+    local.any { it.state == LocalDraftState.SENDING } -> null
+    scheduled || threadEntries(messages, local, outbox).any { it is ThreadEntry.Scheduled } -> RowDraftMark.SCHEDULED
+    else -> null
 }
 
 private fun shows(draft: LocalThreadDraft, outbox: Set<String>): Boolean = when (draft.state) {

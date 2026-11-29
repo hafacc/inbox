@@ -51,12 +51,20 @@ sealed interface ThreadItem {
         /** whether it is being sent */
         val sending: Boolean,
     ) : ThreadItem
+
+    /** A send the Outbox holds. */
+    data class Scheduled(
+        /** Gmail message id of its draft */
+        val messageId: String,
+        /** the body's first words */
+        val snippet: String,
+    ) : ThreadItem
 }
 
 /**
  * What an open thread shows, in order: its messages and drafts, with this device's drafts of the
- * thread in place of Gmail's copies, and none of the drafts the Outbox holds ([outbox], their
- * message ids) ([threadEntries]).
+ * thread in place of Gmail's copies, and the drafts the Outbox holds ([outbox], their message ids)
+ * as scheduled sends at the end ([threadEntries]).
  */
 fun threadItems(detail: ThreadDetail, local: List<LocalDraft>, outbox: Set<String> = emptySet()): List<ThreadItem> {
     val gmail = (detail.messages.map { it to false } + detail.drafts.map { it to true }).sortedBy { it.first.date }
@@ -68,6 +76,10 @@ fun threadItems(detail: ThreadDetail, local: List<LocalDraft>, outbox: Set<Strin
             is ThreadEntry.Message -> byId[entry.id]?.let { ThreadItem.Message(it) }
             is ThreadEntry.Draft -> byId[entry.id]?.let { ThreadItem.Draft(it) }
             is ThreadEntry.Local -> byLocal[entry.localId]?.let { ThreadItem.Local(it, entry.sending) }
+            is ThreadEntry.Scheduled -> ThreadItem.Scheduled(
+                entry.id,
+                byId[entry.id]?.snippet ?: mine.firstOrNull { it.draft.messageId == entry.id }?.snippet.orEmpty(),
+            )
         }
     }
 }

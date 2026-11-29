@@ -27,6 +27,7 @@ class ThreadItemsTest {
             is ThreadItem.Message -> "message:${item.message.id}"
             is ThreadItem.Draft -> "draft:${item.message.id}"
             is ThreadItem.Local -> "${if (item.sending) "sending" else "local"}:${item.draft.draft.localId}"
+            is ThreadItem.Scheduled -> "scheduled:${item.messageId}"
         }
     }
 
