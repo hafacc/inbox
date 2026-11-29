@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,13 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,10 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cc.hafa.inbox.R
 import cc.hafa.inbox.auth.AuthManager
+import cc.hafa.inbox.ui.theme.LocalDarkTheme
 import cc.hafa.inbox.ui.theme.paper
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -141,17 +141,11 @@ fun SignInScreen(authManager: AuthManager?) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.widthIn(max = 360.dp),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(56.dp)
-                    .background(paper.accent, CircleShape),
-            ) {
-                Icon(Icons.Outlined.Inbox, contentDescription = null, tint = paper.onAccent, modifier = Modifier.size(30.dp))
-            }
+            val mark = if (LocalDarkTheme.current) R.drawable.app_mark_dark else R.drawable.app_mark_light
+            Image(painterResource(mark), contentDescription = null, modifier = Modifier.size(56.dp))
             Text("Inbox", style = MaterialTheme.typography.titleLarge, color = paper.text)
             Text(
-                "Your Gmail, sorted the Inbox way: pin what matters, snooze the rest, mark it done.",
+                "Email & Todos",
                 style = MaterialTheme.typography.bodyMedium,
                 color = paper.textSecondary,
                 textAlign = TextAlign.Center,
