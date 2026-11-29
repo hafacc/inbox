@@ -5,6 +5,7 @@ export {
   formatAddressList,
   formatMailbox,
   InvalidAddressError,
+  isEmailAddress,
   isPlainAddress,
   type Mailbox,
 } from "./address";
@@ -54,6 +55,13 @@ export {
   type MimeAttachment,
   type MimeInlineImage,
 } from "./mime";
+export {
+  type ComposePrefill,
+  EMPTY_PREFILL,
+  mergePrefill,
+  parseMailtoPrefill,
+  prefillAddresses,
+} from "./prefill";
 export {
   QUOTE_BLOCKQUOTE_STYLE,
   type QuotedMessage,

@@ -1,0 +1,126 @@
+{
+  "mailto": [
+    {
+      "name": "a plain link fills To, lower-cased",
+      "uri": "mailto:Sam@example.com",
+      "expect": { "to": [{ "name": "", "email": "sam@example.com" }], "cc": [], "bcc": [], "subject": "", "body": "" }
+    },
+    {
+      "name": "every field is read",
+      "uri": "MAILTO:a@example.com,b@example.com?to=c@example.com&cc=d@example.com&bcc=e@example.com&subject=Lunch%20on%20Friday%3F&body=See%20you%0D%0Athere+soon",
+      "expect": {
+        "to": [
+          { "name": "", "email": "a@example.com" },
+          { "name": "", "email": "b@example.com" },
+          { "name": "", "email": "c@example.com" }
+        ],
+        "cc": [{ "name": "", "email": "d@example.com" }],
+        "bcc": [{ "name": "", "email": "e@example.com" }],
+        "subject": "Lunch on Friday?",
+        "body": "See you\r\nthere+soon"
+      }
+    },
+    {
+      "name": "a named address keeps its name",
+      "uri": "mailto:%22Sam%20Lee%22%20%3Csam@example.com%3E",
+      "expect": { "to": [{ "name": "Sam Lee", "email": "sam@example.com" }], "cc": [], "bcc": [], "subject": "", "body": "" }
+    },
+    {
+      "name": "a link with no address still starts a message",
+      "uri": "mailto:?subject=Hi",
+      "expect": { "to": [], "cc": [], "bcc": [], "subject": "Hi", "body": "" }
+    },
+    {
+      "name": "undeliverable and repeated addresses are dropped",
+      "uri": "mailto:not-an-address,sam@example.com?to=SAM@example.com&cc=a@b%0Abcc:x@y.z",
+      "expect": { "to": [{ "name": "", "email": "sam@example.com" }], "cc": [], "bcc": [], "subject": "", "body": "" }
+    },
+    {
+      "name": "the subject stays on one line",
+      "uri": "mailto:a@example.com?subject=Hi%0D%0Athere",
+      "expect": { "to": [{ "name": "", "email": "a@example.com" }], "cc": [], "bcc": [], "subject": "Hi there", "body": "" }
+    },
+    {
+      "name": "field names are read in any case, and the last of one wins",
+      "uri": "mailto:a@example.com?SUBJECT=One&Subject=Two&Body=Yo",
+      "expect": { "to": [{ "name": "", "email": "a@example.com" }], "cc": [], "bcc": [], "subject": "Two", "body": "Yo" }
+    },
+    {
+      "name": "unknown fields and fields without a value are skipped",
+      "uri": "mailto:a@example.com?in-reply-to=%3Cid@example.com%3E&subject&x=1",
+      "expect": { "to": [{ "name": "", "email": "a@example.com" }], "cc": [], "bcc": [], "subject": "", "body": "" }
+    },
+    {
+      "name": "a plus stays, a lone percent stays, and bad UTF-8 becomes a replacement character",
+      "uri": "mailto:a@example.com?subject=caf%E9&body=100%25+sure%zz",
+      "expect": { "to": [{ "name": "", "email": "a@example.com" }], "cc": [], "bcc": [], "subject": "caf�", "body": "100%+sure%zz" }
+    },
+    {
+      "name": "UTF-8 escapes are decoded",
+      "uri": "mailto:a@example.com?subject=Caf%C3%A9%20%E2%98%95",
+      "expect": { "to": [{ "name": "", "email": "a@example.com" }], "cc": [], "bcc": [], "subject": "Café ☕", "body": "" }
+    },
+    {
+      "name": "space around the link is ignored",
+      "uri": "  mailto:a@example.com  ",
+      "expect": { "to": [{ "name": "", "email": "a@example.com" }], "cc": [], "bcc": [], "subject": "", "body": "" }
+    },
+    {
+      "name": "an address with no dot in its domain is dropped",
+      "uri": "mailto:root@localhost",
+      "expect": { "to": [], "cc": [], "bcc": [], "subject": "", "body": "" }
+    },
+    { "name": "a web link is not a mail link", "uri": "https://example.com", "expect": null },
+    { "name": "a bare address is not a mail link", "uri": "sam@example.com", "expect": null }
+  ],
+  "merge": [
+    {
+      "name": "a share adds to its link: addresses once each, its subject first, bodies in turn",
+      "link": "mailto:a@example.com?subject=From%20link&body=Link%20body",
+      "share": { "to": ["a@example.com", "Bo <b@example.com>"], "cc": [], "bcc": [], "subject": "From share", "body": "Shared text" },
+      "expect": {
+        "to": [
+          { "name": "", "email": "a@example.com" },
+          { "name": "Bo", "email": "b@example.com" }
+        ],
+        "cc": [],
+        "bcc": [],
+        "subject": "From share",
+        "body": "Link body\n\nShared text"
+      }
+    },
+    {
+      "name": "the link's subject stays when the share has none",
+      "link": "mailto:a@example.com?subject=From%20link",
+      "share": { "to": [], "cc": [], "bcc": [], "subject": "  ", "body": "" },
+      "expect": { "to": [{ "name": "", "email": "a@example.com" }], "cc": [], "bcc": [], "subject": "From link", "body": "" }
+    },
+    {
+      "name": "a share alone: undeliverable addresses dropped, subject on one line",
+      "link": null,
+      "share": {
+        "to": ["Sam <sam@example.com>, nobody"],
+        "cc": ["c@example.com"],
+        "bcc": ["SAM@example.com", "d@example.com"],
+        "subject": "Look\nat this",
+        "body": "https://example.com/page"
+      },
+      "expect": {
+        "to": [{ "name": "Sam", "email": "sam@example.com" }],
+        "cc": [{ "name": "", "email": "c@example.com" }],
+        "bcc": [
+          { "name": "", "email": "sam@example.com" },
+          { "name": "", "email": "d@example.com" }
+        ],
+        "subject": "Look at this",
+        "body": "https://example.com/page"
+      }
+    },
+    {
+      "name": "blank bodies are left out",
+      "link": "mailto:?body=%20",
+      "share": { "to": [], "cc": [], "bcc": [], "subject": "", "body": "Text" },
+      "expect": { "to": [], "cc": [], "bcc": [], "subject": "", "body": "Text" }
+    }
+  ]
+}
