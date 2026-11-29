@@ -3,7 +3,7 @@ import { userDoc } from "./admin.js";
 import { isStaleEvent } from "./config.js";
 import { sendFcm } from "./deps.js";
 import { deviceDocs, inboxTokens } from "./lib/devices.js";
-import { staleTokens } from "./lib/notification.js";
+import { apnsBackground, staleTokens } from "./lib/notification.js";
 import {
   dropWaits,
   orphanWaits,
@@ -26,6 +26,7 @@ function snoozeUntilOf(
 async function ping(
   uid: string,
   itemId: string,
+  before: string | null,
   snoozeUntil: string | null,
   time: string,
   item: "thread" | "todo",
@@ -43,6 +44,7 @@ async function ping(
   const tokens = phonesToPing(
     waits,
     itemId,
+    before,
     snoozeUntil,
     Date.parse(time),
   ).filter((token) => item === "todo" || inbox.has(token));
@@ -51,7 +53,12 @@ async function ping(
       ? []
       : staleTokens(
           tokens,
-          await sendFcm(tokens, { kind: "snooze" }, "normal"),
+          await sendFcm(
+            tokens,
+            { kind: "snooze" },
+            "normal",
+            apnsBackground(Date.now()),
+          ),
         );
   await dropWaits(waitsRef, [...gone, ...stale]);
 }
@@ -68,10 +75,12 @@ export const snoozePing = onDocumentWritten(
     const change = event.data;
     if (change === undefined || isStaleEvent(event.time)) return;
     const snoozeUntil = snoozeUntilOf(change.after.data());
-    if (snoozeUntil === snoozeUntilOf(change.before.data())) return;
+    const before = snoozeUntilOf(change.before.data());
+    if (snoozeUntil === before) return;
     await ping(
       event.params.uid,
       event.params.threadId,
+      before,
       snoozeUntil,
       event.time,
       "thread",
@@ -89,10 +98,12 @@ export const todoSnoozePing = onDocumentWritten(
     const change = event.data;
     if (change === undefined || isStaleEvent(event.time)) return;
     const snoozeUntil = todoSnoozeUntil(change.after.data());
-    if (snoozeUntil === todoSnoozeUntil(change.before.data())) return;
+    const before = todoSnoozeUntil(change.before.data());
+    if (snoozeUntil === before) return;
     await ping(
       event.params.uid,
       todoItemId(event.params.todoId),
+      before,
       snoozeUntil,
       event.time,
       "todo",

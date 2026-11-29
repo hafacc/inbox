@@ -120,6 +120,9 @@ provider applies WebAuthn's salt hashing, so the secret is the same as the brows
 passkey and salt. Needs Digital Asset Links: `https://inbox.hafa.cc/.well-known/assetlinks.json`
 listing `cc.hafa.inbox` and its signing certificate SHA-256 with
 `delegate_permission/common.handle_all_urls` and `delegate_permission/common.get_login_creds`.
+The iOS app's passkeys need `https://inbox.hafa.cc/.well-known/apple-app-site-association` listing
+`N5L2AL4B83.cc.hafa.inbox` under `webcredentials`, and the app's `webcredentials:inbox.hafa.cc`
+associated domain.
 
 Support (November 2026): Google Password Manager passkeys support PRF on Android (through
 Credential Manager) and in Chrome, Edge and Samsung Internet; on desktop Chrome only passkeys saved

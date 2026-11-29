@@ -1,4 +1,4 @@
-import type { MulticastMessage } from "firebase-admin/messaging";
+import type { ApnsConfig, MulticastMessage } from "firebase-admin/messaging";
 import { signInCode } from "../../../shared/src/sign-in-code.js";
 import type { GmailMessage } from "./gmail-api.js";
 import { headerValue } from "./raw-message.js";
@@ -36,8 +36,8 @@ export interface NotificationData {
 }
 
 /**
- * FCM data payload asking Android phones to clear notifications about threads read or taken out of
- * the inbox elsewhere. Sent to Android devices only: a web push must show a notification.
+ * FCM data payload asking phones to clear notifications about threads read or taken out of the
+ * inbox elsewhere. Sent to Android and iOS devices only: a web push must show a notification.
  */
 export interface ClearData {
   /** always `"clear"` */
@@ -76,14 +76,15 @@ const ADDRESS_LIMIT = 254;
 export const PUSH_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The FCM multicast message carrying `data` to `tokens`. Data keys must avoid FCM's reserved names
- * (`from`, `notification`, `message_type`, and anything starting `google` or `gcm`): FCM refuses
- * the whole message otherwise.
+ * the FCM multicast message carrying `data` to `tokens`, with `apns` for iPhones when given. Data
+ * keys must avoid FCM's reserved names (`from`, `notification`, `message_type`, and anything
+ * starting `google` or `gcm`): FCM refuses the whole message otherwise.
  */
 export function fcmMessage(
   tokens: string[],
   data: Record<string, string>,
   priority: "high" | "normal",
+  apns?: ApnsConfig,
 ): MulticastMessage {
   return {
     tokens,
@@ -91,6 +92,69 @@ export function fcmMessage(
     android: { priority, ttl: PUSH_TTL_MS },
     webpush: {
       headers: { Urgency: priority, TTL: String(PUSH_TTL_MS / 1000) },
+    },
+    ...(apns === undefined ? {} : { apns }),
+  };
+}
+
+// the data keys already carry the subject and text, and APNs takes 4 KB in all.
+const ALERT_BODY_LIMIT = 240;
+
+/**
+ * the APNs part of a clear push: a background push iPhones get without an alert, kept until
+ * `PUSH_TTL_MS` after `now`, with the data keys beside `aps`. Android and web devices ignore it.
+ */
+export function apnsBackground(now: number): ApnsConfig {
+  return {
+    headers: {
+      "apns-priority": "5",
+      "apns-push-type": "background",
+      "apns-expiration": String(Math.floor((now + PUSH_TTL_MS) / 1000)),
+    },
+    payload: { aps: { contentAvailable: true } },
+  };
+}
+
+/** the category of the iOS app's new-mail notifications, which carry Done, Snooze and Reply. */
+export const APNS_MESSAGE_CATEGORY = "message";
+
+/**
+ * the category of a new-mail notification carrying a sign-in code, which adds Copy before Done.
+ * The iOS app's notification extension swaps it for one whose button names the code.
+ */
+export const APNS_CODE_CATEGORY = "message.code";
+
+/**
+ * the APNs part of a new-mail push: the alert iPhones show, worded as Android and the web word
+ * theirs (the sender, then the subject and text, clipped, or only who sent it when encrypted),
+ * grouped by thread, kept until `PUSH_TTL_MS` after `now`. Android and web devices ignore it, and
+ * an iPhone finds the data keys beside `aps`.
+ */
+export function apnsAlert(data: NotificationData, now: number): ApnsConfig {
+  const sender = data.sender || data.senderAddress || "Someone";
+  const sealed =
+    data.encrypted === "true" && data.subject === "" && data.snippet === "";
+  const body = sealed
+    ? `Encrypted message from ${sender}`
+    : clip(
+        [data.subject, data.snippet].filter((part) => part !== "").join("\n"),
+        ALERT_BODY_LIMIT,
+      );
+  return {
+    headers: {
+      "apns-priority": "10",
+      "apns-push-type": "alert",
+      "apns-expiration": String(Math.floor((now + PUSH_TTL_MS) / 1000)),
+    },
+    payload: {
+      aps: {
+        alert: { title: sender, body },
+        sound: "default",
+        mutableContent: true,
+        category:
+          data.signInCode === "" ? APNS_MESSAGE_CATEGORY : APNS_CODE_CATEGORY,
+        threadId: data.threadId,
+      },
     },
   };
 }

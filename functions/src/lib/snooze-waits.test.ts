@@ -21,6 +21,10 @@ describe("readWaits", () => {
             updatedAt: at(5),
           },
           phone2: { updatedAt: at(6) },
+          phone5: {
+            scheduledThrough: "2027-01-16T08:00:00",
+            updatedAt: at(7),
+          },
           phone3: { itemId: "t1" },
           phone4: "x",
         },
@@ -32,6 +36,7 @@ describe("readWaits", () => {
           { itemId: "t1", snoozeUntil: "2027-01-15T08:00:00", updatedAt: 5 },
         ],
         ["phone2", { updatedAt: 6 }],
+        ["phone5", { scheduledThrough: "2027-01-16T08:00:00", updatedAt: 7 }],
       ]),
     );
     expect(readWaits(undefined)).toEqual(new Map());
@@ -48,25 +53,65 @@ describe("phonesToPing", () => {
   ]);
 
   it("pings a phone whose awaited snooze moved or went", () => {
-    expect(phonesToPing(waits, "t1", "2027-01-15T09:00:00", 50)).toEqual([
+    expect(phonesToPing(waits, "t1", null, "2027-01-15T09:00:00", 50)).toEqual([
       "waiting",
     ]);
-    expect(phonesToPing(waits, "t1", null, 200)).toEqual(["waiting"]);
-    expect(phonesToPing(waits, "t1", "2027-01-15T08:00:00", 200)).toEqual([
-      "idle",
-    ]);
+    expect(phonesToPing(waits, "t1", null, null, 200)).toEqual(["waiting"]);
+    expect(phonesToPing(waits, "t1", null, "2027-01-15T08:00:00", 200)).toEqual(
+      ["idle"],
+    );
   });
 
   it("pings for an earlier snooze, or any for an idle phone, written after the phone looked", () => {
-    expect(phonesToPing(waits, "t2", "2027-01-15T07:00:00", 200)).toEqual([
-      "waiting",
-      "idle",
+    expect(phonesToPing(waits, "t2", null, "2027-01-15T07:00:00", 200)).toEqual(
+      ["waiting", "idle"],
+    );
+    expect(phonesToPing(waits, "t2", null, "2027-01-15T09:00:00", 200)).toEqual(
+      ["idle"],
+    );
+    expect(phonesToPing(waits, "t2", null, "2027-01-15T07:00:00", 100)).toEqual(
+      [],
+    );
+    expect(phonesToPing(waits, "t2", null, null, 200)).toEqual([]);
+  });
+
+  it("pings a phone with alarms set ahead when the old or new time is within them, or a new time is unseen", () => {
+    const booked = new Map<string, SnoozeWait>([
+      [
+        "booked",
+        {
+          itemId: "t1",
+          snoozeUntil: "2027-01-15T08:00:00",
+          scheduledThrough: "2027-01-17T08:00:00",
+          updatedAt: 100,
+        },
+      ],
     ]);
-    expect(phonesToPing(waits, "t2", "2027-01-15T09:00:00", 200)).toEqual([
-      "idle",
+    const later = "2027-01-16T09:00:00";
+    const past = "2027-01-18T09:00:00";
+    expect(phonesToPing(booked, "t2", later, past, 50)).toEqual(["booked"]);
+    expect(phonesToPing(booked, "t2", later, null, 50)).toEqual(["booked"]);
+    expect(phonesToPing(booked, "t2", null, later, 50)).toEqual(["booked"]);
+    expect(phonesToPing(booked, "t2", null, "2027-01-17T08:00:00", 50)).toEqual(
+      ["booked"],
+    );
+    expect(phonesToPing(booked, "t2", past, null, 200)).toEqual([]);
+    expect(phonesToPing(booked, "t2", null, past, 50)).toEqual([]);
+    expect(phonesToPing(booked, "t2", null, past, 200)).toEqual(["booked"]);
+    expect(phonesToPing(booked, "t2", later, past, 200)).toEqual(["booked"]);
+  });
+
+  it("counts no alarm for a time already past everywhere", () => {
+    const booked = new Map<string, SnoozeWait>([
+      ["booked", { scheduledThrough: "2027-01-17T08:00:00", updatedAt: 100 }],
     ]);
-    expect(phonesToPing(waits, "t2", "2027-01-15T07:00:00", 100)).toEqual([]);
-    expect(phonesToPing(waits, "t2", null, 200)).toEqual([]);
+    const writtenAt = Date.parse("2027-01-16T12:00:00Z");
+    expect(
+      phonesToPing(booked, "t2", "2027-01-10T08:00:00", null, writtenAt),
+    ).toEqual([]);
+    expect(
+      phonesToPing(booked, "t2", "2027-01-16T08:00:00", null, writtenAt),
+    ).toEqual(["booked"]);
   });
 });
 

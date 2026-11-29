@@ -22,6 +22,14 @@ describe("parseSignInInput", () => {
     });
   });
 
+  it("accepts an iPhone code with its https redirect URI", () => {
+    const redirectUri = "https://inbox.hafa.cc/oauth/ios";
+    expect(parseSignInInput({ code: "4/0abc", redirectUri })).toEqual({
+      code: "4/0abc",
+      redirectUri,
+    });
+  });
+
   it("rejects missing, empty or mistyped fields", () => {
     for (const data of [
       undefined,
