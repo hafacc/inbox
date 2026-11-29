@@ -5,13 +5,11 @@
   import { onMount, type Snippet } from "svelte";
   import { asset } from "$app/paths";
   import { followSchemeFavicon } from "../lib/favicon";
-  import { PwaState, setPwaState } from "../lib/pwa.svelte";
   import { setThemeState, ThemeState } from "../lib/theme.svelte";
 
   let { children }: { children: Snippet } = $props();
 
   setThemeState(new ThemeState());
-  setPwaState(new PwaState());
 
   onMount(() => {
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');

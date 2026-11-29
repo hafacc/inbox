@@ -171,13 +171,27 @@ export class NotificationState {
 
   /** Drop this browser's token and what the worker keeps, as on sign-out. */
   async forget(): Promise<void> {
-    const saved = localStorage.getItem(tokenKey(this.#uid));
     this.status = this.status === "on" ? "off" : this.status;
-    localStorage.removeItem(tokenKey(this.#uid));
+    const saved = await forgetPushToken(this.#uid, this.#db);
     if (saved === null || this.#messaging === null) return;
-    await deleteDoc(this.#device(saved));
     await this.#api?.deleteToken(this.#messaging).catch(() => {});
   }
+}
+
+/**
+ * Forget this browser's push token for `uid`, here and in `users/{uid}/devices`, so the server
+ * stops notifying it; returns the token, or null when none was saved.
+ */
+export async function forgetPushToken(
+  uid: string,
+  firestore: Firestore = db(),
+): Promise<string | null> {
+  const saved = localStorage.getItem(tokenKey(uid));
+  localStorage.removeItem(tokenKey(uid));
+  if (saved !== null) {
+    await deleteDoc(doc(firestore, "users", uid, "devices", saved));
+  }
+  return saved;
 }
 
 /** Context accessors for the signed-in NotificationState. */

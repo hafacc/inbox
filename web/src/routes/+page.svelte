@@ -3,7 +3,10 @@
   import { AuthState, setAuthState } from "../lib/auth.svelte";
   import MailApp from "../lib/components/mail-app.svelte";
   import SignIn from "../lib/components/sign-in.svelte";
+  import { PwaState, setPwaState } from "../lib/pwa.svelte";
 
+  // Here, not in the layout, so the pages beside the app (/delete, /privacy) never install the offline worker.
+  setPwaState(new PwaState());
   const auth = setAuthState(new AuthState());
 </script>
 
