@@ -1,13 +1,14 @@
 import { createContext } from "svelte";
 import { dev } from "$app/env";
 import { resolve } from "$app/paths";
+import { watchForUpdates } from "./sw-update";
 
 /** The offline worker and its pending update. */
 export class PwaState {
   #waiting = $state.raw<ServiceWorker | null>(null);
   #dismissed = $state.raw<ServiceWorker | null>(null);
-  // Set once an update is under way, so pressing it again doesn't reload twice.
-  #applying = false;
+  // The worker told to take over, so pressing Reload again doesn't reload twice.
+  #applied: ServiceWorker | null = null;
 
   /** Whether a new version waits and its offer wasn't dismissed. */
   readonly updateReady = $derived(
@@ -18,41 +19,22 @@ export class PwaState {
     $effect(() => {
       if (dev) return;
       if (!("serviceWorker" in navigator)) return;
-      let registration: ServiceWorkerRegistration | null = null;
-
-      const track = (worker: ServiceWorker | null) => {
-        // Without a controller this is the first install, which needs no reload.
-        if (!worker || !navigator.serviceWorker.controller) return;
-        if (worker.state === "installed") {
+      return watchForUpdates(
+        { serviceWorker: navigator.serviceWorker, document, window },
+        `${resolve("/")}sw.js`,
+        resolve("/"),
+        (worker) => {
           this.#waiting = worker;
-        } else {
-          worker.addEventListener("statechange", () => {
-            if (worker.state === "installed") this.#waiting = worker;
-          });
-        }
-      };
-      const check = () => {
-        if (document.visibilityState === "visible") registration?.update();
-      };
-
-      navigator.serviceWorker
-        .register(`${resolve("/")}sw.js`, { scope: resolve("/") })
-        .then((found) => {
-          registration = found;
-          track(found.waiting ?? found.installing);
-          found.addEventListener("updatefound", () => track(found.installing));
-        })
-        .catch((error) => console.error(error));
-      document.addEventListener("visibilitychange", check);
-      return () => document.removeEventListener("visibilitychange", check);
+        },
+      );
     });
   }
 
   /** Switch to the waiting version and reload. */
   applyUpdate = (): void => {
     const waiting = this.#waiting;
-    if (!waiting || this.#applying) return;
-    this.#applying = true;
+    if (!waiting || waiting === this.#applied) return;
+    this.#applied = waiting;
     navigator.serviceWorker.addEventListener(
       "controllerchange",
       () => location.reload(),
