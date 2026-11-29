@@ -44,7 +44,7 @@
     threadActionTone,
     threadActionWords,
   } from "../thread-action-look";
-  import { rowHasDraft } from "../thread-detail";
+  import { rowDraftMark } from "../thread-detail";
   import { isInInbox, isPinned, LABEL, sendersLabel } from "../thread-summary";
   import Avatar from "./avatar.svelte";
   import EmailTodoLine from "./email-todo-line.svelte";
@@ -122,15 +122,23 @@
   const senders = $derived(sendersLabel(thread.senders, mail.email));
   const hub = getComposeHub();
   // The reply open in its thread's composer counts too, though the thread shows it as the composer.
-  const drafted = $derived(
-    rowHasDraft(
+  const draftMark = $derived(
+    rowDraftMark(
       thread,
       row.members ?? [thread.id],
       hub.localDrafts.values(),
-      mail.outboxDrafts.messageIds,
+      mail.outboxDrafts,
     ),
   );
-  const draftWords = $derived(drafted ? ", with a draft" : "");
+  const draftWords = $derived(
+    draftMark === "notSent"
+      ? ", not sent"
+      : draftMark === "draft"
+        ? ", with a draft"
+        : draftMark === "scheduled"
+          ? ", with a scheduled send"
+          : "",
+  );
   const labels = $derived(showLabels ? mail.labelsOf(thread) : []);
   const text = $derived(
     rowText(thread.subject, thread.snippet, mail.decryptedSubjectOf(thread.id)),
@@ -405,9 +413,19 @@
             >
               {senders}
             </span>
-            {#if drafted}
+            {#if draftMark === "notSent"}
+              <span class="shrink-0 text-[14.5px] font-medium text-danger">
+                Not sent
+              </span>
+            {:else if draftMark === "draft"}
               <span class="shrink-0 text-[14.5px] font-medium text-danger">
                 Draft
+              </span>
+            {:else if draftMark === "scheduled"}
+              <span
+                class="shrink-0 text-[14.5px] font-medium text-accent-strong"
+              >
+                Scheduled
               </span>
             {/if}
             {#if thread.messageCount > 1}

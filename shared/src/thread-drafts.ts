@@ -100,6 +100,40 @@ export function hasDraft(
   );
 }
 
+/** What a thread's row says of its mail not sent yet: Not sent, Draft, Scheduled, or nothing. */
+export type RowDraftMark = "notSent" | "draft" | "scheduled" | null;
+
+/**
+ * What a thread's row says of its mail not sent yet. Not sent when a send of it failed (`failed`:
+ * a failed outbox doc names its thread, see `OutboxDrafts.failedThreadIds`), else Draft when it
+ * has a draft (`hasDraft`), else
+ * Scheduled when it has a send the Outbox holds: `scheduled` (an outbox doc, Gmail's listing or a
+ * send queued here names its thread, see `OutboxDrafts.sendThreadIds`), or a draft of it, Gmail's
+ * or this device's, is in `outbox`. A thread this device is sending a message of says neither, so
+ * a send with undo isn't Scheduled while its undo lasts.
+ */
+export function rowDraftMark(
+  messages: readonly GmailThreadMessage[],
+  local: readonly LocalThreadDraft[],
+  outbox: ReadonlySet<string> = new Set(),
+  scheduled = false,
+  failed = false,
+): RowDraftMark {
+  if (failed) return "notSent";
+  if (hasDraft(messages, local, outbox)) return "draft";
+  if (local.some((draft) => draft.state === "sending")) return null;
+  const held =
+    scheduled ||
+    messages.some((message) => message.draft && outbox.has(message.id)) ||
+    local.some(
+      (draft) =>
+        draft.state === "draft" &&
+        draft.messageId !== null &&
+        outbox.has(draft.messageId),
+    );
+  return held ? "scheduled" : null;
+}
+
 function shows(draft: LocalThreadDraft, outbox: ReadonlySet<string>): boolean {
   if (draft.state === "deleted") return false;
   return (

@@ -844,6 +844,7 @@ class MailState(
         sending.drafts.persists = encryption::keepsComposerState
         sending.online = { !state.value.offline }
         sending.offlineDrafts = ::offlineDrafts
+        sending.scheduledSaved = { refresh(force = false) }
         encryption.onLocked = {
             sending.drafts.lock()
             savedBodies.clear()

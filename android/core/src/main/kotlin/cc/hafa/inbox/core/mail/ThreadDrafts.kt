@@ -95,6 +95,46 @@ fun threadEntries(messages: List<GmailThreadMessage>, local: List<LocalThreadDra
 fun hasDraft(messages: List<GmailThreadMessage>, local: List<LocalThreadDraft>, outbox: Set<String> = emptySet()): Boolean =
     threadEntries(messages, local, outbox).any { it is ThreadEntry.Draft || (it is ThreadEntry.Local && !it.sending) }
 
+/** What a thread's row says of its mail not sent yet. */
+enum class RowDraftMark {
+    /** a send of it failed */
+    NOT_SENT,
+
+    /** it has a draft */
+    DRAFT,
+
+    /** it has a send the Outbox holds, and no draft */
+    SCHEDULED,
+}
+
+/**
+ * What a thread's row says of its mail not sent yet, null for nothing. Not sent when a send of it
+ * failed ([failed]: a failed outbox doc names its thread, see `OutboxDrafts.failedThreadIds`), else
+ * Draft when it has a draft ([hasDraft]), else Scheduled when it has a send the Outbox holds: [scheduled] (an outbox doc,
+ * Gmail's listing or a send queued here names its thread, see `OutboxDrafts.sendThreadIds`), or a
+ * draft of it, Gmail's or this device's, is in [outbox]. A thread this device is sending a message
+ * of says neither, so a send with undo isn't Scheduled while its undo lasts. Matches web's
+ * `rowDraftMark`.
+ */
+fun rowDraftMark(
+    messages: List<GmailThreadMessage>,
+    local: List<LocalThreadDraft>,
+    outbox: Set<String> = emptySet(),
+    scheduled: Boolean = false,
+    failed: Boolean = false,
+): RowDraftMark? {
+    val held = scheduled ||
+        messages.any { it.draft && it.id in outbox } ||
+        local.any { it.state == LocalDraftState.DRAFT && it.messageId != null && it.messageId in outbox }
+    return when {
+        failed -> RowDraftMark.NOT_SENT
+        hasDraft(messages, local, outbox) -> RowDraftMark.DRAFT
+        local.any { it.state == LocalDraftState.SENDING } -> null
+        held -> RowDraftMark.SCHEDULED
+        else -> null
+    }
+}
+
 private fun shows(draft: LocalThreadDraft, outbox: Set<String>): Boolean = when (draft.state) {
     LocalDraftState.DELETED -> false
     LocalDraftState.SENDING -> true

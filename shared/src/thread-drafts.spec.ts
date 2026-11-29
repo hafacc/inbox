@@ -9,6 +9,8 @@ import {
   hasDraft,
   heldDraftStates,
   type LocalThreadDraft,
+  type RowDraftMark,
+  rowDraftMark,
   type ThreadEntry,
   threadEntries,
 } from "./thread-drafts";
@@ -37,6 +39,15 @@ type Fixtures = {
     local: LocalThreadDraft[];
     outbox?: string[];
     expect: boolean;
+  }[];
+  rowMark: {
+    name: string;
+    messages: GmailThreadMessage[];
+    local: LocalThreadDraft[];
+    outbox?: string[];
+    scheduled?: boolean;
+    failed?: boolean;
+    expect: RowDraftMark;
   }[];
 };
 
@@ -100,6 +111,22 @@ describe("hasDraft (must match Android)", () => {
           fixture.messages,
           fixture.local,
           new Set(fixture.outbox ?? []),
+        ),
+      ).toBe(fixture.expect);
+    });
+  }
+});
+
+describe("rowDraftMark (must match Android)", () => {
+  for (const fixture of fixtures.rowMark) {
+    test(fixture.name, () => {
+      expect(
+        rowDraftMark(
+          fixture.messages,
+          fixture.local,
+          new Set(fixture.outbox ?? []),
+          fixture.scheduled ?? false,
+          fixture.failed ?? false,
         ),
       ).toBe(fixture.expect);
     });

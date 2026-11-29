@@ -2267,6 +2267,16 @@ export class ComposeHub {
         await this.#forget(job.localId);
       }
     }
+    // The save gave a scheduled send's draft a new message id, and Gmail's push follows only the
+    // inbox: until read again its row holds the old copy, which the Outbox doesn't know, as a Draft.
+    if (
+      current?.send?.kind === "at" ||
+      [...this.outbox.values()].some(
+        (entry) => entry.draftId === draftId && isPending(entry),
+      )
+    ) {
+      void this.#mail.refresh(false);
+    }
     const after = this.jobs.get(job.localId);
     if (after === undefined) return true;
     const next = afterSave(after, job.version, draftId);

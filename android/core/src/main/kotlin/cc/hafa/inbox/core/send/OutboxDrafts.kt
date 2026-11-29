@@ -19,6 +19,10 @@ data class OutboxDrafts(
     val messageIds: Set<String> = emptySet(),
     /** threads whose every draft is in the Outbox, left out of Drafts and its count */
     val threadIds: Set<String> = emptySet(),
+    /** threads with a send the Outbox holds, whose rows say Scheduled */
+    val sendThreadIds: Set<String> = emptySet(),
+    /** threads with a send that failed, whose rows say Not sent */
+    val failedThreadIds: Set<String> = emptySet(),
 )
 
 /** The draft ids outbox docs name that the outbox still holds: every doc but a sent one. */
@@ -42,7 +46,8 @@ data class SendingDraft(
  * Gmail's last listing and [listedFor] the drafts the Outbox held when it was made; a held draft
  * the listing leaves out but wasn't made for (it is newer) still leaves Drafts by the thread the
  * device or its doc names, so it never shows in Drafts and the Outbox at once while the listing
- * catches up. Matches web's `shared/src/outbox-drafts.ts`.
+ * catches up. A thread a held draft not gone is in, by the listing, the device or its doc, has a
+ * send the Outbox holds ([OutboxDrafts.sendThreadIds]); one whose doc failed has a failed send. Matches web's `shared/src/outbox-drafts.ts`.
  */
 fun outboxDrafts(
     drafts: List<GmailDraftRef>,
@@ -58,9 +63,18 @@ fun outboxDrafts(
     fun unlisted(draftId: String?) = draftId != null && draftId !in listed && draftId !in listedFor
     val newer = sending.filter { unlisted(it.draftId) }.mapNotNull { it.threadId } +
         docs.filter { it.status != OutboxStatus.SENT && unlisted(it.draftId) }.mapNotNull { it.threadId?.takeIf(String::isNotEmpty) }
+    // A doc whose draft the listing was made for and left out is gone.
+    val docsKept = docs.filter { it.status != OutboxStatus.SENT && (it.draftId in listed || unlisted(it.draftId)) }
+    val docThreads = docsKept.mapNotNull { it.threadId?.takeIf(String::isNotEmpty) }
+    val failed = docs.filter { it.status == OutboxStatus.FAILED }.map { it.draftId }.toSet()
     return OutboxDrafts(
         messageIds = outbox.map { it.messageId }.toSet() + sending.mapNotNull { it.messageId },
         threadIds = (outbox.map { it.threadId } + newer).filter { it !in draftThreads }.toSet(),
+        sendThreadIds = (outbox.map { it.threadId } + sending.mapNotNull { it.threadId?.takeIf(String::isNotEmpty) } + docThreads).toSet(),
+        failedThreadIds = (
+            outbox.filter { it.draftId in failed }.map { it.threadId } +
+                docsKept.filter { it.status == OutboxStatus.FAILED }.mapNotNull { it.threadId?.takeIf(String::isNotEmpty) }
+            ).toSet(),
     )
 }
 

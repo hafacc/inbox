@@ -4,11 +4,13 @@ import cc.hafa.inbox.core.mail.GmailThreadMessage
 import cc.hafa.inbox.core.mail.LocalThreadDraft
 import cc.hafa.inbox.core.mail.MessageView
 import cc.hafa.inbox.core.mail.Person
+import cc.hafa.inbox.core.mail.RowDraftMark
 import cc.hafa.inbox.core.mail.ThreadDetail
 import cc.hafa.inbox.core.mail.ThreadEntry
 import cc.hafa.inbox.core.mail.ThreadSummary
-import cc.hafa.inbox.core.mail.hasDraft
+import cc.hafa.inbox.core.mail.rowDraftMark
 import cc.hafa.inbox.core.mail.threadEntries
+import cc.hafa.inbox.core.send.OutboxDrafts
 
 /** A draft this device holds, as its thread shows it. */
 data class LocalDraft(
@@ -71,9 +73,17 @@ fun threadItems(detail: ThreadDetail, local: List<LocalDraft>, outbox: Set<Strin
 }
 
 /**
- * Whether the row of [thread] says Draft, as its open thread would show a draft line ([hasDraft]):
- * [threadIds] are the Gmail threads it stands for (a joined row's each), [local] this device's
- * drafts, [outbox] the message ids of drafts the Outbox holds. Matches web's `rowHasDraft`.
+ * What the row of [thread] says of its mail not sent yet ([rowDraftMark]): Not sent for a failed
+ * send, else Draft as its open thread would show a draft line, else Scheduled for a send the Outbox
+ * holds. [threadIds] are the Gmail
+ * threads it stands for (a joined row's each), [local] this device's drafts, [outbox] the drafts
+ * the Outbox holds. Matches web's `rowDraftMark`.
  */
-fun rowHasDraft(thread: ThreadSummary, threadIds: List<String>, local: List<LocalDraft>, outbox: Set<String> = emptySet()): Boolean =
-    hasDraft(thread.gmailMessages, local.filter { it.threadId in threadIds }.map { it.draft }, outbox)
+fun rowDraftMark(thread: ThreadSummary, threadIds: List<String>, local: List<LocalDraft>, outbox: OutboxDrafts = OutboxDrafts()): RowDraftMark? =
+    rowDraftMark(
+        thread.gmailMessages,
+        local.filter { it.threadId in threadIds }.map { it.draft },
+        outbox.messageIds,
+        threadIds.any { it in outbox.sendThreadIds },
+        threadIds.any { it in outbox.failedThreadIds },
+    )

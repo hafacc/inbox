@@ -87,4 +87,18 @@ class ThreadDraftsFixturesTest {
             assertEquals(case["name"] as String, case["expect"] as Boolean, hasDraft(messages(case["messages"]), local(case["local"]), outbox(case["outbox"])))
         }
     }
+
+    @Test
+    fun rowMark() {
+        for (case in Fixtures.cases(Fixtures.threadDrafts, "rowMark")) {
+            val mark = rowDraftMark(messages(case["messages"]), local(case["local"]), outbox(case["outbox"]), case["scheduled"] as Boolean? ?: false, case["failed"] as Boolean? ?: false)
+            val word = mark?.let { MARK_WORDS.getValue(it) }
+            assertEquals(case["name"] as String, case["expect"], word)
+        }
+    }
+
+    private companion object {
+        // The fixtures' names for each mark, as web's `RowDraftMark` spells them.
+        val MARK_WORDS = mapOf(RowDraftMark.NOT_SENT to "notSent", RowDraftMark.DRAFT to "draft", RowDraftMark.SCHEDULED to "scheduled")
+    }
 }

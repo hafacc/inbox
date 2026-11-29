@@ -6,7 +6,7 @@ import {
   holdsThread,
   joinDetails,
   relabelDetail,
-  rowHasDraft,
+  rowDraftMark,
   savedSummary,
   threadDetail,
   threadItems,
@@ -145,21 +145,37 @@ test("a row says Draft for Gmail's draft or this device's, in any thread it stan
     id: "t",
     messages: [plain("m1", 1000), plain("d1", 2000, true)],
   });
-  expect(rowHasDraft(plainThread, ["t"], [])).toBe(false);
-  expect(rowHasDraft(drafted, ["t"], [])).toBe(true);
-  expect(rowHasDraft(drafted, ["t"], [local("a", "d1", "deleted")])).toBe(
-    false,
+  const held = (
+    messageIds: string[],
+    sendThreadIds: string[] = [],
+    failedThreadIds: string[] = [],
+  ) => ({
+    messageIds: new Set(messageIds),
+    threadIds: new Set<string>(),
+    sendThreadIds: new Set(sendThreadIds),
+    failedThreadIds: new Set(failedThreadIds),
+  });
+  expect(rowDraftMark(plainThread, ["t"], [])).toBe(null);
+  expect(rowDraftMark(drafted, ["t"], [])).toBe("draft");
+  expect(rowDraftMark(drafted, ["t"], [local("a", "d1", "deleted")])).toBe(
+    null,
   );
-  expect(rowHasDraft(drafted, ["t"], [], new Set(["d1"]))).toBe(false);
-  expect(rowHasDraft(plainThread, ["t"], [local("a", null, "draft")])).toBe(
-    true,
+  expect(rowDraftMark(drafted, ["t"], [], held(["d1"]))).toBe("scheduled");
+  expect(rowDraftMark(plainThread, ["t"], [local("a", null, "draft")])).toBe(
+    "draft",
   );
-  expect(rowHasDraft(plainThread, ["t"], [local("a", null, "sending")])).toBe(
-    false,
+  expect(rowDraftMark(plainThread, ["t"], [local("a", null, "sending")])).toBe(
+    null,
   );
   const reply = local("a", null, "draft", "split");
-  expect(rowHasDraft(plainThread, ["t"], [reply])).toBe(false);
-  expect(rowHasDraft(plainThread, ["t", "split"], [reply])).toBe(true);
+  expect(rowDraftMark(plainThread, ["t"], [reply])).toBe(null);
+  expect(rowDraftMark(plainThread, ["t", "split"], [reply])).toBe("draft");
+  expect(
+    rowDraftMark(plainThread, ["t", "split"], [], held([], ["split"])),
+  ).toBe("scheduled");
+  expect(
+    rowDraftMark(drafted, ["t", "split"], [], held([], ["split"], ["split"])),
+  ).toBe("notSent");
 });
 
 function encrypted(

@@ -17,7 +17,13 @@ type Fixtures = {
     sending?: SendingDraft[];
     listedFor?: string[];
     labelThreads: number;
-    expect: { messageIds: string[]; threadIds: string[]; count: number };
+    expect: {
+      messageIds: string[];
+      threadIds: string[];
+      count: number;
+      sendThreadIds: string[];
+      failedThreadIds: string[];
+    };
   }[];
   listed: {
     name: string;
@@ -60,6 +66,8 @@ describe("outboxDrafts (must match Android)", () => {
         messageIds: [...outbox.messageIds].sort(),
         threadIds: [...outbox.threadIds].sort(),
         count: draftThreadCount(fixture.labelThreads, outbox),
+        sendThreadIds: [...outbox.sendThreadIds].sort(),
+        failedThreadIds: [...outbox.failedThreadIds].sort(),
       }).toEqual(fixture.expect);
     });
   }

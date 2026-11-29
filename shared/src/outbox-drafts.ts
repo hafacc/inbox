@@ -41,12 +41,18 @@ export type OutboxDrafts = {
   messageIds: ReadonlySet<string>;
   /** threads whose every draft is in the Outbox, left out of Drafts and its count */
   threadIds: ReadonlySet<string>;
+  /** threads with a send the Outbox holds, whose rows say Scheduled */
+  sendThreadIds: ReadonlySet<string>;
+  /** threads with a send that failed, whose rows say Not sent */
+  failedThreadIds: ReadonlySet<string>;
 };
 
 /** No drafts in the Outbox. */
 export const NO_OUTBOX_DRAFTS: OutboxDrafts = {
   messageIds: new Set(),
   threadIds: new Set(),
+  sendThreadIds: new Set(),
+  failedThreadIds: new Set(),
 };
 
 /** The draft ids outbox docs name that the outbox still holds: every doc but a sent one. */
@@ -62,7 +68,9 @@ export function outboxDraftIds(docs: Iterable<OutboxDraftDoc>): Set<string> {
  * Which of Gmail's drafts the Outbox holds: those outbox docs (`docs`) or this device's sends
  * (`sending`) name. `drafts` is Gmail's last listing and `listedFor` the drafts the Outbox held
  * when it was made. A held draft that listing leaves out but wasn't made for (it is newer) still
- * leaves Drafts, by the thread the device or its doc names; one it was made for is gone.
+ * leaves Drafts, by the thread the device or its doc names; one it was made for is gone. A thread
+ * a held draft not gone is in, by the listing, the device or its doc, has a send the Outbox holds;
+ * one whose doc failed has a failed send.
  */
 export function outboxDrafts(
   drafts: readonly GmailDraftRef[],
@@ -76,6 +84,11 @@ export function outboxDrafts(
     if (send.draftId !== null) held.add(send.draftId);
   }
   const messageIds = new Set<string>();
+  const sendThreadIds = new Set<string>();
+  const failedThreadIds = new Set<string>();
+  const failed = new Set(
+    docList.flatMap((doc) => (doc.status === "failed" ? [doc.draftId] : [])),
+  );
   const outboxThreads = new Set<string>();
   const draftThreads = new Set<string>();
   const listed = new Set<string>();
@@ -84,6 +97,8 @@ export function outboxDrafts(
     if (held.has(draft.draftId)) {
       messageIds.add(draft.messageId);
       outboxThreads.add(draft.threadId);
+      sendThreadIds.add(draft.threadId);
+      if (failed.has(draft.draftId)) failedThreadIds.add(draft.threadId);
     } else {
       draftThreads.add(draft.threadId);
     }
@@ -93,20 +108,24 @@ export function outboxDrafts(
     draftId !== null && !listed.has(draftId) && !listedFor.has(draftId);
   for (const send of sending) {
     if (send.messageId !== null) messageIds.add(send.messageId);
+    if (send.threadId) sendThreadIds.add(send.threadId);
     if (send.threadId !== null && unlisted(send.draftId)) {
       outboxThreads.add(send.threadId);
     }
   }
   for (const doc of docList) {
-    if (doc.status === "sent" || !doc.threadId || !unlisted(doc.draftId)) {
-      continue;
+    if (doc.status === "sent" || !doc.threadId) continue;
+    // One the listing was made for and left out is gone.
+    if (listed.has(doc.draftId) || unlisted(doc.draftId)) {
+      sendThreadIds.add(doc.threadId);
+      if (doc.status === "failed") failedThreadIds.add(doc.threadId);
     }
-    outboxThreads.add(doc.threadId);
+    if (unlisted(doc.draftId)) outboxThreads.add(doc.threadId);
   }
   const threadIds = new Set(
     [...outboxThreads].filter((threadId) => !draftThreads.has(threadId)),
   );
-  return { messageIds, threadIds };
+  return { messageIds, threadIds, sendThreadIds, failedThreadIds };
 }
 
 /** Drafts' count: Gmail's thread count for the `DRAFT` label less the threads only the Outbox holds. */
