@@ -1,5 +1,5 @@
 // A new message another app asks for: a `mailto:` link's fields, or a share's. Android's `:core`
-// ports this and runs `testdata/prefill-fixtures.json`.
+// and Apple's InboxCore port this and run `testdata/prefill-fixtures.json`.
 
 import { type Person, parseAddressList } from "../mime";
 import { addressKey, isEmailAddress, isPlainAddress } from "./plain-address";

@@ -1,0 +1,73 @@
+name: apple tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  checks: read # see xcode cloud's result
+
+jobs:
+  # the tests run in Xcode Cloud, because GitHub's Macs are often all taken: wait for its `tests`
+  # workflow on this commit and take its result. InboxCore runs shared/'s fixtures, so a fixture
+  # change can break it as well as an apple/ one.
+  xcode-cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 93 # past the script's own limit, so that its message shows
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          # a pull request's own last commit; github.sha there is github's merge of it into main
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
+          workflow: tests
+          actions: '["Test - iOS"]' # all must have run; any other must pass too
+          appear_seconds: 1800
+          finish_seconds: 5400
+          poll_seconds: 15
+        run: |
+          while true; do
+            # a failed call decides nothing; the next one may work
+            state=unknown
+            if checks=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs?per_page=100" \
+              --jq '.check_runs[]'); then
+              # xcode cloud names a check "<product> | <workflow> | <action> - <platform>"; a rebuild
+              # can leave the earlier check in place, so only the newest of each name counts
+              state=$(jq -rs --arg workflow "$workflow" --argjson actions "$actions" '
+                map(select(.app.name == "Xcode Cloud") | .path = (.name | ascii_downcase | split(" | "))
+                  | select(.path[-2] == ($workflow | ascii_downcase)))
+                | group_by(.path) | map(max_by(.id))
+                | map(.path[-1]) as $found
+                | ($actions | map(select(ascii_downcase | IN($found[]) | not))) as $missing
+                | if any(.status == "completed" and .conclusion != "success") then "failed"
+                  elif $missing != [] then "missing \($missing | join(", "))"
+                  elif all(.status == "completed") then "passed"
+                  else "running" end' <<< "$checks") || state=unknown
+            fi
+            echo "${SECONDS}s: $state"
+
+            if [ "$state" = passed ]; then
+              exit 0
+            elif [ "$state" = failed ]; then
+              echo "::error::Xcode Cloud's $workflow workflow did not pass on $commit. Its check on the commit links to the build."
+              exit 1
+            elif [[ "$state" = missing* ]] && [ "$SECONDS" -ge "$appear_seconds" ]; then
+              echo "::error::Xcode Cloud never ran ${state#missing } on $commit. Start its $workflow workflow for that commit in App Store Connect, then re-run this job."
+              exit 1
+            elif [ "$SECONDS" -ge "$finish_seconds" ]; then
+              echo "::error::No result from Xcode Cloud's $workflow workflow on $commit in $((finish_seconds / 60)) minutes. Once it has finished, re-run this job."
+              exit 1
+            fi
+            sleep "$poll_seconds"
+          done
+
+  # swift format comes with the Swift toolchain, so the lint needs no Mac. The image has no make:
+  # this is the Makefile's lint.
+  lint:
+    runs-on: ubuntu-latest
+    container: swift:6.4.4@sha256:59c13ac6d7906b5e6ce9a8c2173c561ff8e21b9a0da3273a4953d880b3c89b1e
+    defaults:
+      run:
+        working-directory: apple
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: swift format lint --recursive --strict App InboxTests InboxUITests InboxCore/Sources InboxCore/Tests InboxCore/Package.swift

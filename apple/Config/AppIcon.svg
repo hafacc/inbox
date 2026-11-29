@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The app mark (Android's ic_launcher_foreground at 13x, centered) on paper, with iOS's soft light from
+       above: a graded background, a graded ring and dot, a top sheen and a soft shadow. make-icons.sh swaps
+       these colors for the dark and tinted icons. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fcfaf5"/>
+      <stop offset="1" stop-color="#e9e3d6"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="512" cy="120" r="700" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="200" x2="0" y2="830" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3b8463"/>
+      <stop offset="1" stop-color="#235640"/>
+    </linearGradient>
+    <radialGradient id="dot" cx="345" cy="275" r="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e0aa52"/>
+      <stop offset="1" stop-color="#b47e22"/>
+    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="200" x2="0" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#3a2f1c" flood-opacity="0.24"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#paper)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <g filter="url(#shadow)">
+    <path d="M529.29,265.65 A247,247 0 1 1 274.62,443.88" fill="none" stroke="url(#ring)" stroke-width="104" stroke-linecap="round"/>
+    <circle cx="370.3" cy="309.72" r="78" fill="url(#dot)"/>
+  </g>
+  <path d="M529.29,265.65 A247,247 0 1 1 274.62,443.88" fill="none" stroke="url(#sheen)" stroke-width="104" stroke-linecap="round"/>
+  <circle cx="370.3" cy="309.72" r="78" fill="url(#sheen)"/>
+</svg>

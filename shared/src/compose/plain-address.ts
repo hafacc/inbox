@@ -22,7 +22,7 @@ export function addressKey(email: string): string {
 }
 
 // JavaScript's `\s` spelled out (Unicode spaces too), since Java's is ASCII only and Android's core
-// spells it out the same way.
+// and InboxCore spell it out the same way.
 const SPACES =
   "\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
 const EMAIL = new RegExp(
