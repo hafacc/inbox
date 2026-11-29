@@ -1,0 +1,194 @@
+# xcode project spec (generated with: xcodegen generate; commit Inbox.xcodeproj with it).
+#
+# One app target, Inbox, built for iOS only for now. It is set up so a macOS destination can be
+# added later: App/Shared compiles for every destination, App/iOS only for iOS, and the Info plist
+# and entitlements are picked per SDK. To add the Mac, add macOS to supportedDestinations, an
+# App/macOS source with destinationFilters: [macOS], and [sdk=macosx*] settings beside the
+# [sdk=iphone*] ones.
+#
+# The privacy and support pages and the color themes are the repo's own files, referenced from
+# outside apple/ rather than copied: docs/privacy.md and docs/support.md (the web prerenders the
+# same files) and shared/themes/*.json (web and Android read them too).
+
+name: Inbox
+
+options:
+  bundleIdPrefix: cc.hafa
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+# config/Versions.xcconfig holds MARKETING_VERSION and includes Signing.xcconfig (the team) and
+# Google.xcconfig (the iOS Google and Firebase ids); keep those out of the settings below, which
+# would override them.
+configFiles:
+  Debug: Config/Versions.xcconfig
+  Release: Config/Versions.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+
+packages:
+  InboxCore:
+    path: InboxCore
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 13.0.0
+
+targets:
+  Inbox:
+    type: application
+    platform: auto
+    supportedDestinations: [iOS]
+    sources:
+      - path: App/Shared
+      - path: App/iOS
+        destinationFilters: [iOS]
+      - path: App/Resources
+      - path: Config/Info-iOS.plist
+        buildPhase: none
+      - path: ../docs/privacy.md
+        buildPhase: resources
+      - path: ../docs/support.md
+        buildPhase: resources
+      - path: ../shared/themes/themes.json
+        buildPhase: resources
+      - path: ../shared/themes/label-icons.json
+        buildPhase: resources
+    dependencies:
+      - package: InboxCore
+        product: InboxCore
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseFirestore
+      - package: Firebase
+        product: FirebaseFunctions
+      - package: Firebase
+        product: FirebaseMessaging
+      - target: NotificationService
+      - target: Share
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.hafa.inbox
+        PRODUCT_NAME: Inbox
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE[sdk=iphone*]: Config/Info-iOS.plist
+        CODE_SIGN_ENTITLEMENTS[sdk=iphone*]: Config/Inbox-iOS.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+  # rewrites new-mail notifications before they show: decrypts an encrypted message's preview
+  # with the key the app unlocked, which it reads, with the Firebase sign-in, from the Keychain
+  # group the two share; and drops the snooze reminder new mail woke.
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: App/NotificationService
+      - path: App/Shared/Google/FirebaseConfig.swift
+      - path: App/Shared/Pgp/DeviceVault.swift
+      - path: App/Shared/Model/SnoozeReminderIds.swift
+      - path: App/Shared/Model/NotificationKinds.swift
+      - path: App/Shared/Model/OwnAddresses.swift
+      - path: Config/Info-NotificationService.plist
+        buildPhase: none
+    dependencies:
+      - package: InboxCore
+        product: InboxCore
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseFunctions
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.hafa.inbox.NotificationService
+        PRODUCT_NAME: NotificationService
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Config/Info-NotificationService.plist
+        CODE_SIGN_ENTITLEMENTS: Config/NotificationService.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+  # the share sheet's Inbox: copies what another app shares (text, links, files) into the App Group
+  # container the app shares with it, for the app to open as a new email when it next comes up. It
+  # says so on the app's paper, in its theme (read from the App Group).
+  Share:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: App/Share
+      - path: App/Shared/Model/ShareHandoff.swift
+      - path: App/Shared/Theme/Paper.swift
+      - path: App/Shared/Theme/SharedLook.swift
+      - path: Config/Info-Share.plist
+        buildPhase: none
+    dependencies:
+      - package: InboxCore
+        product: InboxCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.hafa.inbox.Share
+        PRODUCT_NAME: Share
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Config/Info-Share.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Share.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+  # the app's own tests, run inside it: the composer's body editor against
+  # shared/testdata/rich-fixtures.json, copied into the bundle.
+  InboxTests:
+    type: bundle.unit-test
+    platform: auto
+    supportedDestinations: [iOS]
+    sources:
+      - path: InboxTests
+      - path: ../shared/testdata/rich-fixtures.json
+        buildPhase: resources
+    dependencies:
+      - target: Inbox
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.hafa.inbox.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+
+  # the app driven from outside in the demo: real hardware key presses on the list, a thread and
+  # search.
+  InboxUITests:
+    type: bundle.ui-testing
+    platform: auto
+    supportedDestinations: [iOS]
+    sources:
+      - path: InboxUITests
+    dependencies:
+      - target: Inbox
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.hafa.inbox.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: Inbox
+
+schemes:
+  Inbox:
+    build:
+      targets:
+        Inbox: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - package: InboxCore/InboxCoreTests
+        - InboxTests
+        - InboxUITests
+    archive:
+      config: Release

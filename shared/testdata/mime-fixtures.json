@@ -127,6 +127,36 @@
       "text": "a�b"
     },
     {
+      "name": "a shift_jis byte that starts nothing reads as one replacement character",
+      "charset": "shift_jis",
+      "data": "grGggvE",
+      "text": "こ�ん"
+    },
+    {
+      "name": "a shift_jis lead byte before ascii reads as one replacement character and keeps the ascii",
+      "charset": "shift_jis",
+      "data": "grGCIILx",
+      "text": "こ� ん"
+    },
+    {
+      "name": "a bad euc-kr byte reads as one replacement character",
+      "charset": "euc-kr",
+      "data": "vsj_s-c",
+      "text": "안�녕"
+    },
+    {
+      "name": "a gbk character cut short reads as one replacement character",
+      "charset": "gbk",
+      "data": "xOO6",
+      "text": "你�"
+    },
+    {
+      "name": "a big5 lead byte before a bad byte reads as one replacement character with it",
+      "charset": "big5",
+      "data": "p0Gm_6Zu",
+      "text": "你�好"
+    },
+    {
       "name": "unknown labels read as utf-8",
       "charset": "x-unknown-charset",
       "data": "cGxhaW4gw6k",

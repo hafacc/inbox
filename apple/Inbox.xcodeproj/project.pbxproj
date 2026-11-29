@@ -1,0 +1,1532 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		09830521DA544DEEEAB5B9AE /* Localizable.stringsdict in Resources */ = {isa = PBXBuildFile; fileRef = 244BC6A7AB85D2CC6FBB8662 /* Localizable.stringsdict */; };
+		0C2C0289BE330F9DA905BCB7 /* LocalPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C1655F174975475F245120D /* LocalPage.swift */; };
+		0D0694BC64283E08A2903CF7 /* SearchScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ACA228B93BBCA177BAB990C /* SearchScreen.swift */; };
+		0D0C115A88185A1E4AA07BC6 /* SnoozeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAFCAA036EF81BAB7086784 /* SnoozeSheet.swift */; };
+		0D78948BA5F419C32ADEBA23 /* EncryptionScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43642CC7B712DD244E0072EB /* EncryptionScreen.swift */; };
+		0E9225FE00486C35D33A2EE0 /* GoogleOAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B8B2C0EEFC1737C41DCF1C /* GoogleOAuthTests.swift */; };
+		1086EC5F7A3625AAB51B6F1C /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 501341DE2D1A3641D3DF0F1A /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		10DC07A22586ED684CFC0F03 /* DemoBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 872A9B627F1BB9F122DEA235 /* DemoBackend.swift */; };
+		11D0FFBFE3AFB2F0B441E57A /* MailModel+Keys.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44F9E3BC35265B1FB119360 /* MailModel+Keys.swift */; };
+		141DB744E04D2EBD8369E3B2 /* ComposeStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500A2364EE17C2BBA1BDBC75 /* ComposeStart.swift */; };
+		16B9A07FBF60E3EBC3546E7F /* InfoPagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 601D3001D63B9A1F85C7FDBD /* InfoPagesTests.swift */; };
+		16E120A17C270ED2CE8345F7 /* LabelDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C79E5710DC52084BE4AE6F1 /* LabelDisplay.swift */; };
+		183B08D84F98CDB39DDC956B /* SnoozeReminderCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9818833CEDD046B2FCEDD0E5 /* SnoozeReminderCenter.swift */; platformFilters = (ios, ); };
+		1B076AAECE132CF3F84A4D4A /* ComposeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 159C57EF9EF3119E2CF9DC7B /* ComposeScreen.swift */; };
+		1D6FB82673E45D33B8B7F808 /* Paper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2C6527C9AE20EB2EB344A2 /* Paper.swift */; };
+		1DF15B380C6EBD0AE1B1F95A /* TodoTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AE16FF62A4FF06C196E694E /* TodoTextView.swift */; platformFilters = (ios, ); };
+		20A730B1736F737FBDC99177 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 42C677A95FA35AC3337B1409 /* FirebaseFirestore */; };
+		21BAFBC09EF5C7BA8104F618 /* ThreadPagingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7393E6632C9F73572EA72A42 /* ThreadPagingUITests.swift */; };
+		26828041BF00483E3F012416 /* HardwareKeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 882C373161E370745E7D4346 /* HardwareKeysTests.swift */; };
+		2707E91D5C46EDC9FBB20E07 /* OfflineCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC03E72A65965200C430CEF /* OfflineCopy.swift */; };
+		2766198DC04FC8D91C602879 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFEFCAD6EBC5BBE3E887FF0E /* NotificationService.swift */; };
+		2A4A3FB4E298576484EDE2ED /* MessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CE568B6CACAFECBB545D8EB /* MessageView.swift */; };
+		2A7D6A08CD30788D0124128D /* PushDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = B092835FE2C18336B1F464FD /* PushDevices.swift */; };
+		2B414B427F84C5D343535BE5 /* ThreadPaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = 394FEFC957287DF1AEAFCBEF /* ThreadPaging.swift */; platformFilters = (ios, ); };
+		2D9105C9A3F6570779BC465E /* FirebaseConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 447099E1B9CE47DEE11AE083 /* FirebaseConfig.swift */; };
+		2DC7DA88929E9852F5660419 /* MailStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BCAEAC85FF4865CD2F49396 /* MailStore.swift */; };
+		2F2E89B0A7B8C0CDF0462843 /* MailModel+Attachments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DFA08BCFE5915585CB80564 /* MailModel+Attachments.swift */; };
+		31FD6251608F47CBA524533B /* LabelsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7BE0A057C0E190DB8A1F102 /* LabelsScreen.swift */; };
+		32F6B432B5F6ACC3679BB0C4 /* ListLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B98CD2CFC3B0030A003149BA /* ListLayout.swift */; };
+		3359ED3A0DF31DCEF7E113D0 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE9E7952C8CC30BD658EED8 /* SignInView.swift */; };
+		3A757872CAFBDBA693D209AB /* TimeChoices.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F0C14C97060FA6917FC2BD /* TimeChoices.swift */; };
+		3D6483E8ED83EDACF30EED8F /* privacy.md in Resources */ = {isa = PBXBuildFile; fileRef = 4FB96E97F9A3295AC3274C25 /* privacy.md */; };
+		3E0BA2633C2D6891BFB6EAAA /* GmailReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6AC119C1819358B965CD91F /* GmailReading.swift */; };
+		432CC4001670D41A195315D6 /* QueueStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 068516FDBD2BE85A32387CA7 /* QueueStore.swift */; };
+		4366CC1777D7DB7A6B4E9803 /* RowSwipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 653D98103FA0D1B78BC3165B /* RowSwipe.swift */; platformFilters = (ios, ); };
+		441AB8EE05B1734B989FAA15 /* SwipeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9DA2E2C1470637859E51CB4 /* SwipeRow.swift */; };
+		446DD8F6C647994F68CA9BDE /* rich-fixtures.json in Resources */ = {isa = PBXBuildFile; fileRef = 52C187715BE5CAC8AF7A3972 /* rich-fixtures.json */; };
+		4697D6ED8ED89A5566E6E2A3 /* DeviceVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FCC73F02DBEE6041A31AB56 /* DeviceVault.swift */; };
+		4C845755BD59086D327EBC01 /* PushCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCA16E2D64DA9A751AE0636C /* PushCenter.swift */; platformFilters = (ios, ); };
+		4D3632BE02115127DE31AF0A /* InboundCompose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1E649483544CD8CF0B9E7B /* InboundCompose.swift */; };
+		4EC60677E0591EF1CD63DBB4 /* RowActionsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D231B8EDA4FF24B736F862E2 /* RowActionsUITests.swift */; };
+		5073F30EC084AB53BD5824AD /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 3EE7855B65FF7AEE458B9D7D /* FirebaseMessaging */; };
+		509414D3C489404301EE224E /* MailModel+TodoEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8708200364D5111ED3773E1F /* MailModel+TodoEditing.swift */; };
+		55AC38573ABDD5AABF5D187C /* TodoViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66EF2E083BBAA38EF2BB9185 /* TodoViews.swift */; };
+		55D904E01C6CF59E5C46C157 /* SnoozeReminderIds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8977A32FA8C43E52C5424DFD /* SnoozeReminderIds.swift */; };
+		5824C3F639B964C1BB90CE3F /* Rows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F551F3A3B4BBD250109EEF /* Rows.swift */; };
+		5A0D3F6817077394604DC11C /* ComposeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F912A0F35387C5E1940D0E8 /* ComposeUITests.swift */; };
+		5B2C67B211A784B4F0F2FDB4 /* LabelSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F6B76809DE49FC123EE3456 /* LabelSheet.swift */; };
+		5B346F902412F820C86E5A27 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF82D01EFE69B3BBDC3B613 /* QuickActions.swift */; platformFilters = (ios, ); };
+		5BEFB5D212E97694E50E41E4 /* DemoPgp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 748D88095AD2FDACFC84123C /* DemoPgp.swift */; };
+		626D7D35436C6CFDEC918FC1 /* OutboxList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 568145B0A3A2304695AE6452 /* OutboxList.swift */; };
+		62AE2FB4ED8EDE874732104A /* FilterEditorScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC71FA70610CC6774FD3D53 /* FilterEditorScreen.swift */; };
+		64D816699F22C3FE27A7BFAB /* GoogleBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACAC66BD7ED38D2E6E6A2CD /* GoogleBackend.swift */; };
+		68199F9B5949F8E8713EA487 /* Encryption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19DABB6731BAF52D7ED89236 /* Encryption.swift */; };
+		6D7E25C854E3EDD9527DE0BE /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 55F347CC25AB9C97ABFCFEC8 /* FirebaseAuth */; };
+		6DB32CC419848CDD4FF141AB /* RowSwipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A72726BC0E68DA79397C7F5 /* RowSwipe.swift */; };
+		6E0420BA0C1358DF1FA2609D /* DraftStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A542AF1843DE3EADBC08D3D2 /* DraftStoreTests.swift */; };
+		6E3B7DE9FF1BC6A8EF747050 /* ChangeQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3B5D38E5096AD33F8B76688 /* ChangeQueue.swift */; };
+		708B3E15AA924E8D7F4CAABF /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = 355ABB91EA861E11AB037C68 /* FirebaseFunctions */; };
+		712C2FF9D16E3B1DB53526E1 /* HardwareKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D18F5B74A6D8B6A194F8CA9 /* HardwareKeys.swift */; platformFilters = (ios, ); };
+		7200C9CF168D262FE712A59F /* MessageAttachmentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B33A852079BDCBCC414AA72 /* MessageAttachmentCard.swift */; platformFilters = (ios, ); };
+		741A5A729AEE73D4AB8B171E /* ListController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBEF2A7F5096572CBAAE9335 /* ListController.swift */; };
+		7636678A7CD92A73EA182AD9 /* FirestoreValues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99EC61D1325DD9C32B1FC2C6 /* FirestoreValues.swift */; };
+		76BA29A0E56349FA3AA7C806 /* DecryptedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B54E7587EBA40B6DFCC89011 /* DecryptedStore.swift */; };
+		8176CDE63156FB3085219F0E /* EncryptionGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13FF4E4F5C0ADE1399AE06FB /* EncryptionGateTests.swift */; };
+		84013934B8BE420630BA2864 /* Passkeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6E1C4F5243766EC55ADA890 /* Passkeys.swift */; };
+		8418C0AFE53E110BD8E3AD15 /* MailModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3CAB09D4694BCCEA017B0DA /* MailModelTests.swift */; };
+		85821E91DB2114ACD2285C0C /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 04003FE5BB181968FFBB8930 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		8709EECA05887FDD21419B35 /* InboundComposeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95A50F64B9FD79FE72282B37 /* InboundComposeUITests.swift */; };
+		8A6641B7C229B7864A9B67BF /* SignInResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FB44C522E98ACDBCA5D62F3 /* SignInResult.swift */; };
+		8E3F01F28ADA772F54A16763 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C707DF8D88C082416282B7B /* SettingsScreen.swift */; };
+		91F5DBCC404B6C55521AA62C /* ChangeFlush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 864A0062371DB9D6AC941122 /* ChangeFlush.swift */; platformFilters = (ios, ); };
+		9212029D354CE6CA4DA3B38A /* MailBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8D753628865149FDEACF63A /* MailBackend.swift */; };
+		9299A37F309074D6A2A5133E /* ShareHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 677660BE8228ACC0D5E0F3C8 /* ShareHandoff.swift */; };
+		982A700D034B0E9AD7BEEDAE /* DemoMail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683088CF54C6CDB827F61163 /* DemoMail.swift */; };
+		98404B2B6A7379A6B6D2BCDC /* PeopleFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDE52EBA33C08D5CD0640D3F /* PeopleFormat.swift */; };
+		9941D7F792A88EEF59CC3EA0 /* RowJoins.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BB7A2AAE343BB54E831A7F3 /* RowJoins.swift */; };
+		9AADB906BE24D8691744CC70 /* SharedLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = A285536E028869C3A41492D3 /* SharedLook.swift */; };
+		9B993C7FB0C15F4E9FDB3EFC /* SnoozeReminderIds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8977A32FA8C43E52C5424DFD /* SnoozeReminderIds.swift */; };
+		9C036982E4A557ED0917204E /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 7F3C3CD596B8FABDE606E05A /* FirebaseAuth */; };
+		9DB8C5B1E729C1C795B7C23B /* NotificationKinds.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4674BA131A4F70CF19CEB11 /* NotificationKinds.swift */; };
+		9F2BB12B6AF3E8601AD4FF93 /* EdgePull.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D4FE635C6D8B24E2C307297 /* EdgePull.swift */; };
+		A1582F1C6897B190ADDC5295 /* PgpRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC1683C7E709E67489D87C2 /* PgpRecord.swift */; };
+		A228285104B8455304255096 /* AppLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 428505ED35B9677B3A30D21A /* AppLogo.swift */; };
+		A41640F5EA7F439B9AE6CE44 /* RichBodyText.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB81D034846508D222D1FBBA /* RichBodyText.swift */; platformFilters = (ios, ); };
+		A52029385F01CAE655129838 /* ItemActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2B8348C4CBF16801AD2CFD0 /* ItemActions.swift */; };
+		A6287246BFA1EAD4E8E86CA9 /* InfoPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA27147094E0A9DB715978A9 /* InfoPages.swift */; };
+		A688C13070512D3D7056020E /* InboxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 976145D98D23AFB102F3F92C /* InboxApp.swift */; };
+		A716851A041C3C836C086749 /* NotificationKinds.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4674BA131A4F70CF19CEB11 /* NotificationKinds.swift */; };
+		A7442590B28C63E0841E1A7C /* SafariView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2BF35654E101BA2178A7E5 /* SafariView.swift */; platformFilters = (ios, ); };
+		AC602665CBC19E5FD9A14C74 /* ScreensUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3869ABFC3FBA3931FADE828 /* ScreensUITests.swift */; };
+		AD81C9C38EB39110CEE8454E /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29CAAC8C5FF653E6F2456AC2 /* DraftStore.swift */; };
+		B199E2B31A581709F315B02B /* GoogleAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B9932F592CF65280A46ADB /* GoogleAuth.swift */; };
+		B657F6E1F9F9C87D54F5C9FB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4741437BEFBAAE0685DA54E3 /* Assets.xcassets */; };
+		B6AF4AB9FD5A8BF2777445AD /* KeyDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B714D54A56F57C50021BC86 /* KeyDirectoryTests.swift */; };
+		B6CB1DB8397C6BEEF6E0B5E4 /* MailModel+Address.swift in Sources */ = {isa = PBXBuildFile; fileRef = 722D1A0829796999E4B4FCA3 /* MailModel+Address.swift */; };
+		B902CADDD0F5EB2BEB8EEDD7 /* RichBodyEditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5CDD97C6D0B335AAC3E678 /* RichBodyEditorTests.swift */; };
+		B9972DA75DDD528696CF66C5 /* DeviceStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 653E4A641BB648B1C5948509 /* DeviceStoreTests.swift */; };
+		BA8D6F547040F6BBE2323872 /* label-icons.json in Resources */ = {isa = PBXBuildFile; fileRef = EA68313C32466880FA3D8A4D /* label-icons.json */; };
+		BC62D1F2CB0F7D871C967FE1 /* FirebaseConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 447099E1B9CE47DEE11AE083 /* FirebaseConfig.swift */; };
+		BCAD432A9756FD2D03D5C070 /* ThreadScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D52971B4740431F8E7BD7086 /* ThreadScreen.swift */; };
+		BE24637FB8EF93F29406845E /* MailTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BB90461D98D61582C91ABF7 /* MailTypes.swift */; };
+		C044B0A9C937FFD9A1FD9F66 /* InboxCore in Frameworks */ = {isa = PBXBuildFile; productRef = A0F39B6F246F618133EA625F /* InboxCore */; };
+		C18B156B0EA89E4BA7F60E15 /* Paper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2C6527C9AE20EB2EB344A2 /* Paper.swift */; };
+		C197CD1D59B2363E0CEE9155 /* HardwareKeysUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4860EF2AA742FFB1D82396AE /* HardwareKeysUITests.swift */; };
+		C2A75B06C11D6031E84EF993 /* MailModel+Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70C3B664543BD8089C28C93 /* MailModel+Notifications.swift */; };
+		C9A24C1A2B425F3FE1D8873F /* ShareHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 677660BE8228ACC0D5E0F3C8 /* ShareHandoff.swift */; };
+		C9FB2DD67380C746FC1F60A5 /* InboxCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9EF0B50B29CA099DB624F381 /* InboxCore */; };
+		CBA10E12CA7F38420ED86E41 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 517EDE0FA091D2561FE9708B /* AppDelegate.swift */; platformFilters = (ios, ); };
+		CCE2D9D89B58DE491EBD1F47 /* Epoch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A34FAD5C28D23B54F48BDE2 /* Epoch.swift */; };
+		CE004D1879CFB9CEAB5F104A /* SharedLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = A285536E028869C3A41492D3 /* SharedLook.swift */; };
+		D0BEF511E90F5396F1F763DB /* RichBodyEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3A7BF0716674E308AC53AD3 /* RichBodyEditor.swift */; platformFilters = (ios, ); };
+		D1C289BF9D4D091E8728D2EA /* InboxCore in Frameworks */ = {isa = PBXBuildFile; productRef = CCD29C97F05F832DE50FA77F /* InboxCore */; };
+		D374C96A2A7291ACADB4A286 /* MailModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32BE1E24E93E3044211F296D /* MailModel.swift */; };
+		D91C4319299C146577246443 /* SavedMailRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43482EF89C5EC015A1EFD9B6 /* SavedMailRefresh.swift */; platformFilters = (ios, ); };
+		DCDD8A2A7E75030A8AEC922B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 556E44BEBA7EA437D61AF127 /* PrivacyInfo.xcprivacy */; };
+		DE9A2A43EC11742169CD689A /* InboundComposeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AE352C428F8ECEB1E6F30B5 /* InboundComposeTests.swift */; };
+		E12C5176EB05C75A0147E215 /* DeviceVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FCC73F02DBEE6041A31AB56 /* DeviceVault.swift */; };
+		E39CCADBBC7C693A71264C50 /* OwnAddresses.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35CA2BC5C693A1C39E1C55D9 /* OwnAddresses.swift */; };
+		E4DBA0FB9E9B09E3EB2A9256 /* Sending.swift in Sources */ = {isa = PBXBuildFile; fileRef = 285A886C99925F5B639A0BC1 /* Sending.swift */; };
+		E63476BBA3D038656AEB8371 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E564C69E5FE120C0815427C /* AppModel.swift */; };
+		E63540D2208A98F435F4931D /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD1807977525A560364B25B /* ShareViewController.swift */; };
+		E649E58C7E8FAB76F1DA1A7C /* ObservedTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C76192D1326808526BCB0E /* ObservedTransport.swift */; };
+		E7A2D49C42B9FDDF5DA90F53 /* themes.json in Resources */ = {isa = PBXBuildFile; fileRef = 43AD8CC5A148A03CFEE5BD25 /* themes.json */; };
+		E816EA890C18166F064940B8 /* KeyDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C8C4448B9E1E074D4E9A4C2 /* KeyDirectory.swift */; };
+		E84BF7992AD6C79AAA723631 /* OwnAddresses.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35CA2BC5C693A1C39E1C55D9 /* OwnAddresses.swift */; };
+		E855B125D7AEED401786CA72 /* MailModel+Joins.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18959E4CD10DF03CFD09C2F7 /* MailModel+Joins.swift */; };
+		EA3B3DDEF4AF8E3C7DCAB206 /* SendEncryption.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51745B8A27D3C4F3F54C38C /* SendEncryption.swift */; };
+		EC2B8408F23CB644CCB2AF52 /* RowSnooze.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F76083CF27AA262421888CF /* RowSnooze.swift */; };
+		EDF198B0AC88EEFD252EFEB7 /* ThreadPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DBEDDE07494082398A4A33 /* ThreadPages.swift */; };
+		F1124041E520DF8F418C0D04 /* Marks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A67AAEFA1EDCC2CB7F36C9 /* Marks.swift */; };
+		F11E6274C43A6A47961C38F5 /* ParkedStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBF0DDC121403DE29AED1F3 /* ParkedStrip.swift */; };
+		F12BFF8426FE5B3B6E687D70 /* MailList.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8706953AA35F98C3BF588F1 /* MailList.swift */; };
+		F14B21BA2A84D890B0A271FE /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = FA30CC7202F3239C26D4DECF /* FirebaseFunctions */; };
+		F2D07F30F81ACCA545D74BE9 /* NetworkWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D081D70EC10B67580504FD58 /* NetworkWatch.swift */; };
+		F592C26008C328433F5AD7A5 /* FiltersScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 452242EAB01FC6D0540C8D47 /* FiltersScreen.swift */; };
+		F61ECA52E0C95E6B37F013A9 /* MailModel+Labels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F320AAEB4E7635096EF2ACFE /* MailModel+Labels.swift */; };
+		F7CCA67C0472AE965F64AF47 /* AddressScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF76D792A5846FEB7E9E678 /* AddressScreen.swift */; };
+		F8D3C5BE948010A9A093C487 /* SignInResultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B8DD031DBB0E4D17DD6F9CF /* SignInResultTests.swift */; };
+		FA65DAA4EE8FEF5B12167B89 /* HTMLBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04B025255674021D835EAFF /* HTMLBody.swift */; platformFilters = (ios, ); };
+		FA84BCBE79A6A31040B5D398 /* MailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 906B654D5CEEE19869569AA7 /* MailScreen.swift */; };
+		FCEB291D741C0783EC9068EE /* support.md in Resources */ = {isa = PBXBuildFile; fileRef = 355A155A7B1F1535C0C2A639 /* support.md */; };
+		FD4F575D3FFEADBBDC56C67C /* MoreScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7B1970244FAC97DBEE15492 /* MoreScreen.swift */; };
+		FDC159A25F9AA444F08FF05C /* GoogleOAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 395379574429C829ABDC163A /* GoogleOAuth.swift */; };
+		FE58C616481D16AF6819E2ED /* TabBarUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 402D250D025C095AA933E951 /* TabBarUITests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0F196986730AAF37C44773A8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FD6775CE7CD5EA945873FE66 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 40AE179E8E5652549BBBCE1D;
+			remoteInfo = Inbox;
+		};
+		2C0000DA557DD45CEEB19E71 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FD6775CE7CD5EA945873FE66 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3FF862CA4EA1AE9590F2E48F;
+			remoteInfo = Share;
+		};
+		EFBE541602308FD1DBD8C130 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FD6775CE7CD5EA945873FE66 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 82724A00517172C2693B5C6B;
+			remoteInfo = NotificationService;
+		};
+		F0497D5A5398888A82611E5D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FD6775CE7CD5EA945873FE66 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 40AE179E8E5652549BBBCE1D;
+			remoteInfo = Inbox;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		1496D2E506AC291789C4B352 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1086EC5F7A3625AAB51B6F1C /* NotificationService.appex in Embed Foundation Extensions */,
+				85821E91DB2114ACD2285C0C /* Share.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		04003FE5BB181968FFBB8930 /* Share.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		068516FDBD2BE85A32387CA7 /* QueueStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueStore.swift; sourceTree = "<group>"; };
+		0ACA228B93BBCA177BAB990C /* SearchScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchScreen.swift; sourceTree = "<group>"; };
+		0BCAEAC85FF4865CD2F49396 /* MailStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailStore.swift; sourceTree = "<group>"; };
+		0FCC73F02DBEE6041A31AB56 /* DeviceVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceVault.swift; sourceTree = "<group>"; };
+		13FF4E4F5C0ADE1399AE06FB /* EncryptionGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptionGateTests.swift; sourceTree = "<group>"; };
+		159C57EF9EF3119E2CF9DC7B /* ComposeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeScreen.swift; sourceTree = "<group>"; };
+		18959E4CD10DF03CFD09C2F7 /* MailModel+Joins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MailModel+Joins.swift"; sourceTree = "<group>"; };
+		19DABB6731BAF52D7ED89236 /* Encryption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Encryption.swift; sourceTree = "<group>"; };
+		1B4561087522EDEA87D4A330 /* InboxTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = InboxTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1C1655F174975475F245120D /* LocalPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPage.swift; sourceTree = "<group>"; };
+		1F6B76809DE49FC123EE3456 /* LabelSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabelSheet.swift; sourceTree = "<group>"; };
+		21C76192D1326808526BCB0E /* ObservedTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObservedTransport.swift; sourceTree = "<group>"; };
+		244BC6A7AB85D2CC6FBB8662 /* Localizable.stringsdict */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; path = Localizable.stringsdict; sourceTree = "<group>"; };
+		2572E01552E409B61995F6EE /* Info-NotificationService.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Info-NotificationService.plist"; sourceTree = "<group>"; };
+		285A886C99925F5B639A0BC1 /* Sending.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sending.swift; sourceTree = "<group>"; };
+		29CAAC8C5FF653E6F2456AC2 /* DraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftStore.swift; sourceTree = "<group>"; };
+		2B714D54A56F57C50021BC86 /* KeyDirectoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyDirectoryTests.swift; sourceTree = "<group>"; };
+		2BB90461D98D61582C91ABF7 /* MailTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailTypes.swift; sourceTree = "<group>"; };
+		2D18F5B74A6D8B6A194F8CA9 /* HardwareKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareKeys.swift; sourceTree = "<group>"; };
+		2FB44C522E98ACDBCA5D62F3 /* SignInResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInResult.swift; sourceTree = "<group>"; };
+		32BE1E24E93E3044211F296D /* MailModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailModel.swift; sourceTree = "<group>"; };
+		355A155A7B1F1535C0C2A639 /* support.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = support.md; sourceTree = "<group>"; };
+		35CA2BC5C693A1C39E1C55D9 /* OwnAddresses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnAddresses.swift; sourceTree = "<group>"; };
+		394FEFC957287DF1AEAFCBEF /* ThreadPaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadPaging.swift; sourceTree = "<group>"; };
+		395379574429C829ABDC163A /* GoogleOAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleOAuth.swift; sourceTree = "<group>"; };
+		3A72726BC0E68DA79397C7F5 /* RowSwipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RowSwipe.swift; sourceTree = "<group>"; };
+		3AC1683C7E709E67489D87C2 /* PgpRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PgpRecord.swift; sourceTree = "<group>"; };
+		3CC71FA70610CC6774FD3D53 /* FilterEditorScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterEditorScreen.swift; sourceTree = "<group>"; };
+		3DFA08BCFE5915585CB80564 /* MailModel+Attachments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MailModel+Attachments.swift"; sourceTree = "<group>"; };
+		402D250D025C095AA933E951 /* TabBarUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarUITests.swift; sourceTree = "<group>"; };
+		428505ED35B9677B3A30D21A /* AppLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLogo.swift; sourceTree = "<group>"; };
+		43482EF89C5EC015A1EFD9B6 /* SavedMailRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedMailRefresh.swift; sourceTree = "<group>"; };
+		43642CC7B712DD244E0072EB /* EncryptionScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptionScreen.swift; sourceTree = "<group>"; };
+		43AD8CC5A148A03CFEE5BD25 /* themes.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = themes.json; sourceTree = "<group>"; };
+		447099E1B9CE47DEE11AE083 /* FirebaseConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseConfig.swift; sourceTree = "<group>"; };
+		452242EAB01FC6D0540C8D47 /* FiltersScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FiltersScreen.swift; sourceTree = "<group>"; };
+		4741437BEFBAAE0685DA54E3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4860EF2AA742FFB1D82396AE /* HardwareKeysUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareKeysUITests.swift; sourceTree = "<group>"; };
+		4A34FAD5C28D23B54F48BDE2 /* Epoch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Epoch.swift; sourceTree = "<group>"; };
+		4B8DD031DBB0E4D17DD6F9CF /* SignInResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInResultTests.swift; sourceTree = "<group>"; };
+		4CE568B6CACAFECBB545D8EB /* MessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageView.swift; sourceTree = "<group>"; };
+		4FB96E97F9A3295AC3274C25 /* privacy.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = privacy.md; sourceTree = "<group>"; };
+		500A2364EE17C2BBA1BDBC75 /* ComposeStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeStart.swift; sourceTree = "<group>"; };
+		501341DE2D1A3641D3DF0F1A /* NotificationService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		517EDE0FA091D2561FE9708B /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		52C187715BE5CAC8AF7A3972 /* rich-fixtures.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "rich-fixtures.json"; sourceTree = "<group>"; };
+		556E44BEBA7EA437D61AF127 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		568145B0A3A2304695AE6452 /* OutboxList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutboxList.swift; sourceTree = "<group>"; };
+		5A1E649483544CD8CF0B9E7B /* InboundCompose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboundCompose.swift; sourceTree = "<group>"; };
+		5B33A852079BDCBCC414AA72 /* MessageAttachmentCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageAttachmentCard.swift; sourceTree = "<group>"; };
+		5C79E5710DC52084BE4AE6F1 /* LabelDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabelDisplay.swift; sourceTree = "<group>"; };
+		5C8C4448B9E1E074D4E9A4C2 /* KeyDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyDirectory.swift; sourceTree = "<group>"; };
+		5EAFCAA036EF81BAB7086784 /* SnoozeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnoozeSheet.swift; sourceTree = "<group>"; };
+		601D3001D63B9A1F85C7FDBD /* InfoPagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoPagesTests.swift; sourceTree = "<group>"; };
+		653D98103FA0D1B78BC3165B /* RowSwipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RowSwipe.swift; sourceTree = "<group>"; };
+		653E4A641BB648B1C5948509 /* DeviceStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStoreTests.swift; sourceTree = "<group>"; };
+		65F551F3A3B4BBD250109EEF /* Rows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rows.swift; sourceTree = "<group>"; };
+		66A67AAEFA1EDCC2CB7F36C9 /* Marks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Marks.swift; sourceTree = "<group>"; };
+		66EF2E083BBAA38EF2BB9185 /* TodoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoViews.swift; sourceTree = "<group>"; };
+		677660BE8228ACC0D5E0F3C8 /* ShareHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareHandoff.swift; sourceTree = "<group>"; };
+		683088CF54C6CDB827F61163 /* DemoMail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoMail.swift; sourceTree = "<group>"; };
+		6AE9E7952C8CC30BD658EED8 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
+		6F912A0F35387C5E1940D0E8 /* ComposeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeUITests.swift; sourceTree = "<group>"; };
+		6FF76D792A5846FEB7E9E678 /* AddressScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddressScreen.swift; sourceTree = "<group>"; };
+		722D1A0829796999E4B4FCA3 /* MailModel+Address.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MailModel+Address.swift"; sourceTree = "<group>"; };
+		7393E6632C9F73572EA72A42 /* ThreadPagingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadPagingUITests.swift; sourceTree = "<group>"; };
+		748D88095AD2FDACFC84123C /* DemoPgp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoPgp.swift; sourceTree = "<group>"; };
+		7973723523BC248A64B049CF /* Inbox.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Inbox.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A2C6527C9AE20EB2EB344A2 /* Paper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paper.swift; sourceTree = "<group>"; };
+		7C707DF8D88C082416282B7B /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
+		7EC03E72A65965200C430CEF /* OfflineCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineCopy.swift; sourceTree = "<group>"; };
+		81DBEDDE07494082398A4A33 /* ThreadPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadPages.swift; sourceTree = "<group>"; };
+		864A0062371DB9D6AC941122 /* ChangeFlush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeFlush.swift; sourceTree = "<group>"; };
+		8708200364D5111ED3773E1F /* MailModel+TodoEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MailModel+TodoEditing.swift"; sourceTree = "<group>"; };
+		872A9B627F1BB9F122DEA235 /* DemoBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoBackend.swift; sourceTree = "<group>"; };
+		882C373161E370745E7D4346 /* HardwareKeysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareKeysTests.swift; sourceTree = "<group>"; };
+		8977A32FA8C43E52C5424DFD /* SnoozeReminderIds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnoozeReminderIds.swift; sourceTree = "<group>"; };
+		8AE16FF62A4FF06C196E694E /* TodoTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoTextView.swift; sourceTree = "<group>"; };
+		8AE352C428F8ECEB1E6F30B5 /* InboundComposeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboundComposeTests.swift; sourceTree = "<group>"; };
+		8BB7A2AAE343BB54E831A7F3 /* RowJoins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RowJoins.swift; sourceTree = "<group>"; };
+		8DD1807977525A560364B25B /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		8E564C69E5FE120C0815427C /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		906B654D5CEEE19869569AA7 /* MailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailScreen.swift; sourceTree = "<group>"; };
+		93B8B2C0EEFC1737C41DCF1C /* GoogleOAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleOAuthTests.swift; sourceTree = "<group>"; };
+		95A50F64B9FD79FE72282B37 /* InboundComposeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboundComposeUITests.swift; sourceTree = "<group>"; };
+		976145D98D23AFB102F3F92C /* InboxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxApp.swift; sourceTree = "<group>"; };
+		9818833CEDD046B2FCEDD0E5 /* SnoozeReminderCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnoozeReminderCenter.swift; sourceTree = "<group>"; };
+		99EC61D1325DD9C32B1FC2C6 /* FirestoreValues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirestoreValues.swift; sourceTree = "<group>"; };
+		9D4FE635C6D8B24E2C307297 /* EdgePull.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgePull.swift; sourceTree = "<group>"; };
+		9F76083CF27AA262421888CF /* RowSnooze.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RowSnooze.swift; sourceTree = "<group>"; };
+		A285536E028869C3A41492D3 /* SharedLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLook.swift; sourceTree = "<group>"; };
+		A4674BA131A4F70CF19CEB11 /* NotificationKinds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationKinds.swift; sourceTree = "<group>"; };
+		A542AF1843DE3EADBC08D3D2 /* DraftStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftStoreTests.swift; sourceTree = "<group>"; };
+		A8706953AA35F98C3BF588F1 /* MailList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailList.swift; sourceTree = "<group>"; };
+		B092835FE2C18336B1F464FD /* PushDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushDevices.swift; sourceTree = "<group>"; };
+		B44F9E3BC35265B1FB119360 /* MailModel+Keys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MailModel+Keys.swift"; sourceTree = "<group>"; };
+		B54E7587EBA40B6DFCC89011 /* DecryptedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecryptedStore.swift; sourceTree = "<group>"; };
+		B6E1C4F5243766EC55ADA890 /* Passkeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passkeys.swift; sourceTree = "<group>"; };
+		B70C3B664543BD8089C28C93 /* MailModel+Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MailModel+Notifications.swift"; sourceTree = "<group>"; };
+		B8F0C14C97060FA6917FC2BD /* TimeChoices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeChoices.swift; sourceTree = "<group>"; };
+		B98CD2CFC3B0030A003149BA /* ListLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListLayout.swift; sourceTree = "<group>"; };
+		BA124DFE41D1FA8597F5F9A8 /* Info-Share.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Info-Share.plist"; sourceTree = "<group>"; };
+		BCA16E2D64DA9A751AE0636C /* PushCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushCenter.swift; sourceTree = "<group>"; };
+		BCBF0DDC121403DE29AED1F3 /* ParkedStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkedStrip.swift; sourceTree = "<group>"; };
+		BDF82D01EFE69B3BBDC3B613 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
+		BE202759A8A4BE7D67FA10CF /* InboxCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = InboxCore; path = InboxCore; sourceTree = SOURCE_ROOT; };
+		C04B025255674021D835EAFF /* HTMLBody.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLBody.swift; sourceTree = "<group>"; };
+		C3869ABFC3FBA3931FADE828 /* ScreensUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreensUITests.swift; sourceTree = "<group>"; };
+		C3A7BF0716674E308AC53AD3 /* RichBodyEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichBodyEditor.swift; sourceTree = "<group>"; };
+		C3B5D38E5096AD33F8B76688 /* ChangeQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeQueue.swift; sourceTree = "<group>"; };
+		C51745B8A27D3C4F3F54C38C /* SendEncryption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendEncryption.swift; sourceTree = "<group>"; };
+		C6AC119C1819358B965CD91F /* GmailReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GmailReading.swift; sourceTree = "<group>"; };
+		C7BE0A057C0E190DB8A1F102 /* LabelsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabelsScreen.swift; sourceTree = "<group>"; };
+		C9DA2E2C1470637859E51CB4 /* SwipeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeRow.swift; sourceTree = "<group>"; };
+		CACAC66BD7ED38D2E6E6A2CD /* GoogleBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleBackend.swift; sourceTree = "<group>"; };
+		CAEAFB55170BFDA65ED4FB2F /* Versions.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Versions.xcconfig; sourceTree = "<group>"; };
+		D081D70EC10B67580504FD58 /* NetworkWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkWatch.swift; sourceTree = "<group>"; };
+		D231B8EDA4FF24B736F862E2 /* RowActionsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RowActionsUITests.swift; sourceTree = "<group>"; };
+		D52971B4740431F8E7BD7086 /* ThreadScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadScreen.swift; sourceTree = "<group>"; };
+		D7B1970244FAC97DBEE15492 /* MoreScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreScreen.swift; sourceTree = "<group>"; };
+		DA2BF35654E101BA2178A7E5 /* SafariView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariView.swift; sourceTree = "<group>"; };
+		DBEF2A7F5096572CBAAE9335 /* ListController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListController.swift; sourceTree = "<group>"; };
+		DFEFCAD6EBC5BBE3E887FF0E /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		E2B8348C4CBF16801AD2CFD0 /* ItemActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemActions.swift; sourceTree = "<group>"; };
+		E3CAB09D4694BCCEA017B0DA /* MailModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailModelTests.swift; sourceTree = "<group>"; };
+		EA27147094E0A9DB715978A9 /* InfoPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoPages.swift; sourceTree = "<group>"; };
+		EA68313C32466880FA3D8A4D /* label-icons.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "label-icons.json"; sourceTree = "<group>"; };
+		EBC3F84AFFA855609BF19446 /* Info-iOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Info-iOS.plist"; sourceTree = "<group>"; };
+		EDE52EBA33C08D5CD0640D3F /* PeopleFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleFormat.swift; sourceTree = "<group>"; };
+		F320AAEB4E7635096EF2ACFE /* MailModel+Labels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MailModel+Labels.swift"; sourceTree = "<group>"; };
+		F488179DC005DD1E7EBC71D4 /* InboxUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = InboxUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F8B9932F592CF65280A46ADB /* GoogleAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleAuth.swift; sourceTree = "<group>"; };
+		F8D753628865149FDEACF63A /* MailBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailBackend.swift; sourceTree = "<group>"; };
+		FB81D034846508D222D1FBBA /* RichBodyText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichBodyText.swift; sourceTree = "<group>"; };
+		FC5CDD97C6D0B335AAC3E678 /* RichBodyEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichBodyEditorTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		9E0EF82BA68735104407ED35 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D1C289BF9D4D091E8728D2EA /* InboxCore in Frameworks */,
+				9C036982E4A557ED0917204E /* FirebaseAuth in Frameworks */,
+				F14B21BA2A84D890B0A271FE /* FirebaseFunctions in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AE18D955EB6233C27EF0404A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C044B0A9C937FFD9A1FD9F66 /* InboxCore in Frameworks */,
+				6D7E25C854E3EDD9527DE0BE /* FirebaseAuth in Frameworks */,
+				20A730B1736F737FBDC99177 /* FirebaseFirestore in Frameworks */,
+				708B3E15AA924E8D7F4CAABF /* FirebaseFunctions in Frameworks */,
+				5073F30EC084AB53BD5824AD /* FirebaseMessaging in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EF5F876D43D899C006AA308F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C9FB2DD67380C746FC1F60A5 /* InboxCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		02FC9FFBBEA80E45E42AF390 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				517EDE0FA091D2561FE9708B /* AppDelegate.swift */,
+				864A0062371DB9D6AC941122 /* ChangeFlush.swift */,
+				2D18F5B74A6D8B6A194F8CA9 /* HardwareKeys.swift */,
+				C04B025255674021D835EAFF /* HTMLBody.swift */,
+				5B33A852079BDCBCC414AA72 /* MessageAttachmentCard.swift */,
+				BCA16E2D64DA9A751AE0636C /* PushCenter.swift */,
+				BDF82D01EFE69B3BBDC3B613 /* QuickActions.swift */,
+				C3A7BF0716674E308AC53AD3 /* RichBodyEditor.swift */,
+				FB81D034846508D222D1FBBA /* RichBodyText.swift */,
+				653D98103FA0D1B78BC3165B /* RowSwipe.swift */,
+				DA2BF35654E101BA2178A7E5 /* SafariView.swift */,
+				43482EF89C5EC015A1EFD9B6 /* SavedMailRefresh.swift */,
+				9818833CEDD046B2FCEDD0E5 /* SnoozeReminderCenter.swift */,
+				394FEFC957287DF1AEAFCBEF /* ThreadPaging.swift */,
+				8AE16FF62A4FF06C196E694E /* TodoTextView.swift */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		033F1E6354B35493B3F9EA94 /* inbox */ = {
+			isa = PBXGroup;
+			children = (
+				AA8CEE361687B5A1C507A890 /* docs */,
+				8D851CEB90AB90C9B9F5893D /* shared */,
+			);
+			name = inbox;
+			path = ..;
+			sourceTree = "<group>";
+		};
+		0419569A9F0A1324833FDD05 /* Share */ = {
+			isa = PBXGroup;
+			children = (
+				8DD1807977525A560364B25B /* ShareViewController.swift */,
+			);
+			path = Share;
+			sourceTree = "<group>";
+		};
+		1063D16F182C62C614BBDA83 /* NotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				DFEFCAD6EBC5BBE3E887FF0E /* NotificationService.swift */,
+			);
+			path = NotificationService;
+			sourceTree = "<group>";
+		};
+		3198D14B4166D4EC1F593F53 /* InboxUITests */ = {
+			isa = PBXGroup;
+			children = (
+				6F912A0F35387C5E1940D0E8 /* ComposeUITests.swift */,
+				4860EF2AA742FFB1D82396AE /* HardwareKeysUITests.swift */,
+				95A50F64B9FD79FE72282B37 /* InboundComposeUITests.swift */,
+				1C1655F174975475F245120D /* LocalPage.swift */,
+				D231B8EDA4FF24B736F862E2 /* RowActionsUITests.swift */,
+				3A72726BC0E68DA79397C7F5 /* RowSwipe.swift */,
+				C3869ABFC3FBA3931FADE828 /* ScreensUITests.swift */,
+				402D250D025C095AA933E951 /* TabBarUITests.swift */,
+				7393E6632C9F73572EA72A42 /* ThreadPagingUITests.swift */,
+			);
+			path = InboxUITests;
+			sourceTree = "<group>";
+		};
+		4BFCB02A5B551058847BBE15 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				4741437BEFBAAE0685DA54E3 /* Assets.xcassets */,
+				244BC6A7AB85D2CC6FBB8662 /* Localizable.stringsdict */,
+				556E44BEBA7EA437D61AF127 /* PrivacyInfo.xcprivacy */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		538B0EB71875F907859FA0DD /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				976145D98D23AFB102F3F92C /* InboxApp.swift */,
+				8CB0B792C7080F3C56D1C822 /* Demo */,
+				F5F604AAF16F55683B542410 /* Google */,
+				847FC32219FAB293EF7489AD /* Model */,
+				8B09D34D810C18808DAE6FB2 /* Pgp */,
+				781AD0E22D6C5616AC9C1C62 /* Theme */,
+				A3DA6269C16EDBD97ACE0237 /* Views */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		58D8D62EE5E4E27BAB7B9419 /* testdata */ = {
+			isa = PBXGroup;
+			children = (
+				52C187715BE5CAC8AF7A3972 /* rich-fixtures.json */,
+			);
+			path = testdata;
+			sourceTree = "<group>";
+		};
+		62F2AE5CDE8C892B6FAE3A79 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				BE202759A8A4BE7D67FA10CF /* InboxCore */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		6FF6ECF9471D6875F2D125BD /* themes */ = {
+			isa = PBXGroup;
+			children = (
+				EA68313C32466880FA3D8A4D /* label-icons.json */,
+				43AD8CC5A148A03CFEE5BD25 /* themes.json */,
+			);
+			path = themes;
+			sourceTree = "<group>";
+		};
+		781AD0E22D6C5616AC9C1C62 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				7A2C6527C9AE20EB2EB344A2 /* Paper.swift */,
+				A285536E028869C3A41492D3 /* SharedLook.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		847FC32219FAB293EF7489AD /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				8E564C69E5FE120C0815427C /* AppModel.swift */,
+				C3B5D38E5096AD33F8B76688 /* ChangeQueue.swift */,
+				500A2364EE17C2BBA1BDBC75 /* ComposeStart.swift */,
+				4A34FAD5C28D23B54F48BDE2 /* Epoch.swift */,
+				C6AC119C1819358B965CD91F /* GmailReading.swift */,
+				5A1E649483544CD8CF0B9E7B /* InboundCompose.swift */,
+				5C79E5710DC52084BE4AE6F1 /* LabelDisplay.swift */,
+				DBEF2A7F5096572CBAAE9335 /* ListController.swift */,
+				B98CD2CFC3B0030A003149BA /* ListLayout.swift */,
+				F8D753628865149FDEACF63A /* MailBackend.swift */,
+				32BE1E24E93E3044211F296D /* MailModel.swift */,
+				722D1A0829796999E4B4FCA3 /* MailModel+Address.swift */,
+				3DFA08BCFE5915585CB80564 /* MailModel+Attachments.swift */,
+				18959E4CD10DF03CFD09C2F7 /* MailModel+Joins.swift */,
+				B44F9E3BC35265B1FB119360 /* MailModel+Keys.swift */,
+				F320AAEB4E7635096EF2ACFE /* MailModel+Labels.swift */,
+				B70C3B664543BD8089C28C93 /* MailModel+Notifications.swift */,
+				8708200364D5111ED3773E1F /* MailModel+TodoEditing.swift */,
+				2BB90461D98D61582C91ABF7 /* MailTypes.swift */,
+				D081D70EC10B67580504FD58 /* NetworkWatch.swift */,
+				A4674BA131A4F70CF19CEB11 /* NotificationKinds.swift */,
+				35CA2BC5C693A1C39E1C55D9 /* OwnAddresses.swift */,
+				EDE52EBA33C08D5CD0640D3F /* PeopleFormat.swift */,
+				8BB7A2AAE343BB54E831A7F3 /* RowJoins.swift */,
+				9F76083CF27AA262421888CF /* RowSnooze.swift */,
+				285A886C99925F5B639A0BC1 /* Sending.swift */,
+				677660BE8228ACC0D5E0F3C8 /* ShareHandoff.swift */,
+				8977A32FA8C43E52C5424DFD /* SnoozeReminderIds.swift */,
+				B8F0C14C97060FA6917FC2BD /* TimeChoices.swift */,
+			);
+			path = Model;
+			sourceTree = "<group>";
+		};
+		8B09D34D810C18808DAE6FB2 /* Pgp */ = {
+			isa = PBXGroup;
+			children = (
+				B54E7587EBA40B6DFCC89011 /* DecryptedStore.swift */,
+				0FCC73F02DBEE6041A31AB56 /* DeviceVault.swift */,
+				19DABB6731BAF52D7ED89236 /* Encryption.swift */,
+				5C8C4448B9E1E074D4E9A4C2 /* KeyDirectory.swift */,
+				B6E1C4F5243766EC55ADA890 /* Passkeys.swift */,
+				3AC1683C7E709E67489D87C2 /* PgpRecord.swift */,
+				C51745B8A27D3C4F3F54C38C /* SendEncryption.swift */,
+			);
+			path = Pgp;
+			sourceTree = "<group>";
+		};
+		8CB0B792C7080F3C56D1C822 /* Demo */ = {
+			isa = PBXGroup;
+			children = (
+				872A9B627F1BB9F122DEA235 /* DemoBackend.swift */,
+				683088CF54C6CDB827F61163 /* DemoMail.swift */,
+				748D88095AD2FDACFC84123C /* DemoPgp.swift */,
+			);
+			path = Demo;
+			sourceTree = "<group>";
+		};
+		8D851CEB90AB90C9B9F5893D /* shared */ = {
+			isa = PBXGroup;
+			children = (
+				58D8D62EE5E4E27BAB7B9419 /* testdata */,
+				6FF6ECF9471D6875F2D125BD /* themes */,
+			);
+			path = shared;
+			sourceTree = "<group>";
+		};
+		8F6FB3F7FBF7F1AF42AB34F7 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				EBC3F84AFFA855609BF19446 /* Info-iOS.plist */,
+				2572E01552E409B61995F6EE /* Info-NotificationService.plist */,
+				BA124DFE41D1FA8597F5F9A8 /* Info-Share.plist */,
+				CAEAFB55170BFDA65ED4FB2F /* Versions.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		93F222ECC2A1DBAB47B6FAD7 /* InboxTests */ = {
+			isa = PBXGroup;
+			children = (
+				653E4A641BB648B1C5948509 /* DeviceStoreTests.swift */,
+				A542AF1843DE3EADBC08D3D2 /* DraftStoreTests.swift */,
+				13FF4E4F5C0ADE1399AE06FB /* EncryptionGateTests.swift */,
+				93B8B2C0EEFC1737C41DCF1C /* GoogleOAuthTests.swift */,
+				882C373161E370745E7D4346 /* HardwareKeysTests.swift */,
+				8AE352C428F8ECEB1E6F30B5 /* InboundComposeTests.swift */,
+				601D3001D63B9A1F85C7FDBD /* InfoPagesTests.swift */,
+				2B714D54A56F57C50021BC86 /* KeyDirectoryTests.swift */,
+				E3CAB09D4694BCCEA017B0DA /* MailModelTests.swift */,
+				FC5CDD97C6D0B335AAC3E678 /* RichBodyEditorTests.swift */,
+				4B8DD031DBB0E4D17DD6F9CF /* SignInResultTests.swift */,
+			);
+			path = InboxTests;
+			sourceTree = "<group>";
+		};
+		A3DA6269C16EDBD97ACE0237 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				6FF76D792A5846FEB7E9E678 /* AddressScreen.swift */,
+				428505ED35B9677B3A30D21A /* AppLogo.swift */,
+				159C57EF9EF3119E2CF9DC7B /* ComposeScreen.swift */,
+				9D4FE635C6D8B24E2C307297 /* EdgePull.swift */,
+				43642CC7B712DD244E0072EB /* EncryptionScreen.swift */,
+				3CC71FA70610CC6774FD3D53 /* FilterEditorScreen.swift */,
+				452242EAB01FC6D0540C8D47 /* FiltersScreen.swift */,
+				EA27147094E0A9DB715978A9 /* InfoPages.swift */,
+				E2B8348C4CBF16801AD2CFD0 /* ItemActions.swift */,
+				1F6B76809DE49FC123EE3456 /* LabelSheet.swift */,
+				C7BE0A057C0E190DB8A1F102 /* LabelsScreen.swift */,
+				A8706953AA35F98C3BF588F1 /* MailList.swift */,
+				906B654D5CEEE19869569AA7 /* MailScreen.swift */,
+				66A67AAEFA1EDCC2CB7F36C9 /* Marks.swift */,
+				4CE568B6CACAFECBB545D8EB /* MessageView.swift */,
+				D7B1970244FAC97DBEE15492 /* MoreScreen.swift */,
+				568145B0A3A2304695AE6452 /* OutboxList.swift */,
+				BCBF0DDC121403DE29AED1F3 /* ParkedStrip.swift */,
+				65F551F3A3B4BBD250109EEF /* Rows.swift */,
+				0ACA228B93BBCA177BAB990C /* SearchScreen.swift */,
+				7C707DF8D88C082416282B7B /* SettingsScreen.swift */,
+				6AE9E7952C8CC30BD658EED8 /* SignInView.swift */,
+				5EAFCAA036EF81BAB7086784 /* SnoozeSheet.swift */,
+				C9DA2E2C1470637859E51CB4 /* SwipeRow.swift */,
+				81DBEDDE07494082398A4A33 /* ThreadPages.swift */,
+				D52971B4740431F8E7BD7086 /* ThreadScreen.swift */,
+				66EF2E083BBAA38EF2BB9185 /* TodoViews.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		AA8CEE361687B5A1C507A890 /* docs */ = {
+			isa = PBXGroup;
+			children = (
+				4FB96E97F9A3295AC3274C25 /* privacy.md */,
+				355A155A7B1F1535C0C2A639 /* support.md */,
+			);
+			path = docs;
+			sourceTree = "<group>";
+		};
+		C04C7D870495A8CB40E3B98E = {
+			isa = PBXGroup;
+			children = (
+				CC71E1DB937D371D6EE0AF27 /* App */,
+				8F6FB3F7FBF7F1AF42AB34F7 /* Config */,
+				033F1E6354B35493B3F9EA94 /* inbox */,
+				93F222ECC2A1DBAB47B6FAD7 /* InboxTests */,
+				3198D14B4166D4EC1F593F53 /* InboxUITests */,
+				62F2AE5CDE8C892B6FAE3A79 /* Packages */,
+				CC7B79A5261FD97678655D31 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CC71E1DB937D371D6EE0AF27 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				02FC9FFBBEA80E45E42AF390 /* iOS */,
+				1063D16F182C62C614BBDA83 /* NotificationService */,
+				4BFCB02A5B551058847BBE15 /* Resources */,
+				0419569A9F0A1324833FDD05 /* Share */,
+				538B0EB71875F907859FA0DD /* Shared */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		CC7B79A5261FD97678655D31 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7973723523BC248A64B049CF /* Inbox.app */,
+				1B4561087522EDEA87D4A330 /* InboxTests.xctest */,
+				F488179DC005DD1E7EBC71D4 /* InboxUITests.xctest */,
+				501341DE2D1A3641D3DF0F1A /* NotificationService.appex */,
+				04003FE5BB181968FFBB8930 /* Share.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		F5F604AAF16F55683B542410 /* Google */ = {
+			isa = PBXGroup;
+			children = (
+				29CAAC8C5FF653E6F2456AC2 /* DraftStore.swift */,
+				447099E1B9CE47DEE11AE083 /* FirebaseConfig.swift */,
+				99EC61D1325DD9C32B1FC2C6 /* FirestoreValues.swift */,
+				F8B9932F592CF65280A46ADB /* GoogleAuth.swift */,
+				CACAC66BD7ED38D2E6E6A2CD /* GoogleBackend.swift */,
+				395379574429C829ABDC163A /* GoogleOAuth.swift */,
+				0BCAEAC85FF4865CD2F49396 /* MailStore.swift */,
+				21C76192D1326808526BCB0E /* ObservedTransport.swift */,
+				7EC03E72A65965200C430CEF /* OfflineCopy.swift */,
+				B092835FE2C18336B1F464FD /* PushDevices.swift */,
+				068516FDBD2BE85A32387CA7 /* QueueStore.swift */,
+				2FB44C522E98ACDBCA5D62F3 /* SignInResult.swift */,
+			);
+			path = Google;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		14FEEFFDC5EA58329087CDAF /* InboxUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C703132996A6A4EA8267842A /* Build configuration list for PBXNativeTarget "InboxUITests" */;
+			buildPhases = (
+				CBBC8473E5FCD3CF1F16623A /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9113E4DC6CBC339C542F20D2 /* PBXTargetDependency */,
+			);
+			name = InboxUITests;
+			packageProductDependencies = (
+			);
+			productName = InboxUITests;
+			productReference = F488179DC005DD1E7EBC71D4 /* InboxUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		3FF862CA4EA1AE9590F2E48F /* Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5414A96F7063648EA0020DDB /* Build configuration list for PBXNativeTarget "Share" */;
+			buildPhases = (
+				FD908C78C1FFCB3A436FA841 /* Sources */,
+				EF5F876D43D899C006AA308F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Share;
+			packageProductDependencies = (
+				9EF0B50B29CA099DB624F381 /* InboxCore */,
+			);
+			productName = Share;
+			productReference = 04003FE5BB181968FFBB8930 /* Share.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		40AE179E8E5652549BBBCE1D /* Inbox */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 018729891FC3D4B4E7879B5B /* Build configuration list for PBXNativeTarget "Inbox" */;
+			buildPhases = (
+				4F0BDDB85E51CFFC0179444F /* Sources */,
+				A4FE12745CF448991DFFAD36 /* Resources */,
+				AE18D955EB6233C27EF0404A /* Frameworks */,
+				1496D2E506AC291789C4B352 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B7136AFC9579EB98BCE8F905 /* PBXTargetDependency */,
+				D89279C6AE92BCC63F994BCD /* PBXTargetDependency */,
+			);
+			name = Inbox;
+			packageProductDependencies = (
+				A0F39B6F246F618133EA625F /* InboxCore */,
+				55F347CC25AB9C97ABFCFEC8 /* FirebaseAuth */,
+				42C677A95FA35AC3337B1409 /* FirebaseFirestore */,
+				355ABB91EA861E11AB037C68 /* FirebaseFunctions */,
+				3EE7855B65FF7AEE458B9D7D /* FirebaseMessaging */,
+			);
+			productName = Inbox;
+			productReference = 7973723523BC248A64B049CF /* Inbox.app */;
+			productType = "com.apple.product-type.application";
+		};
+		82724A00517172C2693B5C6B /* NotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C27602DCE4B8DFCD795505AD /* Build configuration list for PBXNativeTarget "NotificationService" */;
+			buildPhases = (
+				F5EF3192BB0C10EBD1DAFA69 /* Sources */,
+				9E0EF82BA68735104407ED35 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NotificationService;
+			packageProductDependencies = (
+				CCD29C97F05F832DE50FA77F /* InboxCore */,
+				7F3C3CD596B8FABDE606E05A /* FirebaseAuth */,
+				FA30CC7202F3239C26D4DECF /* FirebaseFunctions */,
+			);
+			productName = NotificationService;
+			productReference = 501341DE2D1A3641D3DF0F1A /* NotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		87A2A179CEB237D7C21F7313 /* InboxTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5DA1B605F0DAFD776DD14EE0 /* Build configuration list for PBXNativeTarget "InboxTests" */;
+			buildPhases = (
+				D69BBAF1484479CF5B7DB6F4 /* Sources */,
+				882D2A93E70FE135A9722EE1 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				62B12A5CEA3AD84061F0B3CE /* PBXTargetDependency */,
+			);
+			name = InboxTests;
+			packageProductDependencies = (
+			);
+			productName = InboxTests;
+			productReference = 1B4561087522EDEA87D4A330 /* InboxTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		FD6775CE7CD5EA945873FE66 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					14FEEFFDC5EA58329087CDAF = {
+						DevelopmentTeam = N5L2AL4B83;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 40AE179E8E5652549BBBCE1D;
+					};
+					3FF862CA4EA1AE9590F2E48F = {
+						DevelopmentTeam = N5L2AL4B83;
+						ProvisioningStyle = Automatic;
+					};
+					40AE179E8E5652549BBBCE1D = {
+						DevelopmentTeam = N5L2AL4B83;
+						ProvisioningStyle = Automatic;
+					};
+					82724A00517172C2693B5C6B = {
+						DevelopmentTeam = N5L2AL4B83;
+						ProvisioningStyle = Automatic;
+					};
+					87A2A179CEB237D7C21F7313 = {
+						DevelopmentTeam = N5L2AL4B83;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 518A1F0B72484A14331698E0 /* Build configuration list for PBXProject "Inbox" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C04C7D870495A8CB40E3B98E;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				BB8C674E9F8A1262141721C4 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				74E0983F95147DC71DD128D5 /* XCLocalSwiftPackageReference "InboxCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = CC7B79A5261FD97678655D31 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				40AE179E8E5652549BBBCE1D /* Inbox */,
+				82724A00517172C2693B5C6B /* NotificationService */,
+				3FF862CA4EA1AE9590F2E48F /* Share */,
+				87A2A179CEB237D7C21F7313 /* InboxTests */,
+				14FEEFFDC5EA58329087CDAF /* InboxUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		882D2A93E70FE135A9722EE1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				446DD8F6C647994F68CA9BDE /* rich-fixtures.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A4FE12745CF448991DFFAD36 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B657F6E1F9F9C87D54F5C9FB /* Assets.xcassets in Resources */,
+				09830521DA544DEEEAB5B9AE /* Localizable.stringsdict in Resources */,
+				DCDD8A2A7E75030A8AEC922B /* PrivacyInfo.xcprivacy in Resources */,
+				BA8D6F547040F6BBE2323872 /* label-icons.json in Resources */,
+				3D6483E8ED83EDACF30EED8F /* privacy.md in Resources */,
+				FCEB291D741C0783EC9068EE /* support.md in Resources */,
+				E7A2D49C42B9FDDF5DA90F53 /* themes.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4F0BDDB85E51CFFC0179444F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F7CCA67C0472AE965F64AF47 /* AddressScreen.swift in Sources */,
+				CBA10E12CA7F38420ED86E41 /* AppDelegate.swift in Sources */,
+				A228285104B8455304255096 /* AppLogo.swift in Sources */,
+				E63476BBA3D038656AEB8371 /* AppModel.swift in Sources */,
+				91F5DBCC404B6C55521AA62C /* ChangeFlush.swift in Sources */,
+				6E3B7DE9FF1BC6A8EF747050 /* ChangeQueue.swift in Sources */,
+				1B076AAECE132CF3F84A4D4A /* ComposeScreen.swift in Sources */,
+				141DB744E04D2EBD8369E3B2 /* ComposeStart.swift in Sources */,
+				76BA29A0E56349FA3AA7C806 /* DecryptedStore.swift in Sources */,
+				10DC07A22586ED684CFC0F03 /* DemoBackend.swift in Sources */,
+				982A700D034B0E9AD7BEEDAE /* DemoMail.swift in Sources */,
+				5BEFB5D212E97694E50E41E4 /* DemoPgp.swift in Sources */,
+				4697D6ED8ED89A5566E6E2A3 /* DeviceVault.swift in Sources */,
+				AD81C9C38EB39110CEE8454E /* DraftStore.swift in Sources */,
+				9F2BB12B6AF3E8601AD4FF93 /* EdgePull.swift in Sources */,
+				68199F9B5949F8E8713EA487 /* Encryption.swift in Sources */,
+				0D78948BA5F419C32ADEBA23 /* EncryptionScreen.swift in Sources */,
+				CCE2D9D89B58DE491EBD1F47 /* Epoch.swift in Sources */,
+				62AE2FB4ED8EDE874732104A /* FilterEditorScreen.swift in Sources */,
+				F592C26008C328433F5AD7A5 /* FiltersScreen.swift in Sources */,
+				BC62D1F2CB0F7D871C967FE1 /* FirebaseConfig.swift in Sources */,
+				7636678A7CD92A73EA182AD9 /* FirestoreValues.swift in Sources */,
+				3E0BA2633C2D6891BFB6EAAA /* GmailReading.swift in Sources */,
+				B199E2B31A581709F315B02B /* GoogleAuth.swift in Sources */,
+				64D816699F22C3FE27A7BFAB /* GoogleBackend.swift in Sources */,
+				FDC159A25F9AA444F08FF05C /* GoogleOAuth.swift in Sources */,
+				FA65DAA4EE8FEF5B12167B89 /* HTMLBody.swift in Sources */,
+				712C2FF9D16E3B1DB53526E1 /* HardwareKeys.swift in Sources */,
+				4D3632BE02115127DE31AF0A /* InboundCompose.swift in Sources */,
+				A688C13070512D3D7056020E /* InboxApp.swift in Sources */,
+				A6287246BFA1EAD4E8E86CA9 /* InfoPages.swift in Sources */,
+				A52029385F01CAE655129838 /* ItemActions.swift in Sources */,
+				E816EA890C18166F064940B8 /* KeyDirectory.swift in Sources */,
+				16E120A17C270ED2CE8345F7 /* LabelDisplay.swift in Sources */,
+				5B2C67B211A784B4F0F2FDB4 /* LabelSheet.swift in Sources */,
+				31FD6251608F47CBA524533B /* LabelsScreen.swift in Sources */,
+				741A5A729AEE73D4AB8B171E /* ListController.swift in Sources */,
+				32F6B432B5F6ACC3679BB0C4 /* ListLayout.swift in Sources */,
+				9212029D354CE6CA4DA3B38A /* MailBackend.swift in Sources */,
+				F12BFF8426FE5B3B6E687D70 /* MailList.swift in Sources */,
+				B6CB1DB8397C6BEEF6E0B5E4 /* MailModel+Address.swift in Sources */,
+				2F2E89B0A7B8C0CDF0462843 /* MailModel+Attachments.swift in Sources */,
+				E855B125D7AEED401786CA72 /* MailModel+Joins.swift in Sources */,
+				11D0FFBFE3AFB2F0B441E57A /* MailModel+Keys.swift in Sources */,
+				F61ECA52E0C95E6B37F013A9 /* MailModel+Labels.swift in Sources */,
+				C2A75B06C11D6031E84EF993 /* MailModel+Notifications.swift in Sources */,
+				509414D3C489404301EE224E /* MailModel+TodoEditing.swift in Sources */,
+				D374C96A2A7291ACADB4A286 /* MailModel.swift in Sources */,
+				FA84BCBE79A6A31040B5D398 /* MailScreen.swift in Sources */,
+				2DC7DA88929E9852F5660419 /* MailStore.swift in Sources */,
+				BE24637FB8EF93F29406845E /* MailTypes.swift in Sources */,
+				F1124041E520DF8F418C0D04 /* Marks.swift in Sources */,
+				7200C9CF168D262FE712A59F /* MessageAttachmentCard.swift in Sources */,
+				2A4A3FB4E298576484EDE2ED /* MessageView.swift in Sources */,
+				FD4F575D3FFEADBBDC56C67C /* MoreScreen.swift in Sources */,
+				F2D07F30F81ACCA545D74BE9 /* NetworkWatch.swift in Sources */,
+				9DB8C5B1E729C1C795B7C23B /* NotificationKinds.swift in Sources */,
+				E649E58C7E8FAB76F1DA1A7C /* ObservedTransport.swift in Sources */,
+				2707E91D5C46EDC9FBB20E07 /* OfflineCopy.swift in Sources */,
+				626D7D35436C6CFDEC918FC1 /* OutboxList.swift in Sources */,
+				E84BF7992AD6C79AAA723631 /* OwnAddresses.swift in Sources */,
+				1D6FB82673E45D33B8B7F808 /* Paper.swift in Sources */,
+				F11E6274C43A6A47961C38F5 /* ParkedStrip.swift in Sources */,
+				84013934B8BE420630BA2864 /* Passkeys.swift in Sources */,
+				98404B2B6A7379A6B6D2BCDC /* PeopleFormat.swift in Sources */,
+				A1582F1C6897B190ADDC5295 /* PgpRecord.swift in Sources */,
+				4C845755BD59086D327EBC01 /* PushCenter.swift in Sources */,
+				2A7D6A08CD30788D0124128D /* PushDevices.swift in Sources */,
+				432CC4001670D41A195315D6 /* QueueStore.swift in Sources */,
+				5B346F902412F820C86E5A27 /* QuickActions.swift in Sources */,
+				D0BEF511E90F5396F1F763DB /* RichBodyEditor.swift in Sources */,
+				A41640F5EA7F439B9AE6CE44 /* RichBodyText.swift in Sources */,
+				9941D7F792A88EEF59CC3EA0 /* RowJoins.swift in Sources */,
+				EC2B8408F23CB644CCB2AF52 /* RowSnooze.swift in Sources */,
+				4366CC1777D7DB7A6B4E9803 /* RowSwipe.swift in Sources */,
+				5824C3F639B964C1BB90CE3F /* Rows.swift in Sources */,
+				A7442590B28C63E0841E1A7C /* SafariView.swift in Sources */,
+				D91C4319299C146577246443 /* SavedMailRefresh.swift in Sources */,
+				0D0694BC64283E08A2903CF7 /* SearchScreen.swift in Sources */,
+				EA3B3DDEF4AF8E3C7DCAB206 /* SendEncryption.swift in Sources */,
+				E4DBA0FB9E9B09E3EB2A9256 /* Sending.swift in Sources */,
+				8E3F01F28ADA772F54A16763 /* SettingsScreen.swift in Sources */,
+				9299A37F309074D6A2A5133E /* ShareHandoff.swift in Sources */,
+				CE004D1879CFB9CEAB5F104A /* SharedLook.swift in Sources */,
+				8A6641B7C229B7864A9B67BF /* SignInResult.swift in Sources */,
+				3359ED3A0DF31DCEF7E113D0 /* SignInView.swift in Sources */,
+				183B08D84F98CDB39DDC956B /* SnoozeReminderCenter.swift in Sources */,
+				55D904E01C6CF59E5C46C157 /* SnoozeReminderIds.swift in Sources */,
+				0D0C115A88185A1E4AA07BC6 /* SnoozeSheet.swift in Sources */,
+				441AB8EE05B1734B989FAA15 /* SwipeRow.swift in Sources */,
+				EDF198B0AC88EEFD252EFEB7 /* ThreadPages.swift in Sources */,
+				2B414B427F84C5D343535BE5 /* ThreadPaging.swift in Sources */,
+				BCAD432A9756FD2D03D5C070 /* ThreadScreen.swift in Sources */,
+				3A757872CAFBDBA693D209AB /* TimeChoices.swift in Sources */,
+				1DF15B380C6EBD0AE1B1F95A /* TodoTextView.swift in Sources */,
+				55AC38573ABDD5AABF5D187C /* TodoViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CBBC8473E5FCD3CF1F16623A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A0D3F6817077394604DC11C /* ComposeUITests.swift in Sources */,
+				C197CD1D59B2363E0CEE9155 /* HardwareKeysUITests.swift in Sources */,
+				8709EECA05887FDD21419B35 /* InboundComposeUITests.swift in Sources */,
+				0C2C0289BE330F9DA905BCB7 /* LocalPage.swift in Sources */,
+				4EC60677E0591EF1CD63DBB4 /* RowActionsUITests.swift in Sources */,
+				6DB32CC419848CDD4FF141AB /* RowSwipe.swift in Sources */,
+				AC602665CBC19E5FD9A14C74 /* ScreensUITests.swift in Sources */,
+				FE58C616481D16AF6819E2ED /* TabBarUITests.swift in Sources */,
+				21BAFBC09EF5C7BA8104F618 /* ThreadPagingUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D69BBAF1484479CF5B7DB6F4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B9972DA75DDD528696CF66C5 /* DeviceStoreTests.swift in Sources */,
+				6E0420BA0C1358DF1FA2609D /* DraftStoreTests.swift in Sources */,
+				8176CDE63156FB3085219F0E /* EncryptionGateTests.swift in Sources */,
+				0E9225FE00486C35D33A2EE0 /* GoogleOAuthTests.swift in Sources */,
+				26828041BF00483E3F012416 /* HardwareKeysTests.swift in Sources */,
+				DE9A2A43EC11742169CD689A /* InboundComposeTests.swift in Sources */,
+				16B9A07FBF60E3EBC3546E7F /* InfoPagesTests.swift in Sources */,
+				B6AF4AB9FD5A8BF2777445AD /* KeyDirectoryTests.swift in Sources */,
+				8418C0AFE53E110BD8E3AD15 /* MailModelTests.swift in Sources */,
+				B902CADDD0F5EB2BEB8EEDD7 /* RichBodyEditorTests.swift in Sources */,
+				F8D3C5BE948010A9A093C487 /* SignInResultTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F5EF3192BB0C10EBD1DAFA69 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E12C5176EB05C75A0147E215 /* DeviceVault.swift in Sources */,
+				2D9105C9A3F6570779BC465E /* FirebaseConfig.swift in Sources */,
+				A716851A041C3C836C086749 /* NotificationKinds.swift in Sources */,
+				2766198DC04FC8D91C602879 /* NotificationService.swift in Sources */,
+				E39CCADBBC7C693A71264C50 /* OwnAddresses.swift in Sources */,
+				9B993C7FB0C15F4E9FDB3EFC /* SnoozeReminderIds.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD908C78C1FFCB3A436FA841 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C18B156B0EA89E4BA7F60E15 /* Paper.swift in Sources */,
+				C9A24C1A2B425F3FE1D8873F /* ShareHandoff.swift in Sources */,
+				E63540D2208A98F435F4931D /* ShareViewController.swift in Sources */,
+				9AADB906BE24D8691744CC70 /* SharedLook.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		62B12A5CEA3AD84061F0B3CE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 40AE179E8E5652549BBBCE1D /* Inbox */;
+			targetProxy = 0F196986730AAF37C44773A8 /* PBXContainerItemProxy */;
+		};
+		9113E4DC6CBC339C542F20D2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 40AE179E8E5652549BBBCE1D /* Inbox */;
+			targetProxy = F0497D5A5398888A82611E5D /* PBXContainerItemProxy */;
+		};
+		B7136AFC9579EB98BCE8F905 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 82724A00517172C2693B5C6B /* NotificationService */;
+			targetProxy = EFBE541602308FD1DBD8C130 /* PBXContainerItemProxy */;
+		};
+		D89279C6AE92BCC63F994BCD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3FF862CA4EA1AE9590F2E48F /* Share */;
+			targetProxy = 2C0000DA557DD45CEEB19E71 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		010C63CB11DB23A42CEB6781 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox.uitests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Inbox;
+			};
+			name = Debug;
+		};
+		1D5C7EBDF04A3E8542DBE3D0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "Config/Inbox-iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				"INFOPLIST_FILE[sdk=iphone*]" = "Config/Info-iOS.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox;
+				PRODUCT_NAME = Inbox;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		2F1FE6C63458E614E34AAA55 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox.tests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Inbox.app/Inbox";
+			};
+			name = Release;
+		};
+		349C014859F1C87F7982CF80 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Share.entitlements;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Info-Share.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox.Share;
+				PRODUCT_NAME = Share;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5894D44EA83046C1C1950F49 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/NotificationService.entitlements;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Info-NotificationService.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox.NotificationService;
+				PRODUCT_NAME = NotificationService;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		5D386FDAAD4B46881C2E8961 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CAEAFB55170BFDA65ED4FB2F /* Versions.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		6A24A9D1EF7367167D5B0BA8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox.tests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Inbox.app/Inbox";
+			};
+			name = Debug;
+		};
+		71A89468CF43C1D8DF48DDF6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/NotificationService.entitlements;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Info-NotificationService.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox.NotificationService;
+				PRODUCT_NAME = NotificationService;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7C156036E24E961F93E06759 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "Config/Inbox-iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				"INFOPLIST_FILE[sdk=iphone*]" = "Config/Info-iOS.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox;
+				PRODUCT_NAME = Inbox;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		D9F0C1F8072E6FA7548AA7D9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox.uitests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Inbox;
+			};
+			name = Release;
+		};
+		DDCE18268CAD93FFA922491A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Share.entitlements;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/Info-Share.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.hafa.inbox.Share;
+				PRODUCT_NAME = Share;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		F4D82E76DE76842F0DADD7F8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CAEAFB55170BFDA65ED4FB2F /* Versions.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		018729891FC3D4B4E7879B5B /* Build configuration list for PBXNativeTarget "Inbox" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1D5C7EBDF04A3E8542DBE3D0 /* Debug */,
+				7C156036E24E961F93E06759 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		518A1F0B72484A14331698E0 /* Build configuration list for PBXProject "Inbox" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F4D82E76DE76842F0DADD7F8 /* Debug */,
+				5D386FDAAD4B46881C2E8961 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5414A96F7063648EA0020DDB /* Build configuration list for PBXNativeTarget "Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				349C014859F1C87F7982CF80 /* Debug */,
+				DDCE18268CAD93FFA922491A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5DA1B605F0DAFD776DD14EE0 /* Build configuration list for PBXNativeTarget "InboxTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6A24A9D1EF7367167D5B0BA8 /* Debug */,
+				2F1FE6C63458E614E34AAA55 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C27602DCE4B8DFCD795505AD /* Build configuration list for PBXNativeTarget "NotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				71A89468CF43C1D8DF48DDF6 /* Debug */,
+				5894D44EA83046C1C1950F49 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C703132996A6A4EA8267842A /* Build configuration list for PBXNativeTarget "InboxUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				010C63CB11DB23A42CEB6781 /* Debug */,
+				D9F0C1F8072E6FA7548AA7D9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		74E0983F95147DC71DD128D5 /* XCLocalSwiftPackageReference "InboxCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = InboxCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		BB8C674E9F8A1262141721C4 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		355ABB91EA861E11AB037C68 /* FirebaseFunctions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8C674E9F8A1262141721C4 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFunctions;
+		};
+		3EE7855B65FF7AEE458B9D7D /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8C674E9F8A1262141721C4 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+		42C677A95FA35AC3337B1409 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8C674E9F8A1262141721C4 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+		55F347CC25AB9C97ABFCFEC8 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8C674E9F8A1262141721C4 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		7F3C3CD596B8FABDE606E05A /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8C674E9F8A1262141721C4 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		9EF0B50B29CA099DB624F381 /* InboxCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = InboxCore;
+		};
+		A0F39B6F246F618133EA625F /* InboxCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = InboxCore;
+		};
+		CCD29C97F05F832DE50FA77F /* InboxCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = InboxCore;
+		};
+		FA30CC7202F3239C26D4DECF /* FirebaseFunctions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB8C674E9F8A1262141721C4 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFunctions;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = FD6775CE7CD5EA945873FE66 /* Project object */;
+}
