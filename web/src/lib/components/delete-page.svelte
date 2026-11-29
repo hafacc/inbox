@@ -89,7 +89,7 @@
           <Check class="w-7 h-7" />
         </span>
       {:else}
-        <Logo size="w-14 h-14" icon="w-7 h-7" />
+        <Logo size="w-14 h-14" />
       {/if}
       <h1
         class="mt-5 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-center"
