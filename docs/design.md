@@ -320,7 +320,11 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
   the selection's round corner button shows, the bar sits above that button, never under it.
 - **Reply** opens the full composer on every width, as Reply all and Forward do (a reply started on
   the device opens again as it was); there is no short reply field under the thread. Under the last
-  message an open thread shows Reply, Reply all and Forward buttons. On a phone, Reply, Reply all
+  message an open thread shows Reply, Reply all and Forward buttons, one row sharing its width equally
+  with equal gaps, each button's icon and label centered in it. The row's edges line up with the
+  messages' card on a phone (Android and the web at phone width) and with the messages' content,
+  24 in from the thread card's edges, on the wide web. A label too long to sit beside its icon goes
+  under it, wrapping at spaces, so a large font never overflows a button. On a phone, Reply, Reply all
   and Forward open the full-screen composer a new message uses, over the thread (the web at phone
   width too, rather than inside the thread card), so they can be parked like it (see "Parking a
   message on a phone"). Opening an email on a phone always shows the email: a reply parked in the
