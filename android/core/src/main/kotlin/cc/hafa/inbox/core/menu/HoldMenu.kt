@@ -1,9 +1,12 @@
 package cc.hafa.inbox.core.menu
 
 import kotlin.math.PI
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.sin
 
 // The round menu's geometry, shared by every round menu: the same rules as web's
@@ -106,18 +109,21 @@ fun hitWedge(wedges: List<HoldArc>, centerX: Float, centerY: Float, x: Float, y:
     return if (outermost >= 0 && distance >= edge && distance < edge + HOLD_SLACK) outermost else -1
 }
 
-/** The arc, in degrees, a row's wedges share: a third of a disc. */
+/** The arc, in degrees, a todo's or a bundle's wedges share: a third of a disc. */
 const val ROW_ARC = 120f
 
+/** The arc, in degrees, an email row's wedges share: a half disc. */
+const val EMAIL_ARC = 180f
+
 /**
- * A row's wedges around a long press at ([x], [y]) on a screen [width] dp wide (a todo's, an
- * email's or a bundle's; TalkBack and the menu key press on its dot, avatar or mark): [slots] share
- * [ROW_ARC] equally, the first before the second counterclockwise. It opens straight up (two
+ * A row's wedges around a long press at ([x], [y]) on a screen [width] dp wide (a todo's or a
+ * bundle's; TalkBack and the menu key press on its dot or mark): [slots] share [arc] (by default
+ * [ROW_ARC]) equally, the first before the second counterclockwise. It opens straight up (two
  * slots: up and left, up and right); right and down near the top; turned 45° right near the left
  * edge, at the bottom too; near the right edge it opens leftward instead, mirrored. A null slot
  * leaves its place empty. Web's `rowHoldWedges` is the same.
  */
-fun rowHoldWedges(slots: List<String?>, x: Float, y: Float, width: Float): List<HoldArc> {
+fun rowHoldWedges(slots: List<String?>, x: Float, y: Float, width: Float, arc: Float = ROW_ARC): List<HoldArc> {
     val leftward = x > width - HOLD_SIDE_ROOM
     val sideways = leftward || x < HOLD_SIDE_ROOM
     val facing = when {
@@ -126,12 +132,44 @@ fun rowHoldWedges(slots: List<String?>, x: Float, y: Float, width: Float): List<
         else -> 90f
     }
     val middle = if (leftward) 180f - facing else facing
-    val share = ROW_ARC / slots.size
+    val share = arc / slots.size
     return slots.mapIndexedNotNull { index, id ->
         id?.let {
-            val from = if (leftward) middle - ROW_ARC / 2 + index * share else middle + ROW_ARC / 2 - (index + 1) * share
+            val from = if (leftward) middle - arc / 2 + index * share else middle + arc / 2 - (index + 1) * share
             HoldArc(it, from, from + share, ROW_RING)
         }
+    }
+}
+
+/**
+ * How far (whole degrees, 0 to 90) a half disc on the row ring may lean from pointing at a side
+ * [room] dp away and still keep every wedge on screen: 90 once its outer edge fits.
+ */
+private fun sideTilt(room: Float): Float =
+    if (room >= ROW_RING.outer) 90f else floor(asin(max(room, 0f).toDouble() / ROW_RING.outer) * 180 / PI).toFloat()
+
+/**
+ * An email row's wedges around a long press at ([x], [y]) on a screen [width] dp wide (TalkBack
+ * presses on its avatar): a half disc ([EMAIL_ARC]) on [ROW_RING], [ids] left to right as it opens
+ * straight up. Near a side it turns inward just enough (in whole degrees) that every wedge stays on
+ * screen, up to 90°, opening sideways at the very edge, keeping the order. Near the top it opens
+ * right and down, or within [HOLD_SIDE_ROOM] of the right edge left and down, mirrored, again
+ * turning further inward just enough near a side. Web's `emailHoldWedges` is the same.
+ */
+fun emailHoldWedges(ids: List<String>, x: Float, y: Float, width: Float): List<HoldArc> {
+    val share = EMAIL_ARC / ids.size
+    val mirrored = y <= HOLD_TOP_ROOM && x > width - HOLD_SIDE_ROOM
+    val middle = when {
+        y <= HOLD_TOP_ROOM -> {
+            val facing = max(-45f, -sideTilt(if (mirrored) width - x else x))
+            if (mirrored) 180f - facing else facing
+        }
+        x < width / 2 -> sideTilt(x)
+        else -> 180f - sideTilt(width - x)
+    }
+    return ids.mapIndexed { index, id ->
+        val from = if (mirrored) middle - EMAIL_ARC / 2 + index * share else middle + EMAIL_ARC / 2 - (index + 1) * share
+        HoldArc(id, from, from + share, ROW_RING)
     }
 }
 

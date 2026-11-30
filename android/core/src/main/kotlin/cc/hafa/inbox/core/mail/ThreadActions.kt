@@ -152,12 +152,20 @@ fun threadActionPlaces(actions: List<ThreadAction>): ThreadActionPlaces {
     )
 }
 
-// What an email row's round menu can offer, in its order.
-private val ROW_HOLD = listOf(ThreadAction.PIN, ThreadAction.UNPIN, ThreadAction.DELETE, ThreadAction.UNTRASH)
+// What an email row's round menu can offer, left to right across its fan.
+private val ROW_HOLD = listOf(
+    ThreadAction.LABEL,
+    ThreadAction.PIN,
+    ThreadAction.UNPIN,
+    ThreadAction.DELETE,
+    ThreadAction.UNTRASH,
+    ThreadAction.SPAM,
+    ThreadAction.NOT_SPAM,
+)
 
 /**
- * What an email row's round menu offers of [actions] (from [threadActions]), in its two places as a
- * todo's: Pin or Unpin, then Delete (Move to inbox from the trash). Every other action is on its
- * swipes, the open thread and the selection bar.
+ * What an email row's round menu offers of [actions] (from [threadActions]), left to right across
+ * its fan: Label, Pin or Unpin, Delete (Move to inbox from the trash) and Report spam (Not spam in
+ * spam). Every other action is on its swipes, the open thread and the selection bar.
  */
 fun rowHoldActions(actions: List<ThreadAction>): List<ThreadAction> = ROW_HOLD.filter { it in actions }

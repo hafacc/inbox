@@ -25,11 +25,17 @@ class HoldMenuFixturesTest {
     private fun rowWedges(row: Map<*, *>): List<HoldArc> =
         rowHoldWedges((row["slots"] as List<*>).map { it as String? }, number(row["x"]), number(row["y"]), number(row["width"]))
 
+    private fun emailWedges(email: Map<*, *>): List<HoldArc> =
+        emailHoldWedges(strings(email["ids"]), number(email["x"]), number(email["y"]), number(email["width"]))
+
     private fun wedgesOf(menu: Map<*, *>): List<HoldArc> {
         val row = menu["row"] as Map<*, *>?
+        val email = menu["email"] as Map<*, *>?
         val view = menu["view"] as Map<*, *>?
         return if (row != null) {
             rowWedges(row)
+        } else if (email != null) {
+            emailWedges(email)
         } else if (view != null) {
             viewHoldWedges(strings(view["ids"]))
         } else {
@@ -60,6 +66,15 @@ class HoldMenuFixturesTest {
     fun row() {
         for (case in Fixtures.cases(fixtures, "row")) {
             val wedges = rowWedges(case)
+            assertEquals(case["name"] as String, arcs(case["expect"]), plain(wedges))
+            assertEquals(case["name"] as String, true, wedges.all { it.ring == ROW_RING })
+        }
+    }
+
+    @Test
+    fun email() {
+        for (case in Fixtures.cases(fixtures, "email")) {
+            val wedges = emailWedges(case)
             assertEquals(case["name"] as String, arcs(case["expect"]), plain(wedges))
             assertEquals(case["name"] as String, true, wedges.all { it.ring == ROW_RING })
         }
