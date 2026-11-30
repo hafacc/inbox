@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { HELD_SEND_STATUS, heldSendIds, type QueuedSend } from "./outbox-held";
+import {
+  goneSendDrafts,
+  HELD_SEND_STATUS,
+  heldSendIds,
+  type KeptSendDraft,
+  type QueuedSend,
+} from "./outbox-held";
 
 type Fixtures = {
   cases: {
@@ -10,6 +16,13 @@ type Fixtures = {
     expect: string[];
   }[];
   status: string;
+  gone: {
+    name: string;
+    drafts: KeptSendDraft[];
+    docIds: string[];
+    unheard: string[];
+    expect: string[];
+  }[];
 };
 
 const fixtures: Fixtures = JSON.parse(
@@ -25,6 +38,16 @@ describe("heldSendIds (must match Android)", () => {
       expect(heldSendIds(fixture.sends, fixture.docIds)).toEqual(
         fixture.expect,
       );
+    });
+  }
+});
+
+describe("goneSendDrafts (must match Android and Apple)", () => {
+  for (const fixture of fixtures.gone) {
+    test(fixture.name, () => {
+      expect(
+        goneSendDrafts(fixture.drafts, fixture.docIds, fixture.unheard),
+      ).toEqual(fixture.expect);
     });
   }
 });

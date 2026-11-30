@@ -63,6 +63,7 @@ import cc.hafa.inbox.core.send.DirectSendDeps
 import cc.hafa.inbox.core.send.DirectSendDoc
 import cc.hafa.inbox.core.send.DirectSendInput
 import cc.hafa.inbox.core.send.DirectSendResult
+import cc.hafa.inbox.core.send.KeptSendDraft
 import cc.hafa.inbox.core.send.OutboxDoc
 import cc.hafa.inbox.core.send.OutboxOpening
 import cc.hafa.inbox.core.send.OutboxStatus
@@ -75,6 +76,7 @@ import cc.hafa.inbox.core.send.copyNumber
 import cc.hafa.inbox.core.send.copyOutboxId
 import cc.hafa.inbox.core.send.directSendDecision
 import cc.hafa.inbox.core.send.failureText
+import cc.hafa.inbox.core.send.goneSendDrafts
 import cc.hafa.inbox.core.send.heldSendIds
 import cc.hafa.inbox.core.send.inFlight
 import cc.hafa.inbox.core.send.isCopyId
@@ -324,6 +326,8 @@ class Sending(
     private val failuresShown = mutableSetOf<String>()
     // Bcc copy docs written for each send, by send id, so undo finds them before the outbox listener does.
     private val copiesWritten = mutableMapOf<String, MutableMap<String, String>>()
+    // Outbox docs of sends this device wrote this run that the outbox hasn't shown yet.
+    private val unheardDocs = mutableSetOf<String>()
 
     // Sends now this device wrote, by outbox id, to the sendAt it wrote, until undone or settled:
     // the end of their undo window may send them from here.
@@ -420,6 +424,10 @@ class Sending(
             refresh()
         }
         scope.launch { outbox.docs.collect(::onOutbox) }
+        scope.launch {
+            combine(outbox.docs, outbox.firstRead) { docs, read -> docs.takeIf { read == true } }
+                .collect { docs -> docs?.let(::dropGoneSends) }
+        }
         // Composer state kept in memory while locked is written down once it may be.
         scope.launch {
             encryption.status.collect {
@@ -584,6 +592,32 @@ class Sending(
             if (doc.id !in localByOutbox.value && doc.draftId !in remoteHeads.value && headsRequested.add(doc.draftId)) {
                 scope.launch { fetchHead(doc.draftId) }
             }
+        }
+    }
+
+    // Drops the kept drafts whose send went (or was canceled) elsewhere before this device saw it
+    // (goneSendDrafts), but the one open in the composer.
+    private fun dropGoneSends(docs: List<OutboxDoc>) {
+        val docIds = docs.map { it.id }
+        unheardDocs -= docIds.map(::baseOutboxId).toSet()
+        // Taken with the docs: a doc this device writes later is heard in a later call.
+        val unheard = unheardDocs.toSet()
+        fun kept(draft: StoredDraft) =
+            KeptSendDraft(draft.content.localId, draft.content.outboxId, draft.pendingSend != null, draft.dirty, draft.deleted)
+        scope.launch {
+            val all = runSuspendCatching { drafts.all() }.getOrDefault(emptyList())
+            val open = composerState.value?.localId
+            val gone = goneSendDrafts(all.map(::kept), docIds, unheard).filter { it != open }
+            if (gone.isEmpty()) return@launch
+            var dropped = false
+            for (localId in gone) {
+                // Looked at again under the store's lock: an undo or a save may have changed it since.
+                if (drafts.removeIf(localId) { goneSendDrafts(listOf(kept(it)), docIds, unheard).isNotEmpty() }) {
+                    sendingLocal -= localId
+                    dropped = true
+                }
+            }
+            if (dropped) refreshLocal()
         }
     }
 
@@ -1346,7 +1380,15 @@ class Sending(
                 }
                 // Gmail refused it for good (too big), or an address or header can't be sent: keep it here, unsent, and say so.
                 Log.w(TAG, "draft $localId refused", error)
-                drafts.update(localId) { it?.copy(dirty = false, pendingSend = null) }
+                // A send whose doc was never written lets go of its id, else the draft would look sent elsewhere and be dropped.
+                val docIds = outbox.docs.value.map { it.id }.toSet()
+                drafts.update(localId) { current ->
+                    current?.copy(
+                        dirty = false,
+                        pendingSend = null,
+                        content = current.content.copy(outboxId = current.content.outboxId?.takeIf { it in docIds }),
+                    )
+                }
                 sendingLocal -= localId
                 noticeState.value = SendNotice.Failed(
                     when {
@@ -1454,6 +1496,7 @@ class Sending(
             if (!sendStands(current, pending, rewrite, waitingDoc(pending.outboxId) != null)) {
                 null to false
             } else {
+                unheardDocs += pending.outboxId
                 for ((docId, draftId) in docs) {
                     val threadId = if (docId == pending.outboxId) content.threadId ?: draftThreadId else content.threadId
                     writeDoc(docId, draftId, content.from.email, pending, threadId)
@@ -1612,29 +1655,35 @@ class Sending(
         val saved = mutableListOf<Pair<String, String>>()
         var main: GmailDraft? = null
         val created = mutableListOf<String>()
-        for ((index, planned) in plan.withIndex()) {
-            if (index > 0 && !stillStands(draft, pending, rewrite)) {
-                deleteDrafts(created)
-                main?.let { markUploaded(draft, it, clean = false) }
-                return
+        try {
+            for ((index, planned) in plan.withIndex()) {
+                if (index > 0 && !stillStands(draft, pending, rewrite)) {
+                    deleteDrafts(created)
+                    main?.let { markUploaded(draft, it, clean = false) }
+                    return
+                }
+                val encryptTo = planned.encryptTo.mapNotNull { keys[it] } + ownKey
+                val mime = messageFor(content, outgoing, planned.to, planned.cc, planned.bcc, encryptTo, planned.kind == EncryptedSendKind.BCC)
+                if (index == 0) {
+                    val mainDraft = saveDraft(content.draftId, mime, content.threadId)
+                    main = mainDraft
+                    // Its id is kept at once so a retry updates it, but it stays dirty until every copy is saved.
+                    markUploaded(draft, mainDraft, clean = false)
+                    saved += pending.outboxId to mainDraft.id
+                } else {
+                    val owner = planned.bcc.firstOrNull()?.let { owners[addressKey(it.email)] }?.takeIf { it.id !in kept }
+                    val docId = owner?.id ?: copyOutboxId(pending.outboxId, nextNumber++)
+                    kept += docId
+                    // A new message's copies thread on their own; a reply's stay in its thread.
+                    val copyDraftId = saveDraft(owner?.draftId, mime, content.threadId).id
+                    if (copyDraftId != owner?.draftId) created += copyDraftId
+                    saved += docId to copyDraftId
+                }
             }
-            val encryptTo = planned.encryptTo.mapNotNull { keys[it] } + ownKey
-            val mime = messageFor(content, outgoing, planned.to, planned.cc, planned.bcc, encryptTo, planned.kind == EncryptedSendKind.BCC)
-            if (index == 0) {
-                val mainDraft = saveDraft(content.draftId, mime, content.threadId)
-                main = mainDraft
-                // Its id is kept at once so a retry updates it, but it stays dirty until every copy is saved.
-                markUploaded(draft, mainDraft, clean = false)
-                saved += pending.outboxId to mainDraft.id
-            } else {
-                val owner = planned.bcc.firstOrNull()?.let { owners[addressKey(it.email)] }?.takeIf { it.id !in kept }
-                val docId = owner?.id ?: copyOutboxId(pending.outboxId, nextNumber++)
-                kept += docId
-                // A new message's copies thread on their own; a reply's stay in its thread.
-                val copyDraftId = saveDraft(owner?.draftId, mime, content.threadId).id
-                if (copyDraftId != owner?.draftId) created += copyDraftId
-                saved += docId to copyDraftId
-            }
+        } catch (e: Throwable) {
+            // The retry makes its copies again, so those made here would be left over in Gmail.
+            deleteDrafts(created)
+            throw e
         }
         val mainThread = main?.message?.threadId?.takeIf(String::isNotEmpty) ?: content.draftThreadId
         val written = commitSend(draft, pending, rewrite, saved, oldCopies.filter { it.id !in kept }, created, mainThread)
