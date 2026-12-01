@@ -82,6 +82,13 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Tests that draw screens save them as PNGs into -Pscreenshots=<folder> when it is given.
+        providers.gradleProperty("screenshots").orNull?.let { screenshots ->
+            unitTests.all { test ->
+                test.systemProperty("roborazzi.test.record", "true")
+                test.systemProperty("inbox.screenshots", screenshots)
+            }
+        }
     }
     sourceSets {
         // Shared with web: the composer's typing fixtures (shared/testdata/rich-fixtures.json).
@@ -202,6 +209,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.grpc.api)
     debugImplementation(libs.androidx.ui.test.manifest)
     robolectricSdk35(libs.robolectric.android.all.sdk35)
     robolectricSdk36(libs.robolectric.android.all.sdk36)
