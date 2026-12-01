@@ -70,5 +70,6 @@ jobs:
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
           # gh would reuse an existing tag, so the check above is what stops an overwrite;
           # an existing release with this tag also makes this fail.
-          gh release create "$TAG" InboxPGP.xcframework.zip \
+          # This folder is outside the checkout, so gh is told the repository.
+          gh release create "$TAG" InboxPGP.xcframework.zip --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
