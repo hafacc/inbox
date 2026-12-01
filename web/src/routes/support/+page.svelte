@@ -6,4 +6,9 @@
   let { data }: PageProps = $props();
 </script>
 
-<DocPage title="Support" html={data.html} />
+<DocPage
+  title="Support"
+  path="/support/"
+  description="How to get help with Inbox, sign in, and delete your account."
+  html={data.html}
+/>

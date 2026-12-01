@@ -1,4 +1,5 @@
 import { asset, resolve } from "$app/paths";
+import { SITE_DESCRIPTION } from "../../lib/site";
 
 /** Prerender the manifest into the static export. */
 export const prerender = true;
@@ -8,7 +9,7 @@ export function GET(): Response {
   return Response.json({
     name: "Inbox",
     short_name: "Inbox",
-    description: "Email & Todos",
+    description: SITE_DESCRIPTION,
     id: resolve("/"),
     start_url: resolve("/"),
     scope: resolve("/"),
