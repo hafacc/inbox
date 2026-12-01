@@ -1,5 +1,5 @@
 {
-  "_doc": "How a thread opens (shared/src/thread-open.ts, Android :core ThreadDetail.kt threadOpenState). `open`: threadOpenState(messages), messages oldest first as {id, unread}; `expect` gives the ids that start expanded, in thread order, and the id the view scrolls to (null for no messages).",
+  "_doc": "How a thread opens (shared/src/thread-open.ts, Android :core ThreadDetail.kt). `open`: threadOpenState(messages), messages oldest first as {id, unread}; `expect` gives the ids that start expanded, in thread order, and the id the view scrolls to (null for no messages). `collapse`: olderRuns(messages); `expect` gives the runs of ids that fold into one \"N older messages\" row, oldest first. `fold`: foldOlder(items, runs), items in thread order as {id, message} (message false for a draft or scheduled line); `expect` gives the rows, {item: id} for an item shown as itself and {older: ids} for a folded run.",
   "open": [
     {
       "name": "no messages",
@@ -46,6 +46,263 @@
         { "id": "m2", "unread": true }
       ],
       "expect": { "expanded": ["m1", "m2"], "scrollTo": "m1" }
+    }
+  ],
+  "collapse": [
+    {
+      "name": "no messages",
+      "messages": [],
+      "expect": []
+    },
+    {
+      "name": "one message",
+      "messages": [
+        { "id": "m1", "unread": false }
+      ],
+      "expect": []
+    },
+    {
+      "name": "short thread: nothing folds",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": false },
+        { "id": "m4", "unread": false }
+      ],
+      "expect": []
+    },
+    {
+      "name": "exactly 6 read: a run of 2 doesn't fold",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": false },
+        { "id": "m4", "unread": false },
+        { "id": "m5", "unread": false },
+        { "id": "m6", "unread": false }
+      ],
+      "expect": []
+    },
+    {
+      "name": "exactly 7 read: the 3 between the first and the last 3 fold",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": false },
+        { "id": "m4", "unread": false },
+        { "id": "m5", "unread": false },
+        { "id": "m6", "unread": false },
+        { "id": "m7", "unread": false }
+      ],
+      "expect": [
+        ["m2", "m3", "m4"]
+      ]
+    },
+    {
+      "name": "long read thread: one run",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": false },
+        { "id": "m4", "unread": false },
+        { "id": "m5", "unread": false },
+        { "id": "m6", "unread": false },
+        { "id": "m7", "unread": false },
+        { "id": "m8", "unread": false },
+        { "id": "m9", "unread": false },
+        { "id": "m10", "unread": false },
+        { "id": "m11", "unread": false },
+        { "id": "m12", "unread": false }
+      ],
+      "expect": [
+        ["m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"]
+      ]
+    },
+    {
+      "name": "unread in the middle splits a run",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": false },
+        { "id": "m4", "unread": false },
+        { "id": "m5", "unread": false },
+        { "id": "m6", "unread": true },
+        { "id": "m7", "unread": false },
+        { "id": "m8", "unread": false },
+        { "id": "m9", "unread": false },
+        { "id": "m10", "unread": false },
+        { "id": "m11", "unread": false },
+        { "id": "m12", "unread": false }
+      ],
+      "expect": [
+        ["m2", "m3", "m4", "m5"],
+        ["m7", "m8", "m9"]
+      ]
+    },
+    {
+      "name": "a split leaving a run of 2 keeps those 2",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": false },
+        { "id": "m4", "unread": true },
+        { "id": "m5", "unread": false },
+        { "id": "m6", "unread": false },
+        { "id": "m7", "unread": false },
+        { "id": "m8", "unread": false },
+        { "id": "m9", "unread": false },
+        { "id": "m10", "unread": false }
+      ],
+      "expect": [
+        ["m5", "m6", "m7"]
+      ]
+    },
+    {
+      "name": "runs of 2 never fold",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": true },
+        { "id": "m4", "unread": false },
+        { "id": "m5", "unread": false },
+        { "id": "m6", "unread": true },
+        { "id": "m7", "unread": false },
+        { "id": "m8", "unread": false },
+        { "id": "m9", "unread": false },
+        { "id": "m10", "unread": false }
+      ],
+      "expect": []
+    },
+    {
+      "name": "all unread: nothing folds",
+      "messages": [
+        { "id": "m1", "unread": true },
+        { "id": "m2", "unread": true },
+        { "id": "m3", "unread": true },
+        { "id": "m4", "unread": true },
+        { "id": "m5", "unread": true },
+        { "id": "m6", "unread": true },
+        { "id": "m7", "unread": true },
+        { "id": "m8", "unread": true },
+        { "id": "m9", "unread": true }
+      ],
+      "expect": []
+    },
+    {
+      "name": "the first unread, opened to, keeps its row",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": true },
+        { "id": "m4", "unread": false },
+        { "id": "m5", "unread": false },
+        { "id": "m6", "unread": false },
+        { "id": "m7", "unread": false },
+        { "id": "m8", "unread": false },
+        { "id": "m9", "unread": false }
+      ],
+      "expect": [
+        ["m4", "m5", "m6"]
+      ]
+    },
+    {
+      "name": "opened to an unread tail, the rest before it folds",
+      "messages": [
+        { "id": "m1", "unread": false },
+        { "id": "m2", "unread": false },
+        { "id": "m3", "unread": false },
+        { "id": "m4", "unread": false },
+        { "id": "m5", "unread": false },
+        { "id": "m6", "unread": false },
+        { "id": "m7", "unread": true },
+        { "id": "m8", "unread": true },
+        { "id": "m9", "unread": true }
+      ],
+      "expect": [
+        ["m2", "m3", "m4", "m5", "m6"]
+      ]
+    }
+  ],
+  "fold": [
+    {
+      "name": "no runs: every item shows",
+      "items": [
+        { "id": "m1", "message": true },
+        { "id": "m2", "message": true },
+        { "id": "d1", "message": false }
+      ],
+      "runs": [],
+      "expect": [
+        { "item": "m1" },
+        { "item": "m2" },
+        { "item": "d1" }
+      ]
+    },
+    {
+      "name": "a run folds where its first message was",
+      "items": [
+        { "id": "m1", "message": true },
+        { "id": "m2", "message": true },
+        { "id": "m3", "message": true },
+        { "id": "m4", "message": true },
+        { "id": "m5", "message": true }
+      ],
+      "runs": [["m2", "m3", "m4"]],
+      "expect": [
+        { "item": "m1" },
+        { "older": ["m2", "m3", "m4"] },
+        { "item": "m5" }
+      ]
+    },
+    {
+      "name": "a draft between a run's messages stays, after the folded row",
+      "items": [
+        { "id": "m1", "message": true },
+        { "id": "m2", "message": true },
+        { "id": "d1", "message": false },
+        { "id": "m3", "message": true },
+        { "id": "m4", "message": true },
+        { "id": "m5", "message": true }
+      ],
+      "runs": [["m2", "m3", "m4"]],
+      "expect": [
+        { "item": "m1" },
+        { "older": ["m2", "m3", "m4"] },
+        { "item": "d1" },
+        { "item": "m5" }
+      ]
+    },
+    {
+      "name": "a run left with 2 messages shows them",
+      "items": [
+        { "id": "m1", "message": true },
+        { "id": "m2", "message": true },
+        { "id": "m4", "message": true },
+        { "id": "m5", "message": true }
+      ],
+      "runs": [["m2", "m3", "m4"]],
+      "expect": [
+        { "item": "m1" },
+        { "item": "m2" },
+        { "item": "m4" },
+        { "item": "m5" }
+      ]
+    },
+    {
+      "name": "a run with a message gone still folds the 3 left",
+      "items": [
+        { "id": "m1", "message": true },
+        { "id": "m2", "message": true },
+        { "id": "m4", "message": true },
+        { "id": "m5", "message": true },
+        { "id": "m6", "message": true }
+      ],
+      "runs": [["m2", "m3", "m4", "m5"]],
+      "expect": [
+        { "item": "m1" },
+        { "older": ["m2", "m4", "m5"] },
+        { "item": "m6" }
+      ]
     }
   ]
 }

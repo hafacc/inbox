@@ -1,4 +1,4 @@
-<!-- @component An open thread, in place of its row: subject, actions, its email's todo (a new, empty one from Add todo), and its messages, opened at the first unread one with every unread one and the last expanded; Reply, Reply all and Forward at the bottom. At phone width the top bar holds Back, the subject and the importance marker, every other action the thread offers (`threadActions`, placed by `threadActionPlaces`) is a wedge of the round corner button or on the line above the messages, and a sideways swipe slides in the thread before or after it in the list, drawn beside it all along. -->
+<!-- @component An open thread, in place of its row: subject, actions, its email's todo (a new, empty one from Add todo), and its messages, opened at the first unread one with every unread one and the last expanded and a long thread's older read ones folded into one row; Reply, Reply all and Forward at the bottom. At phone width the top bar holds Back, the subject and the importance marker, every other action the thread offers (`threadActions`, placed by `threadActionPlaces`) is a wedge of the round corner button or on the line above the messages, and a sideways swipe slides in the thread before or after it in the list, drawn beside it all along. -->
 <script lang="ts" module>
   // How many phone threads hold the page behind them still.
   let pageLocks = 0;
@@ -8,7 +8,11 @@
   import { isImportant } from "@inbox/shared/focus";
   import { openNeighbors, rowOf } from "@inbox/shared/list-state";
   import { scheduledWord } from "@inbox/shared/outbox-drafts";
-  import { threadOpenState } from "@inbox/shared/thread-open";
+  import {
+    foldOlder,
+    olderRuns,
+    threadOpenState,
+  } from "@inbox/shared/thread-open";
   import {
     type PageStep,
     pageOffset,
@@ -62,6 +66,7 @@
   import LabelChip from "./label-chip.svelte";
   import LabelMenu from "./label-menu.svelte";
   import MessageItem from "./message-item.svelte";
+  import OlderMessages from "./older-messages.svelte";
   import { openDuration, openScrolled, resizeFrom } from "./open-motion.svelte";
   import { phoneWidth, portal } from "./phone";
   import ScheduledItem from "./scheduled-item.svelte";
@@ -177,6 +182,15 @@
   const previousRow = $derived(neighborRow(neighbors.previous));
   const nextRow = $derived(neighborRow(neighbors.next));
   let expanded = $state<Set<string>>(new Set());
+  // The runs of read messages folded into one row, as the thread opened; one shown stays shown.
+  let folded = $state.raw<string[][]>([]);
+  const rows = $derived(
+    foldOlder(
+      items,
+      (item) => (item.kind === "message" ? item.message.id : null),
+      folded,
+    ),
+  );
   let seenDetail: string | null = null;
   let article: HTMLElement;
   let heading = $state<HTMLHeadingElement>();
@@ -602,6 +616,7 @@
     seenDetail = seen;
     untrack(() => {
       const opening = threadOpenState(current.messages);
+      if (firstLoad) folded = olderRuns(current.messages);
       const next = new Set(opening.expanded);
       for (const id of expanded) next.add(id);
       expanded = next;
@@ -670,6 +685,17 @@
     if (node === null) return;
     await tick();
     resizeFrom(node, from);
+  }
+
+  // Focus moves to the first message shown, as the row it was on goes.
+  async function showOlder(ids: readonly string[]) {
+    folded = folded.filter((run) => !run.includes(ids[0] ?? ""));
+    await tick();
+    const first = ids[0];
+    if (first !== undefined)
+      messageNode(first)
+        ?.querySelector<HTMLElement>("button")
+        ?.focus({ preventScroll: true });
   }
 
   function openLabel(label: GmailLabel) {
@@ -943,38 +969,48 @@
       {/if}
 
       {#if detail}
-        {#each items as item, index (item.kind === "local"
-          ? `local:${item.draft.localId}`
-          : item.kind === "scheduled"
-            ? `scheduled:${item.messageId}`
-            : item.message.id)}
+        {#each rows as row, index (row.kind === "older"
+          ? `older:${row.ids[0]}`
+          : row.item.kind === "local"
+            ? `local:${row.item.draft.localId}`
+            : row.item.kind === "scheduled"
+              ? `scheduled:${row.item.messageId}`
+              : row.item.message.id)}
+          {@const item = row.kind === "item" ? row.item : null}
           <!-- On a phone the messages and drafts are one card, joined to the todo above it. -->
           <div
-            data-message={item.kind === "message" ? item.message.id : undefined}
+            data-message={item?.kind === "message"
+              ? item.message.id
+              : undefined}
             class={[
               "max-sm:mx-1 max-sm:bg-surface max-sm:overflow-hidden",
-              item.kind === "message" &&
+              item?.kind === "message" &&
                 "sm:scroll-mt-[calc(4rem+var(--thread-header)+env(safe-area-inset-top))] max-sm:scroll-mt-14",
               index === 0 &&
                 emailTodo === null &&
                 "max-sm:rounded-t-xl max-sm:[&>*]:border-t-0",
-              index === items.length - 1 && "max-sm:rounded-b-xl",
+              index === rows.length - 1 && "max-sm:rounded-b-xl",
             ]}
           >
-            {#if item.kind === "message"}
+            {#if row.kind === "older"}
+              <OlderMessages
+                count={row.ids.length}
+                onShow={() => void showOlder(row.ids)}
+              />
+            {:else if item?.kind === "message"}
               <MessageItem
                 message={item.message}
                 expanded={expanded.has(item.message.id)}
                 last={item.message.id === detail.messages.at(-1)?.id}
                 onToggle={() => void toggle(item.message.id)}
               />
-            {:else if item.kind === "draft"}
+            {:else if item?.kind === "draft"}
               <DraftItem
                 snippet={item.message.snippet}
                 sending={false}
                 onOpen={() => void hub.openDraftMessage(item.message.id)}
               />
-            {:else if item.kind === "scheduled"}
+            {:else if item?.kind === "scheduled"}
               {@const doc = scheduledDoc(item.messageId)}
               <ScheduledItem
                 word={scheduledWord(doc?.status ?? "waiting")}
@@ -987,7 +1023,7 @@
                     ? hub.openDraftMessage(item.messageId)
                     : hub.editScheduled(doc))}
               />
-            {:else}
+            {:else if item?.kind === "local"}
               <DraftItem
                 snippet={item.draft.snippet}
                 sending={item.sending}
