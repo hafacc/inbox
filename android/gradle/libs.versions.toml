@@ -34,8 +34,8 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 # The Android framework Robolectric 4.18 runs SDK 35 and 36 on (its DefaultSdkProvider); a new Robolectric may
 # name newer ones.
-robolectric-android-all-sdk35 = { group = "org.robolectric", name = "android-all-instrumented", version = "15-robolectric-14663667-2-i7" }
-robolectric-android-all-sdk36 = { group = "org.robolectric", name = "android-all-instrumented", version = "16-robolectric-13921718-2-i7" }
+robolectric-android-all-sdk35 = { group = "org.robolectric", name = "android-all-instrumented", version = "17-robolectric-16653203-i7" }
+robolectric-android-all-sdk36 = { group = "org.robolectric", name = "android-all-instrumented", version = "17-robolectric-16653203-i7" }
 # Saves what Robolectric draws as PNGs (-Pscreenshots=<folder>).
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 # Firestore's channel, which the offline tests point at an address that never resolves; the version Firestore uses.
