@@ -39,7 +39,7 @@ robolectric-android-all-sdk36 = { group = "org.robolectric", name = "android-all
 # Saves what Robolectric draws as PNGs (-Pscreenshots=<folder>).
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 # Firestore's channel, which the offline tests point at an address that never resolves; the version Firestore uses.
-grpc-api = { group = "io.grpc", name = "grpc-api", version = "1.84.0" }
+grpc-api = { group = "io.grpc", name = "grpc-api", version = "1.86.0" }
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-lifecycle-runtime = { group = "androidx.lifecycle", name = "lifecycle-runtime", version.ref = "lifecycle" }
