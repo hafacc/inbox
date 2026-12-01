@@ -8,7 +8,7 @@ export function GET(): Response {
   return Response.json({
     name: "Inbox",
     short_name: "Inbox",
-    description: "Your Gmail, with snooze, pins and an @hafa.cc address.",
+    description: "Email & Todos",
     id: resolve("/"),
     start_url: resolve("/"),
     scope: resolve("/"),

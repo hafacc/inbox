@@ -50,12 +50,12 @@
     class="flex-1 w-full flex flex-col items-center justify-center px-safe-4 pt-safe-12 pb-safe-12"
   >
     <div class="w-full max-w-[400px] flex flex-col items-center">
-      <Logo size="w-14 h-14" icon="w-7 h-7" />
+      <Logo size="w-14 h-14" />
       <h1 class="mt-5 text-[28px] leading-9 font-semibold tracking-[-0.02em]">
         Inbox
       </h1>
       <p class="mt-2 text-base leading-6 text-text-secondary text-center">
-        Your Gmail, with snooze, pins and an @hafa.cc address.
+        Email &amp; Todos
       </p>
 
       <button

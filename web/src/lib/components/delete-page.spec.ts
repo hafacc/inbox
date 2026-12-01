@@ -68,7 +68,7 @@ Bun.plugin({
 // SvelteKit's module, which only exists in its build.
 mock.module("$app/paths", () => ({ resolve: (path: string) => path }));
 // Other spec files load these icons before the plugin above exists, as file paths, so here they render nothing.
-for (const icon of ["check", "info", "inbox", "loader-circle"]) {
+for (const icon of ["check", "info", "loader-circle"]) {
   mock.module(`@lucide/svelte/icons/${icon}`, () => ({ default: () => {} }));
 }
 const { flushSync, mount, unmount } = (await import(
