@@ -16,6 +16,7 @@
   import { isCommandChord, isMacPlatform } from "../../keyboard";
   import { getMailState } from "../../mail-state.svelte";
   import { chordTitle } from "../../shortcuts";
+  import DeleteAccountForm from "../delete-account-form.svelte";
   import { iconButton } from "../icon-button";
   import RichEditor from "../rich-editor.svelte";
   import ThemePicker from "../theme-picker.svelte";
@@ -48,24 +49,6 @@
       current = false;
     };
   });
-  const DELETE_WORD = "delete";
-  let deleteTyped = $state("");
-  let deleting = $state(false);
-  let deleteError = $state<string | null>(null);
-
-  async function deleteAccount() {
-    if (deleteTyped.trim().toLowerCase() !== DELETE_WORD || deleting) return;
-    deleting = true;
-    deleteError = null;
-    try {
-      await onDeleteAccount();
-    } catch (failure) {
-      console.error("account deletion failed", failure);
-      deleteError =
-        "Couldn't delete the account. Check your connection and try again.";
-      deleting = false;
-    }
-  }
   const SAVE_DELAY_MS = 600;
 
   let signature = $state("");
@@ -461,34 +444,6 @@
       browser. Your mail stays in Gmail; snoozed threads go back to your inbox.
       This can't be undone.
     </p>
-    <form
-      class="mt-3 flex flex-wrap items-center gap-2"
-      onsubmit={(event) => {
-        event.preventDefault();
-        void deleteAccount();
-      }}
-    >
-      <label class="flex items-center gap-2 text-[13px]">
-        Type <strong class="font-semibold">{DELETE_WORD}</strong> to confirm
-        <input
-          type="text"
-          autocomplete="off"
-          spellcheck="false"
-          bind:value={deleteTyped}
-          disabled={deleting}
-          class="h-9 w-40 px-3.5 rounded-full border border-border bg-transparent text-sm"
-        >
-      </label>
-      <button
-        type="submit"
-        disabled={deleteTyped.trim().toLowerCase() !== DELETE_WORD || deleting}
-        class="h-9 px-4 rounded-full bg-danger text-on-danger text-sm font-semibold disabled:opacity-40"
-      >
-        {deleting ? "Deleting…" : "Delete account"}
-      </button>
-    </form>
-    {#if deleteError}
-      <p role="alert" class="mt-2 text-[13px] text-danger">{deleteError}</p>
-    {/if}
+    <DeleteAccountForm onDelete={onDeleteAccount} />
   </section>
 </div>

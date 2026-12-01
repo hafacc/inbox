@@ -132,6 +132,20 @@ export class AuthState {
     await signOut(auth());
   };
 
+  /**
+   * Sign out as Settings does: `dropPushToken` for this browser, then Firebase, then clear the
+   * device but for the theme and the app's offline copy.
+   */
+  signOutAndClear = async (
+    dropPushToken: () => Promise<unknown>,
+  ): Promise<void> => {
+    await dropPushToken().catch((error) =>
+      console.error("notification sign-out failed", error),
+    );
+    await this.signOut();
+    await clearDeviceData("signOut");
+  };
+
   /** Delete the account and everything the server keeps for it (the `deleteAccount` function). */
   deleteAccount = async (): Promise<void> => {
     const call = httpsCallable<undefined, { deleted: boolean }>(

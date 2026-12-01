@@ -19,7 +19,8 @@ send in Inbox is the same in Gmail. Signing out or deleting your Inbox account n
 
 ## Deleting your account
 
-Delete your account in Settings (under General on the web). If you can't sign in any more, email
+Delete your account in Settings (under General on the web), or without opening the app at
+[inbox.hafa.cc/delete](/delete/). If you can't sign in any more, email
 support@inbox.hafa.cc from your Gmail address and everything the server stores about you is deleted
 within 30 days.
 

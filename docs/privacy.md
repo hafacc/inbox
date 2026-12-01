@@ -100,7 +100,8 @@ including the Limited Use requirements.
 
 ## Removing your data
 
-- **Delete your account** in Settings (under General on the web). It
+- **Delete your account** in Settings (under General on the web), or without opening the app at
+  [inbox.hafa.cc/delete](/delete/), where you sign in with Google and confirm. It
   deletes at once everything listed under "What the server stores": your Google profile, your refresh token (after
   asking Google to revoke it, which ends Inbox's access to your Google account), settings, snooze
   times and what each phone waits on, your todos, label settings, the scheduled-send queue, push tokens, notification

@@ -330,12 +330,8 @@
   // Sign-out leaves nothing about the account in this browser; the page starts over.
   async function signOut() {
     await hub.finishDiscards();
-    await notifications
-      .forget()
-      .catch((error) => console.error("notification sign-out failed", error));
     await mail.clearDevice().catch(() => {});
-    await auth.signOut();
-    await clearDeviceData("signOut");
+    await auth.signOutAndClear(() => notifications.forget());
     location.reload();
   }
 

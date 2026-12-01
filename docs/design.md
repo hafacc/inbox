@@ -1493,6 +1493,14 @@ be called again:
 6. `recursiveDelete` `users/{uid}` (devices, threads, todos, outbox, meta) and `private/{uid}`.
 7. Delete the Firebase Auth user.
 
+The web's routes: `/` is the app, `/privacy/` and `/support/` are docs/privacy.md and
+docs/support.md, and `/delete/` deletes an account without opening the app (Play wants a URL for
+that). `/delete/` is its own small page: it signs in with the same `signIn` flow, confirms by typing
+"delete" with the Settings form, calls `deleteAccount`, then signs out and clears the browser as
+below. It never mounts the mail app, so nothing syncs and Gmail isn't read; the offline worker is
+registered by the app's page, not the root layout, so `/delete/`, `/privacy/` and `/support/` don't
+install it or offer its updates.
+
 Mail stays in Gmail; snoozed threads never left the inbox. Clients then sign out and clear the
 device: the web deletes every IndexedDB database (mail cache, device key, Firestore's offline cache),
 Cache Storage, localStorage and the service worker. Plain sign-out on the web clears the same except
