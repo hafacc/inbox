@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -49,6 +50,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -113,7 +115,7 @@ private const val DELETE_WORD = "delete"
 private const val SIGNATURE_SAVE_DELAY_MS = 600L
 
 /**
- * Settings: account, address, signature, default From, images, schedule-send variation,
+ * Settings: account, address, signature, default From, images and the senders whose images always show, schedule-send variation,
  * notifications, labels, filters, encryption, mail saved for offline, sign out, deleting the account, and links to privacy, support, feedback and the source code.
  */
 @Composable
@@ -173,6 +175,7 @@ fun SettingsScreen(
                     onClick = onSignature,
                 )
                 ImagesRow(settings.imagePolicy, sending.account::setImagePolicy)
+                ImageSendersRows(settings.imagePolicy, settings.imageSenders) { sending.account.setImageSender(it, always = false) }
                 SwitchRow(
                     title = "Vary scheduled send times",
                     checked = settings.vary.enabled,
@@ -530,6 +533,36 @@ private fun ImagesRow(current: ImagePolicy, onPick: (ImagePolicy) -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** The senders whose images always show while images ask first, each with a way to stop, as on the web. */
+@Composable
+internal fun ImageSendersRows(policy: ImagePolicy, senders: Set<String>, onRemove: (String) -> Unit) {
+    if (policy != ImagePolicy.ASK || senders.isEmpty()) return
+    Text(
+        "Always shown from",
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+        color = paper.textSecondary,
+        modifier = Modifier.padding(start = 68.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+    )
+    for (sender in senders.sorted()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 68.dp, end = 4.dp),
+        ) {
+            Text(sender, color = paper.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            IconButton(onClick = { onRemove(sender) }) {
+                Icon(
+                    Icons.Outlined.Close,
+                    contentDescription = "Stop always showing images from $sender",
+                    tint = paper.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        HorizontalDivider(color = paper.separator, modifier = Modifier.padding(start = 68.dp))
     }
 }
 
