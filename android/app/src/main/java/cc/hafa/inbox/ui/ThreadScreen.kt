@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -105,6 +107,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -122,8 +125,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -1142,35 +1149,64 @@ private fun DraftRow(snippet: String, sending: Boolean, onEdit: () -> Unit) {
 
 /**
  * The answers at the foot of a thread, each opening the full composer: Reply, Reply all when the
- * last message reached more than one other person, and Forward.
+ * last message reached more than one other person, and Forward. They share the width equally, the
+ * row's edges lined up with the message card's.
  */
 @Composable
 private fun ReplyButtons(replyAll: Boolean, onOpen: (ComposeKind) -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .padding(start = MESSAGE_CARD_INSET, end = MESSAGE_CARD_INSET, top = 16.dp, bottom = 12.dp),
     ) {
-        ReplyButton(Icons.AutoMirrored.Outlined.Reply, "Reply") { onOpen(ComposeKind.REPLY) }
-        if (replyAll) ReplyButton(Icons.AutoMirrored.Outlined.ReplyAll, "Reply all") { onOpen(ComposeKind.REPLY_ALL) }
-        ReplyButton(Icons.AutoMirrored.Outlined.Forward, "Forward") { onOpen(ComposeKind.FORWARD) }
+        val share = Modifier.weight(1f).fillMaxHeight()
+        ReplyButton(Icons.AutoMirrored.Outlined.Reply, "Reply", share) { onOpen(ComposeKind.REPLY) }
+        if (replyAll) ReplyButton(Icons.AutoMirrored.Outlined.ReplyAll, "Reply all", share) { onOpen(ComposeKind.REPLY_ALL) }
+        ReplyButton(Icons.AutoMirrored.Outlined.Forward, "Forward", share) { onOpen(ComposeKind.FORWARD) }
     }
 }
 
 @Composable
 private fun ReplyButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    Layout(
+        content = {
+            Icon(icon, contentDescription = null, tint = paper.textSecondary, modifier = Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = paper.text, textAlign = TextAlign.Center)
+        },
         modifier = modifier
-            .height(48.dp)
-            .clip(CircleShape)
-            .border(1.dp, paper.border, CircleShape)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .border(1.dp, paper.border, RoundedCornerShape(24.dp))
             .background(paper.card)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = paper.textSecondary, modifier = Modifier.size(18.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = paper.text)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) { measurables, constraints ->
+        val (iconPart, labelPart) = measurables
+        val iconPlaced = iconPart.measure(Constraints())
+        val gap = 6.dp.roundToPx()
+        val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
+        // A label too long to sit beside its icon goes under it, wrapping at spaces, rather than overflowing.
+        val besideRoom = if (constraints.hasBoundedWidth) room - iconPlaced.width - gap else Constraints.Infinity
+        val beside = labelPart.maxIntrinsicWidth(Constraints.Infinity) <= besideRoom
+        val labelPlaced = labelPart.measure(Constraints(maxWidth = (if (beside) besideRoom else room).coerceAtLeast(0)))
+        val contentWidth = if (beside) iconPlaced.width + gap + labelPlaced.width else maxOf(iconPlaced.width, labelPlaced.width)
+        val stackGap = 2.dp.roundToPx()
+        val contentHeight = if (beside) maxOf(iconPlaced.height, labelPlaced.height) else iconPlaced.height + stackGap + labelPlaced.height
+        val width = constraints.constrainWidth(if (constraints.hasBoundedWidth) constraints.maxWidth else contentWidth)
+        val height = constraints.constrainHeight(contentHeight)
+        layout(width, height) {
+            val left = (width - contentWidth) / 2
+            val top = (height - contentHeight) / 2
+            if (beside) {
+                iconPlaced.place(left, (height - iconPlaced.height) / 2)
+                labelPlaced.place(left + iconPlaced.width + gap, (height - labelPlaced.height) / 2)
+            } else {
+                iconPlaced.place((width - iconPlaced.width) / 2, top)
+                labelPlaced.place((width - labelPlaced.width) / 2, top + iconPlaced.height + stackGap)
+            }
+        }
     }
 }
 

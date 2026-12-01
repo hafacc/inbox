@@ -1,4 +1,4 @@
-<!-- @component The answer buttons at the bottom of an open thread: Reply, Reply all (when the last message reached more than one other person) and Forward, each opening the full composer. -->
+<!-- @component The answer buttons at the bottom of an open thread: Reply, Reply all (when the last message reached more than one other person) and Forward, each opening the full composer. They share the row's width equally, its edges lined up with the messages' card at phone width and with the messages' content on the wide web. -->
 <script lang="ts">
   import Forward from "@lucide/svelte/icons/forward";
   import Reply from "@lucide/svelte/icons/reply";
@@ -17,15 +17,16 @@
   const hub = getComposeHub();
   const replyAll = $derived(hub.offersReplyAll(detail));
 
+  // A label too long to sit beside its icon goes under it, wrapping at spaces, rather than overflowing.
   const answerButton =
-    "h-10 max-sm:h-12 flex items-center gap-2 px-4 rounded-full border border-border text-[13px] max-sm:text-sm font-medium text-text-secondary max-sm:text-text max-sm:bg-surface hover:bg-surface-hover hover:text-text transition-colors";
+    "min-w-0 min-h-10 max-sm:min-h-12 py-1.5 flex flex-wrap content-center items-center justify-center gap-x-2 max-sm:gap-x-1.5 gap-y-0.5 px-2 rounded-[20px] max-sm:rounded-3xl text-center border border-border text-[13px] max-sm:text-sm font-medium text-text-secondary max-sm:text-text max-sm:bg-surface hover:bg-surface-hover hover:text-text transition-colors";
   // On a phone the icons keep the quieter color beside the words, as on Android.
   const answerIcon =
-    "w-4 h-4 max-sm:w-[18px] max-sm:h-[18px] max-sm:text-text-secondary";
+    "shrink-0 w-4 h-4 max-sm:w-[18px] max-sm:h-[18px] max-sm:text-text-secondary";
 </script>
 
 <div
-  class="px-3 sm:pl-[76px] sm:pr-6 pt-2 pb-5 max-sm:pt-4 max-sm:pb-3 flex flex-wrap items-center gap-2"
+  class="px-1 sm:px-6 pt-2 pb-5 max-sm:pt-4 max-sm:pb-3 grid grid-flow-col auto-cols-fr gap-2"
 >
   <button
     type="button"
