@@ -1,0 +1,74 @@
+# Build the iPhone app's OpenPGP framework (GopenPGP bound with gomobile, from
+# apple/InboxCore/PGP) and publish it as the release pgp-<short commit>, for InboxCore's
+# binaryTarget to download. Started by hand. Fails, publishing nothing, if that release's tag
+# already exists.
+name: pgp-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pgp-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    permissions:
+      contents: write # create the tag and release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Name the tag
+        id: tag
+        run: |
+          tag="pgp-${GITHUB_SHA:0:7}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "::error::Tag $tag already exists; delete its release and tag first to rebuild it."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apple/InboxCore/PGP/go.mod
+          cache-dependency-path: apple/InboxCore/PGP/go.sum
+      # Same tools and flags as apple/Makefile's pgp target.
+      - name: Build
+        working-directory: apple/InboxCore/PGP
+        run: |
+          GOBIN="$RUNNER_TEMP/gotools" go install tool
+          PATH="$RUNNER_TEMP/gotools:$PATH" gomobile bind \
+            -target ios,iossimulator,macos -iosversion 26.0 -macosversion 26.0 -ldflags=-w \
+            -o "$RUNNER_TEMP/out/InboxPGP.xcframework" .
+      # SwiftPM wants the xcframework at the zip's root.
+      - name: Zip
+        id: zip
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent InboxPGP.xcframework InboxPGP.xcframework.zip
+          echo "checksum=$(swift package compute-checksum InboxPGP.xcframework.zip)" >> "$GITHUB_OUTPUT"
+      - name: Release
+        working-directory: ${{ runner.temp }}/out
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          CHECKSUM: ${{ steps.zip.outputs.checksum }}
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/InboxPGP.xcframework.zip"
+          cat > notes.md << EOF
+          InboxPGP.xcframework built from $GITHUB_SHA (apple/InboxCore/PGP).
+
+          Checksum: \`$CHECKSUM\`
+
+          \`\`\`swift
+          .binaryTarget(name: "InboxPGP", url: "$url", checksum: "$CHECKSUM"),
+          \`\`\`
+          EOF
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          # gh would reuse an existing tag, so the check above is what stops an overwrite;
+          # an existing release with this tag also makes this fail.
+          gh release create "$TAG" InboxPGP.xcframework.zip \
+            --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
