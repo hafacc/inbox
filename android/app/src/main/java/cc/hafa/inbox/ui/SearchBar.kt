@@ -177,11 +177,19 @@ fun SearchBar(
     var focused by remember { mutableStateOf(false) }
     // Completions open once typing pauses for SUGGEST_DELAY_MS and stay open, updating, until focus leaves.
     var suggesting by remember { mutableStateOf(false) }
+    // Whether completions wait for typing to pause before they open.
+    var waiting by remember { mutableStateOf(false) }
+    // Whether Escape put the completions and recent searches away, until typing or focus again.
+    var dismissed by remember { mutableStateOf(false) }
     var edits by remember { mutableIntStateOf(0) }
     LaunchedEffect(edits) {
         if (edits > 0 && !suggesting) {
+            waiting = true
             delay(SUGGEST_DELAY_MS)
-            suggesting = true
+            waiting = false
+            if (!dismissed) suggesting = true
+        } else {
+            waiting = false
         }
     }
     var helping by remember { mutableStateOf(false) }
@@ -211,6 +219,7 @@ fun SearchBar(
             return
         }
         edits += 1
+        dismissed = false
         input = if (current.chips.isNotEmpty() && !value.text.startsWith(SENTINEL)) {
             val rest = value.text.removePrefix(SENTINEL)
             val back = unchip(current.chips, current.chips.lastIndex, rest)
@@ -249,6 +258,21 @@ fun SearchBar(
             Tags.suggest(tagCounts, "", typed.prefix, offered = labelTags.names).map { Candidate("#$it", it, null) }
         } else {
             input.context?.let { completions(it, options) }.orEmpty()
+        }
+    }
+
+    val suggestionsShown = focused && suggesting && !dismissed && candidates.isNotEmpty()
+    val recentShown = focused && !dismissed && candidates.isEmpty() && input.chips.isEmpty() && input.free.isEmpty() && recent.isNotEmpty()
+
+    // Escape in the field, as the web's: the completions or recent searches go away (or stop waiting to
+    // open) first, and the next one leaves search.
+    fun escape() {
+        if (suggestionsShown || recentShown || waiting) {
+            suggesting = false
+            waiting = false
+            dismissed = true
+        } else {
+            onClose()
         }
     }
 
@@ -325,12 +349,16 @@ fun SearchBar(
                             .widthIn(min = 120.dp)
                             .focusRequester(focus)
                             .onFocusChanged { state ->
+                                if (state.isFocused && !focused) dismissed = false
                                 focused = state.isFocused
                                 if (!state.isFocused) suggesting = false
                             }
                             .onPreviewKeyEvent { event ->
                                 val atStart = input.textValue.selection.collapsed && input.textValue.selection.start <= SENTINEL.length
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.Backspace && atStart && input.chips.isNotEmpty()) {
+                                if (event.key == Key.Escape) {
+                                    if (event.type == KeyEventType.KeyDown) escape()
+                                    true
+                                } else if (event.type == KeyEventType.KeyDown && event.key == Key.Backspace && atStart && input.chips.isNotEmpty()) {
                                     val back = unchip(input.chips, input.chips.lastIndex, input.free)
                                     edits += 1
                                     input = SearchInput.parse(back.chips, back.free, back.cursor, tagChips)
@@ -353,7 +381,7 @@ fun SearchBar(
                 }
             }
         }
-        if (focused && suggesting && candidates.isNotEmpty()) {
+        if (suggestionsShown) {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -367,7 +395,7 @@ fun SearchBar(
                 }
             }
         }
-        if (focused && candidates.isEmpty() && input.chips.isEmpty() && input.free.isEmpty() && recent.isNotEmpty()) {
+        if (recentShown) {
             RecentSearches(recent, onRun = ::run, onRemove = { keepRecent(removeRecentSearch(recent, it)) })
         }
     }

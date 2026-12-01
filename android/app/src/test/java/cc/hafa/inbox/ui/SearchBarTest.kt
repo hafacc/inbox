@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +30,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "w400dp-h2000dp", application = Application::class)
 /**
  * The search field's completions: when they open (typing, backspacing a chip), and that selecting
- * text doesn't touch them; its chips, its cross, and what a turn of the phone keeps.
+ * text doesn't touch them; what Escape closes; its chips, its cross, and what a turn of the phone keeps.
  */
 class SearchBarTest {
     @get:Rule
@@ -100,6 +101,45 @@ class SearchBarTest {
         compose.onNodeWithContentDescription("Search mail").assertIsFocused()
         compose.onNodeWithContentDescription("Search mail").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         compose.runOnIdle { assertFalse("the cross closed search", closed) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun escapeClosesTheCompletionsAndThenSearch() {
+        var closed = false
+        compose.setContent {
+            SearchBar("", labels = emptyList(), contacts = emptyList(), now = 0L, onSearch = {}, onClose = { closed = true })
+        }
+        compose.mainClock.autoAdvance = false
+        val field = compose.onNodeWithContentDescription("Search mail")
+        field.performTextInput("su")
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("subject:").assertExists()
+        field.performKeyInput { pressKey(Key.Escape) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("subject:").assertDoesNotExist()
+        field.assertIsFocused()
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("su")))
+        compose.runOnIdle { assertFalse("the first Escape closed search", closed) }
+        field.performKeyInput { pressKey(Key.Escape) }
+        compose.runOnIdle { assertTrue("the second Escape kept search", closed) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun escapeWhileCompletionsWaitStopsThemOpening() {
+        var closed = false
+        compose.setContent {
+            SearchBar("", labels = emptyList(), contacts = emptyList(), now = 0L, onSearch = {}, onClose = { closed = true })
+        }
+        compose.mainClock.autoAdvance = false
+        val field = compose.onNodeWithContentDescription("Search mail")
+        field.performTextInput("su")
+        compose.mainClock.advanceTimeBy(100)
+        field.performKeyInput { pressKey(Key.Escape) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("subject:").assertDoesNotExist()
+        compose.runOnIdle { assertFalse("Escape closed search", closed) }
     }
 
     @Test
