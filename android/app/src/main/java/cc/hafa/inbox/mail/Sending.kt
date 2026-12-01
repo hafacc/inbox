@@ -1096,6 +1096,9 @@ class Sending(
         val reuse = existing != null && existing.status in setOf(OutboxStatus.WAITING, OutboxStatus.FAILED, OutboxStatus.BLOCKED)
         val outboxId = if (reuse) existing.id else OutboxStore.newId()
         if (existing != null && !reuse) Log.w(TAG, "outbox ${existing.id} already ${existing.status}; writing a new one")
+        // A doc used again may fail again, and that is said again.
+        failuresShown -= outboxId
+        retriesShown -= outboxId
         val content = session.content().copy(outboxId = outboxId)
         noticeState.value = if (undoable) {
             SendNotice.Sending(outboxId, content.localId, sendAt)
