@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import type { Mailbox } from "./compose/address";
 import {
   baseOutboxId,
   copyNumber,
   copyOutboxId,
   isCopyId,
   nextCopyNumbers,
+  restoredBcc,
   sendGroup,
+  withBccHeader,
 } from "./outbox-copies";
 
 type Fixtures = {
@@ -19,6 +22,18 @@ type Fixtures = {
     group: string[];
     count: number;
     next: number[];
+  }[];
+  restored: {
+    name: string;
+    draftBcc: Mailbox[];
+    copies: { id: string; bcc: Mailbox[] }[];
+    expect: Mailbox[];
+  }[];
+  bccHeaders: {
+    name: string;
+    message: string;
+    bcc: Mailbox[];
+    expect: string;
   }[];
 };
 
@@ -52,5 +67,19 @@ for (const fixture of fixtures.groups) {
     expect(nextCopyNumbers(fixture.ids, fixture.base, fixture.count)).toEqual(
       fixture.next,
     );
+  });
+}
+
+for (const fixture of fixtures.restored) {
+  test(`restoredBcc: ${fixture.name} (must match Android and iOS)`, () => {
+    expect(restoredBcc(fixture.draftBcc, fixture.copies)).toEqual(
+      fixture.expect,
+    );
+  });
+}
+
+for (const fixture of fixtures.bccHeaders) {
+  test(`withBccHeader: ${fixture.name} (must match Android and iOS)`, () => {
+    expect(withBccHeader(fixture.message, fixture.bcc)).toBe(fixture.expect);
   });
 }

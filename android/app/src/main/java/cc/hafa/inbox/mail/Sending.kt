@@ -57,6 +57,7 @@ import cc.hafa.inbox.core.pgp.EncryptedSendKind
 import cc.hafa.inbox.core.pgp.encryptMime
 import cc.hafa.inbox.core.pgp.planEncryptedSends
 import cc.hafa.inbox.core.runSuspendCatching
+import cc.hafa.inbox.core.send.CopyRecipients
 import cc.hafa.inbox.core.send.DeviceClaim
 import cc.hafa.inbox.core.send.DirectSendDecision
 import cc.hafa.inbox.core.send.DirectSendDeps
@@ -72,7 +73,6 @@ import cc.hafa.inbox.core.send.SendSuggestions
 import cc.hafa.inbox.core.send.SendingDraft
 import cc.hafa.inbox.core.send.baseOutboxId
 import cc.hafa.inbox.core.send.blockedText
-import cc.hafa.inbox.core.send.copyNumber
 import cc.hafa.inbox.core.send.copyOutboxId
 import cc.hafa.inbox.core.send.directSendDecision
 import cc.hafa.inbox.core.send.failureText
@@ -85,8 +85,10 @@ import cc.hafa.inbox.core.send.mayHaveGone
 import cc.hafa.inbox.core.send.nextCopyNumbers
 import cc.hafa.inbox.core.send.outboxOpening
 import cc.hafa.inbox.core.send.readyToDelete
+import cc.hafa.inbox.core.send.restoredBcc
 import cc.hafa.inbox.core.send.retryingText
 import cc.hafa.inbox.core.send.sendDirectly
+import cc.hafa.inbox.core.send.withBccHeader
 import cc.hafa.inbox.data.AccountStore
 import cc.hafa.inbox.data.ContactsStore
 import cc.hafa.inbox.data.DraftStore
@@ -819,7 +821,7 @@ class Sending(
                 val inReplyTo = draftInReplyTo(message)
                 val original = if (inReplyTo != null && message.threadId.isNotEmpty()) repliedTo(message.threadId, inReplyTo) else null
                 val (opened, remoteFiles) = draftFromMessage(newLocalId(), draftId, message, ::newFileId, original)
-                val content = (if (outboxDoc != null && opened.bcc.isEmpty()) opened.copy(bcc = copiesBcc(outboxDoc.id)) else opened)
+                val content = (if (outboxDoc != null) opened.copy(bcc = restoredBcc(opened.bcc, copiesBcc(sendCopies(outboxDoc.id)))) else opened)
                     .copy(draftThreadId = message.threadId.takeIf(String::isNotEmpty))
                 val session = ComposeSession(content.copy(outboxId = outboxDoc?.id), if (content.threadId == null) ComposeKind.NEW else ComposeKind.REPLY)
                 show(session)
@@ -889,27 +891,65 @@ class Sending(
     private fun sendDocs(sendId: String): List<OutboxDoc> =
         outbox.docs.value.filter { baseOutboxId(it.id) == sendId }
 
+    // A send's Bcc copies, doc id to draft id, those this device wrote but hasn't seen yet too.
+    private fun sendCopies(sendId: String): Map<String, String> =
+        sendDocs(sendId).filter { isCopyId(it.id) }.associate { it.id to it.draftId } + copiesWritten[sendId].orEmpty()
+
+    // A copy draft's outer Bcc, read without decrypting; none when the draft is gone, and throws
+    // when it can't be read, so a recipient is never taken for removed.
+    private suspend fun copyBcc(draftId: String): List<Person> = try {
+        parseAddressList(headerValue(gmail.getDraft(draftId, full = false).message?.payload?.headers, "Bcc"))
+    } catch (error: Exception) {
+        if (error is CancellationException || !isNotFound(error)) throw error
+        emptyList()
+    }
+
     // An encrypted send's main draft has no Bcc; its recipients are in the copies' drafts.
-    private suspend fun copiesBcc(sendId: String): List<Person> =
-        sendDocs(sendId).filter { isCopyId(it.id) }.sortedBy { copyNumber(it.id) ?: Int.MAX_VALUE }.flatMap { doc ->
-            runSuspendCatching {
-                val message = gmail.getDraft(doc.draftId).message?.let { encryption.openDraft(it) }
-                parseAddressList(headerValue(message?.payload?.headers, "Bcc"))
-            }.getOrDefault(emptyList())
+    private suspend fun copiesBcc(copies: Map<String, String>): List<CopyRecipients> =
+        copies.map { (docId, draftId) -> CopyRecipients(docId, copyBcc(draftId)) }
+
+    // Put a canceled split send's Bcc list back into its draft's outer Bcc without decrypting it
+    // (docs/compose-contract.md); false when the draft couldn't be saved.
+    private suspend fun restoreBcc(draftId: String, copies: List<CopyRecipients>): Boolean = try {
+        val message = gmail.getDraft(draftId, full = false).message
+        if (message != null) {
+            val text = decoded(gmail.getRawMessage(message.id).raw).toString(Charsets.UTF_8)
+            val bcc = restoredBcc(parseAddressList(headerValue(message.payload?.headers, "Bcc")), copies)
+            gmail.updateDraft(draftId, withBccHeader(text, bcc), message.threadId.takeIf(String::isNotEmpty))
         }
+        true
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        if (!isNotFound(error)) Log.w(TAG, "restoring Bcc failed", error)
+        isNotFound(error)
+    }
 
     // Undo and cancel take back every doc of a send, and the copies' drafts with them. Called only
     // while the drafts are held ([withdrawHeld]), as [commitSend] writes them, so a send whose docs
-    // are being written is either taken back here or never written.
-    private fun withdraw(sendId: String) {
+    // are being written is either taken back here or never written. With [restore] (no copy of the
+    // draft on this device to save again whole), the copies' recipients go back into the main
+    // draft's Bcc first; the copies' drafts stay when that fails, as they still name them.
+    private fun withdraw(sendId: String, restore: Boolean) {
         directSends.remove(sendId)
+        val mainDraftId = sendDocs(sendId).firstOrNull { it.id == sendId }?.draftId
+        val copies = sendCopies(sendId)
+        copiesWritten.remove(sendId)
         outbox.delete(sendId)
-        val copies = sendDocs(sendId).filter { isCopyId(it.id) }.associate { it.id to it.draftId } +
-            copiesWritten.remove(sendId).orEmpty()
         for (docId in copies.keys) outbox.delete(docId)
         if (copies.isEmpty()) return
         scope.launch {
-            for (draftId in copies.values) {
+            val deletable = if (restore) {
+                // A copy that can't be read stays in Drafts, where its recipient still is.
+                val read = copies.mapNotNull { (docId, draftId) ->
+                    runSuspendCatching { CopyRecipients(docId, copyBcc(draftId)) to draftId }.getOrNull()
+                }
+                if (mainDraftId == null || !restoreBcc(mainDraftId, read.map { it.first })) return@launch
+                read.map { it.second }
+            } else {
+                copies.values
+            }
+            for (draftId in deletable) {
                 try {
                     gmail.deleteDraft(draftId)
                 } catch (error: CancellationException) {
@@ -925,11 +965,11 @@ class Sending(
     // step, under the drafts lock [commitSend] writes a send's docs under; returns the draft as changed.
     private suspend fun withdrawHeld(localId: String?, sendId: String?, change: (StoredDraft?) -> StoredDraft?): StoredDraft? =
         if (localId == null) {
-            sendId?.let(::withdraw)
+            sendId?.let { withdraw(it, restore = true) }
             null
         } else {
             drafts.whileHeld(localId) { current ->
-                sendId?.let(::withdraw)
+                sendId?.let { withdraw(it, restore = current == null) }
                 change(current).let { it to it }
             }
         }

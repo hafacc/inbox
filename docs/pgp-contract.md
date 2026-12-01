@@ -236,8 +236,9 @@ the message is newer than `seenAt`; turn its `keydata` into a key with `keyFromA
 5. Reopening an encrypted draft: decrypt it (it is encrypted to the sender too) with the account's
    own public key among `verificationKeys` (so its signature is `valid` and the inner To/Cc are
    kept; a Bcc copy has none outside), and rebuild the composer from the inner message and
-   `protectedHeaders`. A planned send's Bcc list is in its
-   copies (outer `Bcc`, or `protectedHeaders.bcc`).
+   `protectedHeaders`, but for `Bcc`: the outer one when there is one (a canceled split send's
+   draft has its whole list there, over its first copy's `Bcc` inside). A planned send's Bcc list
+   is in its copies (outer `Bcc`, or `protectedHeaders.bcc`).
 6. The server sends @hafa.cc mail through Resend byte for byte below the headers; the Sent copy is
    the same ciphertext (it only sets `Date`/`Message-ID` and drops `Bcc` outside). Every planned
    message lands in Sent, through Gmail (`drafts.send` always files what it sends) and Resend alike:
