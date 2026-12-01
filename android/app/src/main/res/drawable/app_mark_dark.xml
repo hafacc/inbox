@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app mark in its dark colors: the launcher's ring and dot on web's 32-unit grid (web/static/favicon-dark.svg). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M17.13,6.06 A10,10 0 1 1 6.28,13.67"
+        android:strokeWidth="4"
+        android:strokeColor="#FF7CC29E"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M6.51,7.81 a3.75,3.75 0 1,0 7.5,0 a3.75,3.75 0 1,0 -7.5,0"
+        android:fillColor="#FFE0B264" />
+</vector>
