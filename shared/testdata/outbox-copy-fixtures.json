@@ -1,44 +1,121 @@
 {
-  "_doc": "copyOutboxId(base, n) is `{base}-bcc-{n}`. A copy's id ends in -bcc- and a number from 1 with no leading zero; anything else is a send's first doc. baseOutboxId gives the send a doc belongs to; sendGroup keeps the docs whose send is base, in order; nextCopyNumbers gives count numbers above the send's highest copy.",
+  "_doc": "copyOutboxId(base, n) is `{base}-bcc-{n}`. A copy's id ends in -bcc- and a number from 1 with no leading zero; anything else is a send's first doc. baseOutboxId gives the send a doc belongs to; sendGroup keeps the docs whose send is base, in order; nextCopyNumbers gives count numbers above the send's highest copy. restoredBcc gives a canceled split send's draft its Bcc list back: the draft's own Bcc, then each copy's (by copy number), each address (trimmed, lower-cased) once. withBccHeader sets a message's top-level Bcc field, keeping everything else as it is: in the old field's place, else after the last From/To/Cc, else at the end of the header block, folded as buildMime folds, with the message's first line ending; an empty list removes it.",
   "copyIds": [
-    { "base": "abc", "copy": 2, "expect": "abc-bcc-2" },
-    { "base": "a-b", "copy": 10, "expect": "a-b-bcc-10" }
+    {
+      "base": "abc",
+      "copy": 2,
+      "expect": "abc-bcc-2"
+    },
+    {
+      "base": "a-b",
+      "copy": 10,
+      "expect": "a-b-bcc-10"
+    }
   ],
   "ids": [
-    { "id": "abc", "copy": null, "base": "abc" },
-    { "id": "abc-bcc-2", "copy": 2, "base": "abc" },
-    { "id": "abc-bcc-12", "copy": 12, "base": "abc" },
-    { "id": "a-bcc-1-bcc-3", "copy": 3, "base": "a-bcc-1" },
-    { "id": "abc-bcc-", "copy": null, "base": "abc-bcc-" },
-    { "id": "abc-bcc-x", "copy": null, "base": "abc-bcc-x" },
-    { "id": "abc-bcc-0", "copy": null, "base": "abc-bcc-0" },
-    { "id": "abc-bcc-01", "copy": null, "base": "abc-bcc-01" },
-    { "id": "-bcc-1", "copy": null, "base": "-bcc-1" }
+    {
+      "id": "abc",
+      "copy": null,
+      "base": "abc"
+    },
+    {
+      "id": "abc-bcc-2",
+      "copy": 2,
+      "base": "abc"
+    },
+    {
+      "id": "abc-bcc-12",
+      "copy": 12,
+      "base": "abc"
+    },
+    {
+      "id": "a-bcc-1-bcc-3",
+      "copy": 3,
+      "base": "a-bcc-1"
+    },
+    {
+      "id": "abc-bcc-",
+      "copy": null,
+      "base": "abc-bcc-"
+    },
+    {
+      "id": "abc-bcc-x",
+      "copy": null,
+      "base": "abc-bcc-x"
+    },
+    {
+      "id": "abc-bcc-0",
+      "copy": null,
+      "base": "abc-bcc-0"
+    },
+    {
+      "id": "abc-bcc-01",
+      "copy": null,
+      "base": "abc-bcc-01"
+    },
+    {
+      "id": "-bcc-1",
+      "copy": null,
+      "base": "-bcc-1"
+    }
   ],
   "groups": [
     {
       "name": "a send's first doc and its copies, not a longer id",
-      "ids": ["a", "a-bcc-1", "a-bcc-3", "ab", "ab-bcc-1", "b-bcc-2"],
+      "ids": [
+        "a",
+        "a-bcc-1",
+        "a-bcc-3",
+        "ab",
+        "ab-bcc-1",
+        "b-bcc-2"
+      ],
       "base": "a",
-      "group": ["a", "a-bcc-1", "a-bcc-3"],
+      "group": [
+        "a",
+        "a-bcc-1",
+        "a-bcc-3"
+      ],
       "count": 2,
-      "next": [4, 5]
+      "next": [
+        4,
+        5
+      ]
     },
     {
       "name": "copies numbered past nine count by value",
-      "ids": ["s1-bcc-10", "s1-bcc-2", "s1"],
+      "ids": [
+        "s1-bcc-10",
+        "s1-bcc-2",
+        "s1"
+      ],
       "base": "s1",
-      "group": ["s1-bcc-10", "s1-bcc-2", "s1"],
+      "group": [
+        "s1-bcc-10",
+        "s1-bcc-2",
+        "s1"
+      ],
       "count": 1,
-      "next": [11]
+      "next": [
+        11
+      ]
     },
     {
       "name": "a send with no copies starts at one",
-      "ids": ["s1", "s2-bcc-4"],
+      "ids": [
+        "s1",
+        "s2-bcc-4"
+      ],
       "base": "s1",
-      "group": ["s1"],
+      "group": [
+        "s1"
+      ],
       "count": 3,
-      "next": [1, 2, 3]
+      "next": [
+        1,
+        2,
+        3
+      ]
     },
     {
       "name": "nothing written yet",
@@ -47,6 +124,145 @@
       "group": [],
       "count": 0,
       "next": []
+    }
+  ],
+  "restored": [
+    {
+      "name": "the draft's own Bcc first, then copies by number, each address once",
+      "draftBcc": [
+        {
+          "name": "Ana Lopez",
+          "email": "ana@example.com"
+        }
+      ],
+      "copies": [
+        {
+          "id": "s-bcc-10",
+          "bcc": [
+            {
+              "name": "",
+              "email": "ten@example.com"
+            }
+          ]
+        },
+        {
+          "id": "s-bcc-2",
+          "bcc": [
+            {
+              "name": "Bo Chen",
+              "email": "bo@example.com"
+            },
+            {
+              "name": "",
+              "email": " ANA@example.com"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "name": "Ana Lopez",
+          "email": "ana@example.com"
+        },
+        {
+          "name": "Bo Chen",
+          "email": "bo@example.com"
+        },
+        {
+          "name": "",
+          "email": "ten@example.com"
+        }
+      ]
+    },
+    {
+      "name": "a main draft with no Bcc and a copy with none",
+      "draftBcc": [],
+      "copies": [
+        {
+          "id": "s-bcc-1",
+          "bcc": [
+            {
+              "name": "Cy Dee",
+              "email": "cy@example.com"
+            }
+          ]
+        },
+        {
+          "id": "s-bcc-3",
+          "bcc": []
+        }
+      ],
+      "expect": [
+        {
+          "name": "Cy Dee",
+          "email": "cy@example.com"
+        }
+      ]
+    },
+    {
+      "name": "no copies",
+      "draftBcc": [],
+      "copies": [],
+      "expect": []
+    }
+  ],
+  "bccHeaders": [
+    {
+      "name": "headers only, ending in a line break: the break stays last",
+      "message": "Subject: x\r\n",
+      "bcc": [{ "name": "", "email": "cy@example.com" }],
+      "expect": "Subject: x\r\nBcc: cy@example.com\r\n"
+    },
+    {
+      "name": "replaces a folded Bcc in place, not one in the body",
+      "message": "From: Ana <ana@example.com>\r\nTo: bo@example.com\r\nBcc: old@example.com,\r\n old2@example.com\r\nSubject: ...\r\nContent-Type: multipart/encrypted; boundary=\"b\"\r\n\r\n--b\r\nBcc: body@example.com\r\n",
+      "bcc": [
+        {
+          "name": "Cy Dee",
+          "email": "cy@example.com"
+        },
+        {
+          "name": "Zoë Park",
+          "email": "zoe@example.com"
+        }
+      ],
+      "expect": "From: Ana <ana@example.com>\r\nTo: bo@example.com\r\nBcc: Cy Dee <cy@example.com>, =?UTF-8?B?Wm/DqyBQYXJr?= <zoe@example.com>\r\nSubject: ...\r\nContent-Type: multipart/encrypted; boundary=\"b\"\r\n\r\n--b\r\nBcc: body@example.com\r\n"
+    },
+    {
+      "name": "adds one after the last address field",
+      "message": "From: ana@example.com\r\nTo: bo@example.com\r\nCc: di@example.com\r\nSubject: ...\r\n\r\nbody\r\n",
+      "bcc": [
+        {
+          "name": "",
+          "email": "cy@example.com"
+        }
+      ],
+      "expect": "From: ana@example.com\r\nTo: bo@example.com\r\nCc: di@example.com\r\nBcc: cy@example.com\r\nSubject: ...\r\n\r\nbody\r\n"
+    },
+    {
+      "name": "an empty list removes it, any case, LF lines kept",
+      "message": "From: ana@example.com\nBCC: cy@example.com\nSubject: x\n\nbody\n",
+      "bcc": [],
+      "expect": "From: ana@example.com\nSubject: x\n\nbody\n"
+    },
+    {
+      "name": "no address field: at the end of the headers, folded",
+      "message": "Subject: x\r\n\r\nbody",
+      "bcc": [
+        {
+          "name": "Lopez, Ana",
+          "email": "ana@example.com"
+        },
+        {
+          "name": "",
+          "email": "averyveryveryverylongaddressname@example.com"
+        },
+        {
+          "name": "Another Person Here",
+          "email": "another.person@example.com"
+        }
+      ],
+      "expect": "Subject: x\r\nBcc: \"Lopez, Ana\" <ana@example.com>,\r\n averyveryveryverylongaddressname@example.com, Another Person Here\r\n <another.person@example.com>\r\n\r\nbody"
     }
   ]
 }

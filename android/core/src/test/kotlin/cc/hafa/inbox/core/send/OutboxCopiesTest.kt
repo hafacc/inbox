@@ -1,5 +1,6 @@
 package cc.hafa.inbox.core.send
 
+import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.testing.Fixtures
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -9,6 +10,9 @@ class OutboxCopiesTest {
     private val fixtures = Fixtures.load("outbox-copy-fixtures.json")
 
     private fun strings(value: Any?): List<String> = (value as List<*>).map { it as String }
+
+    private fun people(value: Any?): List<Person> =
+        (value as List<*>).map { val person = it as Map<*, *>; Person(person["name"] as String, person["email"] as String) }
 
     @Test
     fun copyIds() {
@@ -37,6 +41,24 @@ class OutboxCopiesTest {
             assertEquals(name, strings(case["group"]), sendGroup(ids, base))
             val next = (case["next"] as List<*>).map { (it as Number).toInt() }
             assertEquals(name, next, nextCopyNumbers(ids, base, (case["count"] as Number).toInt()))
+        }
+    }
+
+    @Test
+    fun restored() {
+        for (case in Fixtures.cases(fixtures, "restored")) {
+            val copies = (case["copies"] as List<*>).map {
+                val copy = it as Map<*, *>
+                CopyRecipients(copy["id"] as String, people(copy["bcc"]))
+            }
+            assertEquals(case["name"] as String, people(case["expect"]), restoredBcc(people(case["draftBcc"]), copies))
+        }
+    }
+
+    @Test
+    fun bccHeaders() {
+        for (case in Fixtures.cases(fixtures, "bccHeaders")) {
+            assertEquals(case["name"] as String, case["expect"], withBccHeader(case["message"] as String, people(case["bcc"])))
         }
     }
 }

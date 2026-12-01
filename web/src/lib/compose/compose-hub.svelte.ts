@@ -29,7 +29,9 @@ import {
   copyOutboxId,
   isCopyId,
   nextCopyNumbers,
+  restoredBcc,
   sendGroup,
+  withBccHeader,
 } from "@inbox/shared/outbox-copies";
 import {
   outboxDraftIds,
@@ -1264,60 +1266,6 @@ export class ComposeHub {
       "",
     );
     return decryptedDraft(draft.message, decrypted, await loadPgp());
-  }
-
-  /** A draft read back whole, files included, without opening a composer; null when gone. */
-  async #loadDraft(draftId: string): Promise<ComposeSnapshot | null> {
-    const message = await this.#draftMessage(draftId);
-    const { snapshot, files, quoteText } = snapshotFromDraft(
-      draftId,
-      message,
-      randomId(),
-    );
-    const replied =
-      quoteText === null
-        ? null
-        : await this.#repliedTo(snapshot.threadId, snapshot.inReplyTo);
-    const quote =
-      quoteText === null
-        ? null
-        : replied !== null
-          ? quoteOf(replied)
-          : quoteFromText(quoteText);
-    const bytes = async (part: {
-      partId: string;
-      data: string | null;
-      attachmentId: string | null;
-    }) =>
-      part.data
-        ? decodeBase64Url(part.data)
-        : part.attachmentId
-          ? await this.#mail.attachmentBytes(
-              message.id,
-              part.partId,
-              part.attachmentId,
-            )
-          : new Uint8Array();
-    const inlineImages: ComposeImage[] = [];
-    for (const [index, part] of files.inline.entries()) {
-      inlineImages.push({
-        id: randomId(),
-        contentId: part.contentId,
-        filename: `image-${index + 1}.${extensionOf(part.mimeType)}`,
-        mimeType: part.mimeType,
-        data: await bytes(part),
-      });
-    }
-    const attachments = [];
-    for (const part of files.attachments) {
-      attachments.push({
-        id: randomId(),
-        filename: part.filename,
-        mimeType: part.mimeType,
-        data: await bytes(part),
-      });
-    }
-    return { ...snapshot, quote, inlineImages, attachments };
   }
 
   /**
@@ -2846,14 +2794,29 @@ export class ComposeHub {
       this.#watching.delete(member.id);
       this.#retryReported.delete(member.id);
     }
-    const bcc = await this.#copyRecipients(baseId);
-    await this.#dropCopies(baseId);
+    // A copy that can't be read stays in Drafts, where its recipient still is.
+    const copies = (await this.#copyRecipients(baseId)).flatMap(
+      ({ bcc, ...copy }) => (bcc === null ? [] : [{ ...copy, bcc }]),
+    );
     this.#unwrite(baseId);
-    await deleteDoc(this.#outboxRef(baseId)).catch((error) =>
-      console.error("cancel failed", error),
+    await Promise.all(
+      group.map((member) =>
+        deleteDoc(this.#outboxRef(member.id)).catch((error) =>
+          console.error("cancel failed", error),
+        ),
+      ),
     );
     const main = group.find((member) => member.id === baseId);
-    if (main && bcc.length > 0) void this.#restoreBcc(main.draftId, bcc);
+    void (async () => {
+      // Copies stay in Drafts when the Bcc list couldn't go back: they still name it.
+      if (copies.length === 0 || main === undefined) return;
+      if (!(await this.#restoreBcc(main.draftId, copies))) return;
+      for (const copy of copies) {
+        void this.#mail.gmail
+          .deleteDraft(copy.draftId)
+          .catch((error) => console.error("copy draft delete failed", error));
+      }
+    })();
     const mayHaveGone =
       entry.status === "sending" ||
       (entry.status === "retrying" && entry.lastError?.code === "network");
@@ -2924,12 +2887,15 @@ export class ComposeHub {
     }
   };
 
-  // The Bcc recipients of a send's copies, read from their drafts.
-  async #copyRecipients(baseId: string): Promise<Mailbox[]> {
+  // Each copy of a send with its recipients, from its draft's outer Bcc: none when the draft is
+  // gone, null when it couldn't be read.
+  async #copyRecipients(
+    baseId: string,
+  ): Promise<{ id: string; draftId: string; bcc: Mailbox[] | null }[]> {
     const copies = sendGroup(this.outbox.values(), baseId).filter(
       (entry) => entry.id !== baseId,
     );
-    const found = await Promise.all(
+    return Promise.all(
       copies.map(async (entry) => {
         try {
           const draft = await this.#mail.gmail.getDraft(
@@ -2943,13 +2909,17 @@ export class ComposeHub {
           if (first !== undefined) {
             this.#copyOwnerCache.set(entry.draftId, first.email);
           }
-          return bcc;
-        } catch {
-          return [];
+          return { id: entry.id, draftId: entry.draftId, bcc };
+        } catch (error) {
+          const gone = error instanceof GmailError && draftGone(error.status);
+          return {
+            id: entry.id,
+            draftId: entry.draftId,
+            bcc: gone ? [] : null,
+          };
         }
       }),
     );
-    return found.flat();
   }
 
   // Each copy doc of a send by its recipient (lower-cased), from their drafts' outer Bcc.
@@ -2968,26 +2938,32 @@ export class ComposeHub {
     return owners;
   }
 
-  // Put a canceled split send's Bcc list back into its draft, saved whole (encrypted to all).
-  async #restoreBcc(draftId: string, bcc: Mailbox[]): Promise<void> {
+  // Put a canceled split send's Bcc list back into its draft's outer Bcc, without decrypting it
+  // (docs/compose-contract.md); false when the draft couldn't be saved.
+  async #restoreBcc(
+    draftId: string,
+    copies: readonly { id: string; bcc: readonly Mailbox[] }[],
+  ): Promise<boolean> {
     try {
-      const loaded = await this.#loadDraft(draftId);
-      if (loaded === null) return;
-      const snapshot = { ...loaded, bcc: [...loaded.bcc, ...bcc] };
-      const [{ raw = "" } = {}] = await this.#outgoing(snapshot, false);
-      this.#setJob(
-        queueSave(undefined, {
-          localId: randomId(),
-          draftId,
-          threadId: snapshot.threadId,
-          from: snapshot.from,
-          raw,
-          send: null,
-        }),
+      const [{ message: head }, { message: whole }] = await Promise.all([
+        this.#mail.gmail.getDraft(draftId, "metadata"),
+        this.#mail.gmail.getDraft(draftId, "raw"),
+      ]);
+      const { raw, threadId } = whole;
+      if (!raw) return true;
+      const message = new TextDecoder().decode(decodeBase64Url(raw));
+      const own = parseAddressList(headerValue(head.payload?.headers, "Bcc"));
+      const bcc = restoredBcc(own, copies);
+      await this.#mail.gmail.updateDraft(
+        draftId,
+        gmailRaw(withBccHeader(message, bcc)),
+        threadId || null,
       );
-      await this.flush();
+      return true;
     } catch (error) {
+      if (error instanceof GmailError && draftGone(error.status)) return true;
       console.error("restoring Bcc failed", error);
+      return false;
     }
   }
 
@@ -3009,13 +2985,21 @@ export class ComposeHub {
     ) {
       this.#mail.openFromPage(threadId);
     }
-    const bcc = await this.#copyRecipients(baseId);
+    const read = await this.#copyRecipients(baseId);
+    const copies = read.flatMap(({ bcc, ...copy }) =>
+      bcc === null ? [] : [{ ...copy, bcc }],
+    );
+    // Saving without a copy's recipient would delete that copy.
+    if (copies.length < read.length) {
+      this.#notice("Couldn't open the draft: its Bcc list didn't load.", true);
+      return;
+    }
     await this.openDraft(main.draftId);
     const composer = [this.floating, this.inline].find(
       (open) => open !== null && open.draftId === main.draftId,
     );
-    if (composer && bcc.length > 0) {
-      composer.bcc = [...composer.bcc, ...bcc];
+    if (composer && copies.length > 0) {
+      composer.bcc = restoredBcc(composer.bcc, copies);
       composer.inGmail = false;
       composer.showCopies = true;
     }

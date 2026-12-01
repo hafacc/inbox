@@ -63,9 +63,23 @@ own draft and its own outbox doc; the server handles every doc on its own and ne
   any doc is; a doc that ends `failed` or `blocked` is shown with its recipient ("Not sent to
   Ana (Bcc)") and its own "Send again".
 - **Undo, cancel, reschedule, send again**: do it to every doc of the send. Undo and cancel also
-  delete the copies' drafts and save the composer's draft with its Bcc list again (docs/pgp-contract.md,
-  Sending, step 3).
-- **Edit a scheduled send**: rebuild and save the whole plan again. Keep the first doc and its
+  delete the copies' drafts and give the composer's draft its Bcc list back, so it looks as it did
+  before Send whichever device does it:
+  - A device that holds the whole draft (the one that sent it) saves it again whole
+    (docs/pgp-contract.md, Sending, step 3).
+  - Any other device reads each copy draft's outer `Bcc` (`drafts.get`, metadata) before deleting
+    it, then sets the first doc's draft's outer `Bcc` to `restoredBcc(its own Bcc, copies)`
+    (shared/src/outbox-copies.ts: its own first, then the copies' in copy order, each address
+    once) with `withBccHeader` on its raw message and `drafts.update` (same id and `threadId`).
+    The rest of the message is kept byte for byte, so this needs no unlocked key and never
+    decrypts or re-encrypts it. Only after that save (or when the draft is gone) does it delete
+    the copies' drafts it read (a copy whose draft is gone names no one); when the save fails they
+    stay in Drafts, where the list still is, and so does a copy whose draft couldn't be read.
+  - Reopening a draft, its Bcc is its outer `Bcc` when it has one (docs/pgp-contract.md, Sending,
+    step 5), so an only-Bcc send's draft shows the whole list, not its first copy's one recipient.
+- **Edit a scheduled send**: open it with its Bcc list as `restoredBcc(the draft's Bcc, copies)`
+  (above), or not at all when a copy's draft (not gone) can't be read, as saving without its
+  recipient would delete that copy; then rebuild and save the whole plan again. Keep the first doc and its
   draft; update the copies whose recipient is still in Bcc in place (`drafts.update` with the newly
   encrypted copy, same draft id, and leave its outbox doc untouched); create drafts and docs for new
   Bcc recipients (the next unused `n`); delete the drafts and docs of removed ones. A copy's

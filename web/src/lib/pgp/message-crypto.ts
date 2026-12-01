@@ -430,7 +430,8 @@ const DRAFT_HEADERS = [
 
 /**
  * An encrypted draft as the composer reads it: the decrypted MIME tree in Gmail's shape, with the
- * protected headers (and the outer `Bcc`, which never goes inside the draft) as its headers.
+ * protected headers as its headers, but for `Bcc`: the outer one when there is one (a draft keeps
+ * its Bcc list outside; only a Bcc copy has one inside too).
  */
 export function decryptedDraft(
   message: GmailMessage,
@@ -442,9 +443,12 @@ export function decryptedDraft(
   const inner = decrypted.protectedHeaders ?? {};
   const headers = DRAFT_HEADERS.flatMap((name) => {
     const lower = name.toLowerCase();
+    // A canceled split send's draft has its whole Bcc list outside, over its first copy's inside.
     const value =
-      inner[lower] ??
-      (name === "Subject" ? undefined : headerValue(outer, name));
+      name === "Bcc"
+        ? (headerValue(outer, name) ?? inner[lower])
+        : (inner[lower] ??
+          (name === "Subject" ? undefined : headerValue(outer, name)));
     return value === undefined || value === null ? [] : [{ name, value }];
   });
   return {

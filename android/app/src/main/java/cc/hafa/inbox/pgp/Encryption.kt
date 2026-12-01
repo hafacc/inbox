@@ -394,7 +394,15 @@ class Encryption(
         // Signed by the account's own key, so its inner To and Cc are trusted.
         val ownKey = listOfNotNull(ownPublicKey())
         val result = withContext(Dispatchers.Default) { decryptMessage(decodeBase64Url(raw), listOf(privateKey), ownKey) }
-        return decryptedMessage(message, result)
+        val opened = decryptedMessage(message, result)
+        // A draft's Bcc list is the outer one: a canceled split send's has it all there, over its first copy's inside.
+        val outerBcc = message.payload?.headers.orEmpty().filter { it.name.equals("Bcc", ignoreCase = true) }
+        val payload = opened.payload
+        return if (outerBcc.isEmpty() || payload == null) {
+            opened
+        } else {
+            opened.copy(payload = payload.copy(headers = payload.headers.orEmpty().filterNot { it.name.equals("Bcc", ignoreCase = true) } + outerBcc))
+        }
     }
 
     /** The subject and start of text of an encrypted message, for its notification; null when it can't be opened here. */
