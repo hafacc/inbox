@@ -42,5 +42,91 @@
       "expect": ["l2", "l3"]
     }
   ],
-  "status": "Waiting for a connection"
+  "status": "Waiting for a connection",
+  "_goneDoc": "Kept drafts whose send is over unseen (goneSendDrafts). `drafts` are the device's kept drafts as {localId, outboxId, sendWaiting, dirty, deleted}; `docIds` the outbox's docs as loaded from the server; `unheard` docs this device wrote and hasn't heard back from. goneSendDrafts(drafts, docIds, unheard) keeps, in order, each draft that names an outbox doc of which no doc nor Bcc copy (`<id>-bcc-<n>`) is left, isn't unheard, has no send waiting, isn't dirty and isn't deleted.",
+  "gone": [
+    {
+      "name": "a draft with no send stays",
+      "drafts": [
+        { "localId": "l1", "outboxId": null, "sendWaiting": false, "dirty": false, "deleted": false }
+      ],
+      "docIds": [],
+      "unheard": [],
+      "expect": []
+    },
+    {
+      "name": "a send whose doc is still there stays",
+      "drafts": [
+        { "localId": "l1", "outboxId": "o1", "sendWaiting": false, "dirty": false, "deleted": false }
+      ],
+      "docIds": ["o1"],
+      "unheard": [],
+      "expect": []
+    },
+    {
+      "name": "a send whose doc was deleted elsewhere goes",
+      "drafts": [
+        { "localId": "l1", "outboxId": "o1", "sendWaiting": false, "dirty": false, "deleted": false }
+      ],
+      "docIds": ["o2"],
+      "unheard": [],
+      "expect": ["l1"]
+    },
+    {
+      "name": "a send with only a Bcc copy's doc left stays",
+      "drafts": [
+        { "localId": "l1", "outboxId": "o1", "sendWaiting": false, "dirty": false, "deleted": false }
+      ],
+      "docIds": ["o1-bcc-1"],
+      "unheard": [],
+      "expect": []
+    },
+    {
+      "name": "a doc just written and not heard back yet stays",
+      "drafts": [
+        { "localId": "l1", "outboxId": "o1", "sendWaiting": false, "dirty": false, "deleted": false }
+      ],
+      "docIds": [],
+      "unheard": ["o1"],
+      "expect": []
+    },
+    {
+      "name": "a send waiting to rewrite its doc stays",
+      "drafts": [
+        { "localId": "l1", "outboxId": "o1", "sendWaiting": true, "dirty": false, "deleted": false }
+      ],
+      "docIds": [],
+      "unheard": [],
+      "expect": []
+    },
+    {
+      "name": "a draft changed since Gmail got it stays",
+      "drafts": [
+        { "localId": "l1", "outboxId": "o1", "sendWaiting": false, "dirty": true, "deleted": false }
+      ],
+      "docIds": [],
+      "unheard": [],
+      "expect": []
+    },
+    {
+      "name": "a discarded draft stays for its Gmail delete",
+      "drafts": [
+        { "localId": "l1", "outboxId": "o1", "sendWaiting": false, "dirty": false, "deleted": true }
+      ],
+      "docIds": [],
+      "unheard": [],
+      "expect": []
+    },
+    {
+      "name": "several, in order, only those gone",
+      "drafts": [
+        { "localId": "l2", "outboxId": "o2", "sendWaiting": false, "dirty": false, "deleted": false },
+        { "localId": "l1", "outboxId": "o1", "sendWaiting": false, "dirty": false, "deleted": false },
+        { "localId": "l3", "outboxId": "o3", "sendWaiting": false, "dirty": false, "deleted": false }
+      ],
+      "docIds": ["o1"],
+      "unheard": [],
+      "expect": ["l2", "l3"]
+    }
+  ]
 }

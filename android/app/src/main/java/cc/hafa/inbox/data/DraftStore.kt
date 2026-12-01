@@ -205,6 +205,21 @@ class DraftStore(context: Context, uid: String, private val dao: MailDao) {
         withContext(Dispatchers.IO) { directory(localId).deleteRecursively() }
     }
 
+    /** Forget a draft and its files on this device if, looked at under the lock, it is [gone]; whether it was. */
+    suspend fun removeIf(localId: String, gone: (StoredDraft) -> Boolean): Boolean {
+        val removed = mutex.withLock {
+            val current = current(localId)
+            if (current != null && gone(current)) {
+                forget(localId)
+                true
+            } else {
+                false
+            }
+        }
+        if (removed) withContext(Dispatchers.IO) { directory(localId).deleteRecursively() }
+        return removed
+    }
+
     private suspend fun forget(localId: String) {
         dao.deleteDraft(localId)
         memoryRows.remove(localId)
