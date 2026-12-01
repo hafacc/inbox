@@ -353,13 +353,21 @@ export function threadActionPlaces(
 }
 
 /**
- * What an email row's round menu offers of `actions` (from `threadActions`), in its two places as a
- * todo's: Pin or Unpin, then Delete (Move to inbox from the trash). Every other action is on its
- * swipes, the open thread and the selection bar.
+ * What an email row's round menu offers of `actions` (from `threadActions`), left to right across
+ * its fan: Label, Pin or Unpin, Delete (Move to inbox from the trash) and Report spam (Not spam in
+ * spam). Every other action is on its swipes, the open thread and the selection bar.
  */
 export function rowHoldActions(
   actions: readonly ThreadAction[],
 ): ThreadAction[] {
-  const order: readonly ThreadAction[] = ["pin", "unpin", "delete", "untrash"];
+  const order: readonly ThreadAction[] = [
+    "label",
+    "pin",
+    "unpin",
+    "delete",
+    "untrash",
+    "spam",
+    "notSpam",
+  ];
   return order.filter((action) => actions.includes(action));
 }

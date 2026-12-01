@@ -1,4 +1,4 @@
-<!-- @component One thread in a list: sender, subject and snippet, its email's todo as a line under them, its date or snooze, and actions on hover or focus. Its avatar selects it (flipping to a check); a long press on touch opens its round menu where the finger is, with Pin and Delete as a todo's (`rowHoldActions`); while anything is selected, a click anywhere on the row selects or unselects it, and shift-click selects a range. On touch, a swipe right snoozes (or wakes a snoozed thread) and left marks it done (or moves a thread out of the inbox back to it), as on Android. -->
+<!-- @component One thread in a list: sender, subject and snippet, its email's todo as a line under them, its date or snooze, and actions on hover or focus. Its avatar selects it (flipping to a check); a long press on touch opens its round menu, a half disc above the finger placed as a todo's, with Label, Pin, Delete and Report spam left to right (`rowHoldActions`); while anything is selected, a click anywhere on the row selects or unselects it, and shift-click selects a range. On touch, a swipe right snoozes (or wakes a snoozed thread) and left marks it done (or moves a thread out of the inbox back to it), as on Android. -->
 <script lang="ts" module>
   import { MediaQuery } from "svelte/reactivity";
 
@@ -8,7 +8,7 @@
 
 <script lang="ts">
   import { isImportant } from "@inbox/shared/focus";
-  import { rowHoldWedges } from "@inbox/shared/hold-menu";
+  import { emailHoldWedges } from "@inbox/shared/hold-menu";
   import { threadRowKey } from "@inbox/shared/list-state";
   import {
     type ThreadSwipeAction,
@@ -194,7 +194,7 @@
   let button: HTMLButtonElement;
   // Under a slid-off row stays the move it was let go with until it snaps back: the action changes
   // the thread at once (Move to inbox would turn the move under it into Done). A long press opens
-  // the round menu around the finger, as a todo's does.
+  // the round menu around the finger.
   const swipe = new RowSwipe<ThreadSwipeAction>(
     () => ({ start: startAction, end: endAction }),
     (action) => runThreadAction(mail, thread.id, action),
@@ -207,7 +207,7 @@
     holdMenu.open({
       x: press.x,
       y: press.y,
-      items: rowHoldWedges(
+      items: emailHoldWedges(
         holdActions,
         press.x,
         press.y,

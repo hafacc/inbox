@@ -8,12 +8,14 @@ import {
   cornerDragStarts,
   cornerHoldWedges,
   cornerSide,
+  emailHoldWedges,
   type HoldWedge,
   hitWedge,
   holdMenuKey,
   inArc,
   linkHoldWedges,
   pillTop,
+  polar,
   ROW_RING,
   rowHoldWedges,
   VIEW_RING,
@@ -27,8 +29,11 @@ type RowMenu = {
   width: number;
 };
 
+type EmailMenu = { ids: string[]; x: number; y: number; width: number };
+
 type Menu =
   | { row: RowMenu }
+  | { email: EmailMenu }
   | { corner: { inner: string[]; outer: string[]; side: CornerSide } }
   | { view: { ids: string[] } };
 
@@ -51,6 +56,7 @@ type Fixtures = {
     expect: (Arc & { ring: "inner" | "outer" })[];
   }[];
   row: (RowMenu & { name: string; expect: Arc[] })[];
+  email: (EmailMenu & { name: string; expect: Arc[] })[];
   drag: {
     name: string;
     press: [number, number];
@@ -86,6 +92,9 @@ function wedgesOf(menu: Menu): HoldWedge[] {
   if ("row" in menu) {
     const { slots, x, y, width } = menu.row;
     return rowHoldWedges(slots, x, y, width);
+  } else if ("email" in menu) {
+    const { ids, x, y, width } = menu.email;
+    return emailHoldWedges(ids, x, y, width);
   } else if ("view" in menu) {
     return viewHoldWedges(menu.view.ids);
   } else {
@@ -137,6 +146,35 @@ describe("rowHoldWedges", () => {
       expect(wedges.every((wedge) => wedge.ring === ROW_RING)).toBe(true);
     });
   }
+});
+
+describe("emailHoldWedges", () => {
+  for (const fixture of fixtures.email) {
+    test(fixture.name, () => {
+      const { ids, x, y, width } = fixture;
+      const wedges = emailHoldWedges(ids, x, y, width);
+      expect(wedges.map(arc)).toEqual(fixture.expect);
+      expect(wedges.every((wedge) => wedge.ring === ROW_RING)).toBe(true);
+    });
+  }
+});
+
+describe("emailHoldWedges on screen", () => {
+  test("every wedge stays inside the window's sides wherever the finger is", () => {
+    const width = 360;
+    for (const y of [100, 400]) {
+      for (let x = 0; x <= width; x += 1) {
+        const wedges = emailHoldWedges(["a", "b", "c", "d"], x, y, width);
+        for (const wedge of wedges) {
+          for (let angle = wedge.from; angle <= wedge.to; angle += 0.5) {
+            const [edgeX] = polar(x, y, wedge.ring.outer, angle);
+            expect(edgeX).toBeGreaterThan(-1e-9);
+            expect(edgeX).toBeLessThan(width + 1e-9);
+          }
+        }
+      }
+    }
+  });
 });
 
 describe("viewHoldWedges", () => {

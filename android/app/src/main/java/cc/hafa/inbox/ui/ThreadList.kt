@@ -199,6 +199,7 @@ import cc.hafa.inbox.core.mail.threadActions
 import cc.hafa.inbox.core.mail.threadSwipeAction
 import cc.hafa.inbox.core.mail.todoRowKey
 import cc.hafa.inbox.core.menu.HoldArc
+import cc.hafa.inbox.core.menu.emailHoldWedges
 import cc.hafa.inbox.core.menu.rowHoldWedges
 import cc.hafa.inbox.core.pgp.DecryptedPreview
 import cc.hafa.inbox.core.pgp.OBSCURED_SUBJECT
@@ -1787,7 +1788,7 @@ private class RowMoves(val moves: List<SwipeMove>, val onMove: (SwipeMove) -> Un
 /**
  * What a thread's row is, in the list or as an email's todo in Todos: raised while [swiping], tinted while selected, a tap
  * that opens it ([openLabel]) or picks it while rows are selected, a hold for its round menu (titled [title], around the
- * finger, or [avatar] for TalkBack), and its swipe moves and the menu's Pin and Delete as TalkBack actions.
+ * finger, or [avatar] for TalkBack), and its swipe moves and the menu's actions as TalkBack actions.
  */
 @Composable
 private fun Modifier.threadRowFrame(
@@ -1812,7 +1813,8 @@ private fun Modifier.threadRowFrame(
         .clickable(onClickLabel = if (pick.selecting) pick.label else openLabel) { if (pick.selecting) pick.pick() else actions.tap(key) }
         .rowHold(rowMenu, thread.id, title, thread.labelIds, actions, avatar)
         .semantics {
-            customActions = moves.moves.map { move ->
+            // The left swipe's move (Done or Move to inbox) before the right's (Snooze or Wake now), as on the web.
+            customActions = moves.moves.reversed().map { move ->
                 CustomAccessibilityAction(move.label) {
                     moves.onMove(move)
                     true
@@ -2212,8 +2214,9 @@ private fun moreTodosText(hidden: Int): String {
 
 /**
  * A long press on an email row opens its round menu around the finger, TalkBack's long click on its
- * avatar ([avatar]), as a todo's does: [rowHoldActions] (Pin or Unpin, then Delete or Move to inbox)
- * placed by [rowHoldWedges], the email's [subject] in the pill, the pick run by [RowActions.act].
+ * avatar ([avatar]): [rowHoldActions] (Label, Pin or Unpin, Delete or Move to inbox, and Report
+ * spam or Not spam, left to right) placed by [emailHoldWedges], the email's [subject] in the pill,
+ * the pick run by [RowActions.act].
  * Inside the row's click, so a hold that opened the menu takes the finger's lift from it.
  */
 internal fun Modifier.rowHold(
@@ -2231,7 +2234,7 @@ internal fun Modifier.rowHold(
     }
     HoldMenuSpec(
         center = center,
-        wedges = holdWedges(items, place(offered.map { it.name })),
+        wedges = holdWedges(items, place.email(offered.map { it.name })),
         pill = subject,
         url = false,
         label = "Email actions",
@@ -2268,7 +2271,7 @@ private fun Modifier.bundleHold(
         )
         HoldMenuSpec(
             center = center,
-            wedges = holdWedges(items, place(items.map { it.id })),
+            wedges = holdWedges(items, place.row(items.map { it.id })),
             pill = name,
             url = false,
             label = "Bundle actions",
@@ -2276,15 +2279,23 @@ private fun Modifier.bundleHold(
         )
     }
 
+// Where a row's round menu opens, in dp: the press at ([x], [y]) on a screen [width] wide.
+private class HoldPlace(val x: Float, val y: Float, val width: Float) {
+    // A todo's or a bundle's slots, placed by [rowHoldWedges].
+    fun row(slots: List<String?>): List<HoldArc> = rowHoldWedges(slots, x, y, width)
+
+    // An email's actions, placed by [emailHoldWedges].
+    fun email(ids: List<String>): List<HoldArc> = emailHoldWedges(ids, x, y, width)
+}
+
 // A long press on a row opens the round menu [build] lays out around the finger, TalkBack's long
-// click (named [label]) around [anchor]'s middle: [build] gets that point in root pixels and what
-// places a menu's slots there ([rowHoldWedges]). It is read when the menu opens, so it sees the row
-// as it is then.
+// click (named [label]) around [anchor]'s middle: [build] gets that point in root pixels and where it
+// is on screen ([HoldPlace]). It is read when the menu opens, so it sees the row as it is then.
 private fun Modifier.rowMenuHold(
     menu: HoldMenuState?,
     label: String,
     anchor: () -> LayoutCoordinates?,
-    build: (center: Offset, place: (List<String?>) -> List<HoldArc>) -> HoldMenuSpec,
+    build: (center: Offset, place: HoldPlace) -> HoldMenuSpec,
 ): Modifier = composed {
     if (menu == null) return@composed this
     val haptics = LocalHapticFeedback.current
@@ -2298,9 +2309,7 @@ private fun Modifier.rowMenuHold(
             val root = dot?.findRootCoordinates()
             if (dot != null && root != null) {
                 val center = pressedAt ?: dot.localToRoot(Offset(dot.size.width / 2f, dot.size.height / 2f))
-                val place = { slots: List<String?> ->
-                    rowHoldWedges(slots, center.x / density, center.y / density, root.size.width / density)
-                }
+                val place = HoldPlace(center.x / density, center.y / density, root.size.width / density)
                 menu.show(currentBuild(center, place), sticky = sticky)
                 true
             } else {

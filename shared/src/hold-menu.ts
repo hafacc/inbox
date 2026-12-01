@@ -1,7 +1,8 @@
-// The round menu's geometry, shared by every round menu on both platforms (Android :core
-// HoldMenu.kt, hold-menu-fixtures.json): a row's half disc (a todo's, an email's, a bundle's), a link's half disc, the
-// top bar's view menu and a corner button's two-ring quarter disc. Angles are degrees counterclockwise from rightward, and points are
-// window pixels (dp on Android) with y growing downward.
+// The round menu's geometry, shared by every round menu on the web, Android and iOS (Android :core
+// HoldMenu.kt, InboxCore HoldMenu.swift, hold-menu-fixtures.json): a row's fan (a todo's and a
+// bundle's a third of a disc, an email's a half disc), a link's half disc, the top bar's view menu
+// and a corner button's two-ring quarter disc. Angles are degrees counterclockwise from rightward,
+// and points are window pixels (dp on Android, points on iOS) with y growing downward.
 
 /** How long a press rests before a row's or link's round menu opens. */
 export const HOLD_MS = 450;
@@ -126,13 +127,15 @@ export function hitWedge(
   }
 }
 
-/** The arc, in degrees, a row's wedges share: a third of a disc. */
+/** The arc, in degrees, a todo's or a bundle's wedges share: a third of a disc. */
 export const ROW_ARC = 120;
+/** The arc, in degrees, an email row's wedges share: a half disc. */
+export const EMAIL_ARC = 180;
 
 /**
- * A row's wedges around a long press at `x`, `y` in a window `width` wide (a todo's, an email's or
- * a bundle's; the menu key and screen readers press on its dot, avatar or mark): `slots` share
- * {@link ROW_ARC} equally, the first before the second counterclockwise. It opens straight up (two
+ * A row's wedges around a long press at `x`, `y` in a window `width` wide (a todo's or a bundle's;
+ * the menu key and screen readers press on its dot or mark): `slots` share `arc` (by default
+ * {@link ROW_ARC}) equally, the first before the second counterclockwise. It opens straight up (two
  * slots: up and left, up and right); right and down near the top; turned 45° right near the left
  * edge, at the bottom too; near the right edge it opens leftward instead, mirrored. A null slot
  * leaves its place empty.
@@ -142,18 +145,62 @@ export function rowHoldWedges<Id extends string>(
   x: number,
   y: number,
   width: number,
+  arc: number = ROW_ARC,
 ): HoldWedge<Id>[] {
   const leftward = x > width - HOLD_SIDE_ROOM_PX;
   const sideways = leftward || x < HOLD_SIDE_ROOM_PX;
   const facing = y <= HOLD_TOP_ROOM_PX ? -45 : sideways ? 45 : 90;
   const middle = leftward ? 180 - facing : facing;
-  const share = ROW_ARC / slots.length;
+  const share = arc / slots.length;
   return slots.flatMap((id, index) => {
     if (id === null) return [];
     const from = leftward
-      ? middle - ROW_ARC / 2 + index * share
-      : middle + ROW_ARC / 2 - (index + 1) * share;
+      ? middle - arc / 2 + index * share
+      : middle + arc / 2 - (index + 1) * share;
     return [{ id, from, to: from + share, ring: ROW_RING }];
+  });
+}
+
+/**
+ * How far (whole degrees, 0 to 90) a half disc on the row ring may lean from pointing at a side
+ * `room` pixels away and still keep every wedge on screen: 90 once its outer edge fits.
+ */
+function sideTilt(room: number): number {
+  const reach = ROW_RING.outer;
+  const radians = Math.asin(Math.min(Math.max(room, 0), reach) / reach);
+  return Math.min(90, Math.floor((radians * 180) / Math.PI));
+}
+
+/**
+ * An email row's wedges around a long press at `x`, `y` in a window `width` wide (screen readers
+ * press on its avatar): a half disc ({@link EMAIL_ARC}) on {@link ROW_RING}, `ids` left to right as
+ * it opens straight up. Near a side it turns inward just enough (in whole degrees) that every wedge
+ * stays on screen, up to 90°, opening sideways at the very edge, keeping the order. Near the top it
+ * opens right and down, or within {@link HOLD_SIDE_ROOM_PX} of the right edge left and down,
+ * mirrored, again turning further inward just enough near a side.
+ */
+export function emailHoldWedges<Id extends string>(
+  ids: readonly Id[],
+  x: number,
+  y: number,
+  width: number,
+): HoldWedge<Id>[] {
+  const share = EMAIL_ARC / ids.length;
+  const mirrored = y <= HOLD_TOP_ROOM_PX && x > width - HOLD_SIDE_ROOM_PX;
+  let middle: number;
+  if (y <= HOLD_TOP_ROOM_PX) {
+    const facing = Math.max(-45, -sideTilt(mirrored ? width - x : x));
+    middle = mirrored ? 180 - facing : facing;
+  } else if (x < width / 2) {
+    middle = sideTilt(x);
+  } else {
+    middle = 180 - sideTilt(width - x);
+  }
+  return ids.map((id, index) => {
+    const from = mirrored
+      ? middle - EMAIL_ARC / 2 + index * share
+      : middle + EMAIL_ARC / 2 - (index + 1) * share;
+    return { id, from, to: from + share, ring: ROW_RING };
   });
 }
 

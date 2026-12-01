@@ -1,5 +1,5 @@
 {
-  "_doc": "The actions an open thread offers, in order (threadActions in shared/src/view-filter.ts, Android :core ThreadActions.kt), and where a phone shows them (threadActionPlaces). `thread` {labelIds, snoozed (snoozed now), unread, todo (\"add\", \"edit\" or null while todos are off), hasSender}; `expect` the actions; `places` {inner, outer (the corner button's two rings, each from the top), marker, line}. Done or Move to inbox follows inboxAction (view-filter-fixtures.json). `rows`: rowHoldActions(actions), what an email row's round menu offers, in its order.",
+  "_doc": "The actions an open thread offers, in order (threadActions in shared/src/view-filter.ts, Android :core ThreadActions.kt), and where a phone shows them (threadActionPlaces). `thread` {labelIds, snoozed (snoozed now), unread, todo (\"add\", \"edit\" or null while todos are off), hasSender}; `expect` the actions; `places` {inner, outer (the corner button's two rings, each from the top), marker, line}. Done or Move to inbox follows inboxAction (view-filter-fixtures.json). `rows`: rowHoldActions(actions), what an email row's round menu offers, left to right across its fan.",
   "cases": [
     {
       "name": "inbox thread",
@@ -52,19 +52,24 @@
   ],
   "rows": [
     {
-      "name": "inbox email: Pin and Delete",
+      "name": "inbox email: Label, Pin, Delete and Report spam",
       "actions": ["done", "snooze", "pin", "label", "addTodo", "important", "unread", "spam", "delete", "filter"],
-      "expect": ["pin", "delete"]
+      "expect": ["label", "pin", "delete", "spam"]
     },
     {
-      "name": "pinned snoozed email: Unpin and Delete, no Done, Snooze or Wake now",
+      "name": "pinned snoozed email: Label, Unpin, Delete and Report spam, no Done, Snooze or Wake now",
       "actions": ["done", "snooze", "wake", "unpin", "label", "editTodo", "important", "read", "spam", "delete", "filter"],
-      "expect": ["unpin", "delete"]
+      "expect": ["label", "unpin", "delete", "spam"]
     },
     {
-      "name": "trash email: Pin and Move to inbox",
+      "name": "trash email: Label, Pin, Move to inbox and Report spam",
       "actions": ["snooze", "pin", "label", "important", "unread", "spam", "untrash", "filter"],
-      "expect": ["pin", "untrash"]
+      "expect": ["label", "pin", "untrash", "spam"]
+    },
+    {
+      "name": "spam email: Label, Pin, Delete and Not spam",
+      "actions": ["snooze", "pin", "label", "important", "unread", "notSpam", "delete", "filter"],
+      "expect": ["label", "pin", "delete", "notSpam"]
     }
   ]
 }

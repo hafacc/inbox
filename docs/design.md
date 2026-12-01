@@ -501,20 +501,26 @@ except where the list says.
   action on each button. Compose keeps its tap. While the on-screen keyboard is up the corner buttons
   stay under it (Android draws them below the keyboard; the web on a touch screen hides them while a
   text field has focus), so they never cover what is being typed.
-- **Holding an email row** (Android, and the web on touch) for 450 ms anywhere on it, its avatar too,
-  opens its round menu centered where the finger is, rather than selecting it, with the same two
-  wedges placed the same way as a todo's (Hold menu, below): Pin (Unpin when pinned) and Delete (Move
-  to inbox from the trash) (`rowHoldActions` in `shared/src/view-filter.ts`, fixtures in
-  `shared/testdata/thread-action-fixtures.json`), the subject (an email drawn as its todo: the todo's
-  text) in the pill. Done, Snooze, Wake now, Label, Mark read and Report spam are on its swipes, the
-  open thread's round menu and the selection bar instead. It acts on that email alone, even while
-  others are selected. Sliding, letting go, taps and Back work as on a todo's. Selecting stays on the
-  avatar (and, while anything is selected, a tap on any row; shift-click on a desktop). TalkBack's
-  long press on the row opens the menu on its avatar for taps, and the row's actions for TalkBack
-  (Android) and screen readers (the web) are its swipes' and the menu's: Done (Move to inbox), Snooze
-  (Wake now), Pin (Unpin) and Delete (Move to inbox).
+- **Holding an email row** (Android, iOS, and the web on touch) for 450 ms anywhere on it, its
+  avatar too, opens its round menu where the finger is, rather than selecting it: a half disc (180°)
+  on the row ring opening straight up, four equal wedges left to right: Label, Pin (Unpin when
+  pinned) just left of straight up, Delete (Move to inbox from the trash) just right of it, and
+  Report spam (Not spam in spam) (`rowHoldActions` in `shared/src/view-filter.ts`, fixtures in
+  `shared/testdata/thread-action-fixtures.json`), the subject (an email drawn as its todo: the
+  todo's text) in the pill. Near a side it turns inward just enough, in whole degrees, that every
+  wedge stays on screen, up to 90° at the very edge, where it opens sideways (Label above on the
+  left, Report spam above on the right). Within 190 px (dp) of the top it opens right and down, or
+  within 110 of the right edge left and down, mirrored, turning further inward the same way near a
+  side (`emailHoldWedges` in `shared/src/hold-menu.ts`, `email` in the hold-menu fixtures). Label opens the same label picker as the open thread. Done, Snooze, Wake now
+  and Mark read are on its swipes, the open thread's round menu and the selection bar instead. It
+  acts on that email alone, even while others are selected. Sliding, letting go, taps and Back work
+  as on a todo's. Selecting stays on the avatar (and, while anything is selected, a tap on any row;
+  shift-click on a desktop). TalkBack's long press on the row opens the menu on its avatar for taps,
+  and the row's actions for TalkBack (Android), VoiceOver (iOS) and screen readers (the web) are its
+  swipes' and then the menu's: Done (Move to inbox), Snooze (Wake now), Label, Pin (Unpin), Delete
+  (Move to inbox) and Report spam (Not spam).
 - **Holding a bundle's row** (Android, and the web on touch) for 450 ms, closed or the open bundle's
-  header, opens the same round menu centered where the finger is, placed as an email's and a todo's,
+  header, opens a round menu centered where the finger is, placed as a todo's,
   its name in the pill: Pin all
   and Delete all, acting on every thread and todo Done all takes (those shown and the rest Gmail
   lists, with one undo that covers those listed later): Pin all pins them, so they leave the bundle
@@ -522,7 +528,7 @@ except where the list says.
   thread and todo it shows is pinned and Gmail has no more, Pin all is Unpin all (Unpin's icon and
   color), unpinning them all with one undo, there and wherever Pin all shows
   (`bundleUnpinsAll` in `shared/src/bundles.ts`, `unpinAll` in the bundle fixtures). The bundle's swipes stay Done all and Snooze all. Sliding,
-  letting go, taps and Back work as on an email's; TalkBack's long press on the row opens it on the
+  letting go, taps and Back work as on a todo's; TalkBack's long press on the row opens it on the
   label's mark for taps, and the row's actions for TalkBack and screen readers are Done all, Snooze
   all, Pin all and Delete all; on an open bundle's header, which doesn't swipe and shows its own
   Done all, Pin all and Delete all.
@@ -530,8 +536,8 @@ except where the list says.
   third of a disc (120°) centered where the finger is, cut into equal wedges, with a pill above naming the todo: Pin
   (Unpin when pinned; on a done todo too, as on an archived email) and Delete, with the usual undo,
   acting on that todo only, even while others are selected. A right click on the dot, the menu key
-  (on the dot or a focused row) and TalkBack's long press open it on the dot instead. Every row's
-  disc (a todo's, an email's, a bundle's) is placed alike (`rowHoldWedges` in
+  (on the dot or a focused row) and TalkBack's long press open it on the dot instead. A todo's and a
+  bundle's disc are placed alike (an email's half disc is above) (`rowHoldWedges` in
   `shared/src/hold-menu.ts`, `row` in the hold-menu fixtures): straight up, Pin up and to the left
   (90° to 150°, counterclockwise from rightward) and Delete up and to the right (30° to 90°); right
   and down within 190 px (dp) of the top, Pin to the right and Delete below; within 110 of the left
