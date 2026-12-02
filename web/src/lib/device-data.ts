@@ -10,12 +10,14 @@ import { PARKED_DATABASE } from "./parked";
 /** What to remove: the account's data, that but its parked unsent work, or everything. */
 export type ClearScope = "signOut" | "forcedSignOut" | "everything";
 
-// Kept across sign-out: how the app looks, focus mode and the round buttons' corner, not anything about the account.
+// Kept across sign-out: how the app looks, focus mode, the round buttons' corner and the closed Android beta note,
+// not anything about the account.
 const KEPT_ON_SIGN_OUT = new Set([
   "inbox:theme",
   "inbox:sidebar-collapsed",
   "inbox:focus",
   "inbox:corner-side",
+  "inbox:android-beta-dismissed",
 ]);
 // The service worker's copy of the app itself.
 const APP_SHELL_PREFIX = "inbox-";

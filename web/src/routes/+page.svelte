@@ -2,9 +2,11 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { resolve } from "$app/paths";
   import { AuthState, setAuthState } from "../lib/auth.svelte";
+  import BetaDialog from "../lib/components/beta-dialog.svelte";
   import MailApp from "../lib/components/mail-app.svelte";
   import PageHead from "../lib/components/page-head.svelte";
   import SignIn from "../lib/components/sign-in.svelte";
+  import { PLAY_TESTING_URL } from "../lib/project-links";
   import { PwaState, setPwaState } from "../lib/pwa.svelte";
   import {
     HOME_META,
@@ -39,10 +41,15 @@
         <a href={resolve("/support")} class="text-accent-strong underline"
           >Support</a
         >
+        <a href={PLAY_TESTING_URL} class="text-accent-strong underline"
+          >Android beta</a
+        >
       </p>
     </div>
   </main>
 </noscript>
+
+<BetaDialog />
 
 {#if auth.status === "signedOut"}
   <SignIn />
