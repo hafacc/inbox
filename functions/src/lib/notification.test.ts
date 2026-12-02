@@ -132,6 +132,7 @@ describe("notificationData", () => {
       account: "me@gmail.example.com",
       actionToken: "tok",
       sentAt: "1700000000000",
+      signInCode: "",
     });
   });
 
@@ -166,6 +167,7 @@ describe("notificationData", () => {
       account: "user@hafa.cc",
       actionToken: "tok",
       sentAt: "1700000000000",
+      signInCode: "",
     });
   });
 
@@ -206,6 +208,34 @@ describe("notificationData", () => {
       );
       expect(data).toMatchObject({ encrypted: "false", subject: "S" });
     }
+  });
+
+  it("carries the sign-in code the subject and text show", () => {
+    const data = notificationData(
+      {
+        id: "m",
+        threadId: "t",
+        snippet: "Use 482 910 to sign in. It expires in 10 minutes.",
+        payload: { headers: [{ name: "Subject", value: "Your Acme code" }] },
+      },
+      "me@gmail.example.com",
+      "tok",
+    );
+    expect(data.signInCode).toBe("482910");
+  });
+
+  it("finds no sign-in code in encrypted mail", () => {
+    const data = notificationData(
+      {
+        id: "m",
+        threadId: "t",
+        snippet: "-----BEGIN PGP MESSAGE----- code 482910",
+        payload: { headers: [{ name: "Subject", value: "Your code 482910" }] },
+      },
+      "me@gmail.example.com",
+      "tok",
+    );
+    expect(data.signInCode).toBe("");
   });
 
   it("clips long snippets", () => {

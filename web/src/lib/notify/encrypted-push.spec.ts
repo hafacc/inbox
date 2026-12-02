@@ -19,6 +19,7 @@ const payload: PushPayload = {
   account: bob.address,
   actionToken: "",
   sentAt: "1",
+  signInCode: "",
   encrypted: true,
 };
 

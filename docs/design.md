@@ -1274,7 +1274,32 @@ the web, Reply focuses an open app tab and opens the thread there, else opens a 
 `/?thread=<id>&answer=<reply|replyAll>&message=<id>` (the app drops `answer` and `message` from the
 address once read); then, on both platforms, the composer waits up to 5 s for the notified
 message to show in the thread, so it doesn't answer an older saved copy, and answers the thread
-as it is after that. Android groups new mail and reminders apart (each its own channel and
+as it is after that.
+
+**Sign-in codes.** When new mail carries a sign-in or verification code, the push says so
+(`signInCode`, the code without separators). Only the server looks for codes: `notificationData`
+finds it with `signInCode` in `shared/src/sign-in-code.ts` (fixtures in
+`shared/testdata/sign-in-code-fixtures.json`), and the apps read `signInCode` from the push. It
+reads the subject and the clipped text the push already carries, with no AI: 4–8 ASCII digits
+(also as two equal halves split by a hyphen or a space, "123-456"), or 4–8 ASCII letters and
+digits in one case with at least one digit, standing alone within 80 characters of a word that
+says it's a code: "code", "passcode", "verification", "one-time", "OTP", "2FA", "PIN" (capitals
+only), "two-factor" and the like, or a common word for it in Spanish, Portuguese, French,
+German, Italian, Dutch, Polish, Russian, Japanese, Chinese or Korean ("código", "codice",
+"Bestätigungscode", "verificatiecode", "код", "認証コード", "验证码", "인증번호", …). "Sign in",
+"log in", "login", "verify" and "confirmation code" also count, but alone only within 20
+characters, since "Sign in to …" ends most account mail. The nearest wins. Years, prices,
+numbers with units or counted things ("1234 visitors"), parts of phone numbers, times, dates,
+decimals, numbers labeled as an order, account, payment, trip, policy, reference or the like,
+zip codes and street numbers, and promo, zip or booking codes don't count, and encrypted mail
+never has one. On Android the notification gets
+"Copy 123456" in Snooze's place (three buttons fit; a code goes stale in minutes), then Done and
+Reply. Copy puts the code on the clipboard marked sensitive, then, with the app closed or not,
+marks the thread done exactly as Done does, and the notification goes. A browser can't copy from
+a notification, so on the web the title shows the code before the sender ("Code 123456 · Ana");
+Done and Reply stay as they are.
+
+Android groups new mail and reminders apart (each its own channel and
 summary). While the app is on screen it refreshes instead of notifying. Gmail's watch only reports changes that touch
 `INBOX`; other changes are read from history at the next push.
 

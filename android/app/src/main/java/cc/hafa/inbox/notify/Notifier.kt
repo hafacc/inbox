@@ -60,6 +60,12 @@ object Notifier {
     /** Intent extra naming the notified message the answer waits for, absent for none. */
     const val EXTRA_MESSAGE_ID = "messageId"
 
+    /** Intent extra with the sign-in code Copy copies. */
+    const val EXTRA_CODE = "code"
+
+    /** Intent extra saying whether Copy also marks the thread done. */
+    const val EXTRA_DONE = "done"
+
     /** Intent extra with the time Snooze snoozes to, epoch milliseconds. */
     const val EXTRA_SNOOZE_AT = "snoozeAt"
 
@@ -140,7 +146,9 @@ object Notifier {
 
     /**
      * Post the notification for a push, with Done, Snooze (until [snoozeAt], when there is one) and
-     * Reply or Reply all ([reply]), which opens the thread with that answer in the composer.
+     * Reply or Reply all ([reply]), which opens the thread with that answer in the composer. A push
+     * carrying a sign-in code gets "Copy <code>" in Snooze's place, which copies it and marks the
+     * thread done.
      */
     fun show(context: Context, payload: PushPayload, snoozeAt: Long?, reply: ComposeKind) =
         showThread(context, payload.threadId, payload.messageId, notificationContent(payload), CHANNEL_ID, MAIL_GROUP, snoozeAt, reply)
@@ -174,10 +182,15 @@ object Notifier {
         if (!allowed(context)) return
         ensureChannel(context)
         val builder = base(context, content, openIntent(context, threadId), channel)
+        val code = content.signInCode
+        if (code.isNotEmpty()) {
+            builder.addAction(0, "Copy $code", NotificationActions.copyPendingIntent(context, threadId, code, content.canDone))
+        }
         if (content.canDone) {
             builder.addAction(0, "Done", NotificationActions.donePendingIntent(context, threadId))
         }
-        snoozeAt?.let { at ->
+        // Android shows three buttons; a sign-in code goes stale in minutes, so Copy takes Snooze's place.
+        snoozeAt?.takeIf { code.isEmpty() }?.let { at ->
             builder.addAction(0, snoozeActionLabel(at, Instant.now(), ZoneId.systemDefault()), NotificationActions.snoozePendingIntent(context, threadId, at))
         }
         builder.addAction(0, if (reply == ComposeKind.REPLY_ALL) "Reply all" else "Reply", openIntent(context, threadId, reply, messageId))

@@ -68,7 +68,8 @@
     "./compose-park": "./src/compose-park.ts",
     "./mime": "./src/mime.ts",
     "./initials": "./src/initials.ts",
-    "./join-keys": "./src/join-keys.ts"
+    "./join-keys": "./src/join-keys.ts",
+    "./sign-in-code": "./src/sign-in-code.ts"
   },
   "scripts": {
     "test": "bun test",

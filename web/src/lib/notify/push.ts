@@ -15,6 +15,8 @@ export type PushPayload = {
   account: string;
   actionToken: string;
   sentAt: string;
+  // The sign-in code the server found in the subject and text, without separators; empty when none.
+  signInCode: string;
   // OpenPGP-encrypted: subject and snippet are empty, and the device decrypts the message to fill them.
   encrypted: boolean;
 };
@@ -81,6 +83,7 @@ const PAYLOAD_KEYS = [
   "account",
   "actionToken",
   "sentAt",
+  "signInCode",
 ] as const;
 
 /** Read a push message body: FCM wraps the data under `data`. Null when it isn't ours. */
@@ -108,7 +111,8 @@ export function parsePush(body: unknown): PushPayload | null {
 
 /**
  * Build the notification for a push, with as many buttons as the platform shows; icons come from
- * `scope`, the app's base URL, and the reply button starts `answer`.
+ * `scope`, the app's base URL, and the reply button starts `answer`. A browser can't copy from a
+ * notification, so a sign-in code shows in the title, before the sender.
  */
 export function notificationContent(
   payload: PushPayload,
@@ -127,7 +131,9 @@ export function notificationContent(
     { action: answer, title: answer === "replyAll" ? "Reply all" : "Reply" },
   ];
   return {
-    title: sender,
+    title: payload.signInCode
+      ? `Code ${payload.signInCode} · ${sender}`
+      : sender,
     options: {
       body,
       icon: new URL("icon-192.png", scope).href,
