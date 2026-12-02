@@ -77,6 +77,6 @@
   "dependencies": {
     "hash-wasm": "^4.13.0",
     "ical.js": "^2.2.1",
-    "openpgp": "^6.3.2"
+    "openpgp": "^6.3.3"
   }
 }
