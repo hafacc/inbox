@@ -100,6 +100,7 @@ import {
   type NewLabelChange,
   replay,
 } from "@inbox/shared/offline-queue";
+import { savedListLabels } from "@inbox/shared/offline-sync";
 import {
   draftThreadCount,
   type GmailDraftRef,
@@ -244,12 +245,7 @@ import { LABEL_COLORS, labelDot } from "./labels";
 import type { Row, SectionEntry, SectionModel } from "./list-model";
 import { missingThreadIds } from "./list-status";
 import { ListMenus } from "./menu-layer";
-import {
-  idbOfflineStore,
-  OfflineCopy,
-  savedListLabels,
-  webLock,
-} from "./offline-copy";
+import { idbOfflineStore, OfflineCopy, webLock } from "./offline-copy";
 import {
   afterPaint,
   openFrom,

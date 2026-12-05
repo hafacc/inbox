@@ -1,6 +1,13 @@
 // How a device's saved copy syncs with Gmail: from its own history id when it has one, otherwise
-// by a full rebuild, and when that id moves on. Android :core mail/OfflineSync.kt is the same; both
-// run shared/testdata/offline-sync-fixtures.json.
+// by a full rebuild, and when that id moves on, and which lists the filled copy answers. Android
+// :core mail/OfflineSync.kt and InboxCore List/OfflineSync.swift are the same; all run
+// shared/testdata/offline-sync-fixtures.json.
+
+import { PINNED_LABEL } from "./arrival-bundles";
+import { FOCUS_QUERY } from "./focus";
+import { compareHistoryIds } from "./wake";
+
+const INBOX = "INBOX";
 
 /** How a sync brings the saved copy up to date. */
 export type SyncMode =
@@ -75,4 +82,55 @@ export function syncAfter(before: SyncState, run: SyncRun): SyncState {
 /** Whether a rebuild may drop saved threads it didn't list: only once every list page came back. */
 export function dropsUnlisted(run: Pick<SyncRun, "mode" | "listed">): boolean {
   return run.mode === "rebuild" && run.listed;
+}
+
+// Whether history id `historyId` is past `reached`; an unreadable one isn't.
+function newerThan(historyId: string, reached: string): boolean {
+  try {
+    return compareHistoryIds(historyId, reached) > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The state the saved copy keeps after `run` ({@link syncAfter}), holding on to a history id newer
+ * than the one the run reached: a rebuild reaches the id from its start, and history syncs running
+ * beside it may have moved past that.
+ */
+export function settledState(before: SyncState, run: SyncRun): SyncState {
+  const after = syncAfter(before, run);
+  const kept = before.historyId;
+  const reached = after.historyId;
+  return kept !== null && reached !== null && newerThan(kept, reached)
+    ? { ...after, historyId: kept }
+    : after;
+}
+
+/** The parts of a thread list's request that say whether the saved copy can answer it. */
+export type SavedListRequest = {
+  /** labels every thread must have */
+  labelIds?: readonly string[];
+  /** Gmail search query */
+  q?: string | null;
+  /** whether spam and trash are searched too */
+  includeSpamTrash?: boolean;
+};
+
+/**
+ * The labels a list of the inbox's own threads asks for, when the filled saved copy can answer it:
+ * the inbox, a bundle (INBOX and its label), pinned (INBOX and STARRED), and focus mode's query.
+ * Its query may only leave bundles out (`-label:`, `-category:`), which the inbox's rows do anyway,
+ * or ask for pinned mail (`is:starred`, as STARRED). Null for any other list.
+ */
+export function savedListLabels(request: SavedListRequest): string[] | null {
+  const labels = request.labelIds ?? [];
+  if (!labels.includes(INBOX) || request.includeSpamTrash) return null;
+  const extra: string[] = [];
+  for (const term of (request.q ?? "").split(/\s+/)) {
+    if (term === "" || /^-(label|category):/.test(term)) continue;
+    if (term === FOCUS_QUERY) extra.push(PINNED_LABEL);
+    else return null;
+  }
+  return [...new Set([...labels, ...extra])];
 }

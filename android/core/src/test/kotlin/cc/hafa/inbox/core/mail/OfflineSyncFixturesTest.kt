@@ -1,5 +1,6 @@
 package cc.hafa.inbox.core.mail
 
+import cc.hafa.inbox.core.gmail.ListOptions
 import cc.hafa.inbox.core.testing.Fixtures
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -46,6 +47,27 @@ class OfflineSyncFixturesTest {
         for (case in cases("dropsUnlisted")) {
             val run = case["run"] as Map<*, *>
             assertEquals(case["name"] as String, case["expect"], dropsUnlisted(mode(run["mode"]), run["listed"] as Boolean))
+        }
+    }
+
+    @Test
+    fun settled() {
+        for (case in cases("settled")) {
+            val run = case["run"] as Map<*, *>
+            val syncRun = SyncRun(mode(run["mode"]), run["listed"] as Boolean, run["read"] as Boolean, run["reached"] as String?)
+            assertEquals(case["name"] as String, state(case["expect"]), settledState(state(case["before"]), syncRun))
+        }
+    }
+
+    @Test
+    fun savedListLabels() {
+        for (case in cases("savedListLabels")) {
+            val options = ListOptions(
+                labelIds = (case["labelIds"] as List<*>).map { it as String },
+                query = case["query"] as String?,
+                includeSpamTrash = case["includeSpamTrash"] as Boolean,
+            )
+            assertEquals(case["name"] as String, case["expect"], savedListLabels(options))
         }
     }
 }

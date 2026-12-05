@@ -188,5 +188,262 @@
       },
       "expect": false
     }
+  ],
+  "settled": [
+    {
+      "name": "a rebuild keeps the newer id a history sync beside it reached",
+      "before": {
+        "historyId": "120",
+        "filled": true
+      },
+      "run": {
+        "mode": "rebuild",
+        "listed": true,
+        "read": true,
+        "reached": "100"
+      },
+      "expect": {
+        "historyId": "120",
+        "filled": true
+      }
+    },
+    {
+      "name": "a rebuild after an expired id moves to the id it reached",
+      "before": {
+        "historyId": "5",
+        "filled": true
+      },
+      "run": {
+        "mode": "rebuild",
+        "listed": true,
+        "read": true,
+        "reached": "100"
+      },
+      "expect": {
+        "historyId": "100",
+        "filled": true
+      }
+    },
+    {
+      "name": "the first fill is filled at the id it reached",
+      "before": {
+        "historyId": null,
+        "filled": false
+      },
+      "run": {
+        "mode": "rebuild",
+        "listed": true,
+        "read": true,
+        "reached": "100"
+      },
+      "expect": {
+        "historyId": "100",
+        "filled": true
+      }
+    },
+    {
+      "name": "a first fill that reached an older id than a sync beside it keeps the newer one and is filled",
+      "before": {
+        "historyId": "120",
+        "filled": false
+      },
+      "run": {
+        "mode": "rebuild",
+        "listed": true,
+        "read": true,
+        "reached": "100"
+      },
+      "expect": {
+        "historyId": "120",
+        "filled": true
+      }
+    },
+    {
+      "name": "a whole history sync moves the id on",
+      "before": {
+        "historyId": "120",
+        "filled": true
+      },
+      "run": {
+        "mode": "incremental",
+        "listed": true,
+        "read": true,
+        "reached": "130"
+      },
+      "expect": {
+        "historyId": "130",
+        "filled": true
+      }
+    },
+    {
+      "name": "a sync cut short changes nothing",
+      "before": {
+        "historyId": "120",
+        "filled": true
+      },
+      "run": {
+        "mode": "incremental",
+        "listed": false,
+        "read": true,
+        "reached": "130"
+      },
+      "expect": {
+        "historyId": "120",
+        "filled": true
+      }
+    },
+    {
+      "name": "ids compare as numbers, not text",
+      "before": {
+        "historyId": "99",
+        "filled": true
+      },
+      "run": {
+        "mode": "rebuild",
+        "listed": true,
+        "read": true,
+        "reached": "100"
+      },
+      "expect": {
+        "historyId": "100",
+        "filled": true
+      }
+    },
+    {
+      "name": "ids too long for a double still compare",
+      "before": {
+        "historyId": "12345678901234567891",
+        "filled": true
+      },
+      "run": {
+        "mode": "rebuild",
+        "listed": true,
+        "read": true,
+        "reached": "12345678901234567890"
+      },
+      "expect": {
+        "historyId": "12345678901234567891",
+        "filled": true
+      }
+    }
+  ],
+  "savedListLabels": [
+    {
+      "name": "the inbox",
+      "labelIds": [
+        "INBOX"
+      ],
+      "query": null,
+      "includeSpamTrash": false,
+      "expect": [
+        "INBOX"
+      ]
+    },
+    {
+      "name": "a bundle",
+      "labelIds": [
+        "INBOX",
+        "CATEGORY_PROMOTIONS"
+      ],
+      "query": "",
+      "includeSpamTrash": false,
+      "expect": [
+        "INBOX",
+        "CATEGORY_PROMOTIONS"
+      ]
+    },
+    {
+      "name": "pinned",
+      "labelIds": [
+        "INBOX",
+        "STARRED"
+      ],
+      "query": null,
+      "includeSpamTrash": false,
+      "expect": [
+        "INBOX",
+        "STARRED"
+      ]
+    },
+    {
+      "name": "focus mode asks for pinned mail",
+      "labelIds": [
+        "INBOX"
+      ],
+      "query": "is:starred",
+      "includeSpamTrash": false,
+      "expect": [
+        "INBOX",
+        "STARRED"
+      ]
+    },
+    {
+      "name": "pinned with focus mode's query names STARRED once",
+      "labelIds": [
+        "INBOX",
+        "STARRED"
+      ],
+      "query": "is:starred",
+      "includeSpamTrash": false,
+      "expect": [
+        "INBOX",
+        "STARRED"
+      ]
+    },
+    {
+      "name": "a query may leave bundles out, with any spacing",
+      "labelIds": [
+        "INBOX"
+      ],
+      "query": "  -label:Receipts  -category:social is:starred ",
+      "includeSpamTrash": false,
+      "expect": [
+        "INBOX",
+        "STARRED"
+      ]
+    },
+    {
+      "name": "another label's list asks Gmail",
+      "labelIds": [
+        "SENT"
+      ],
+      "query": null,
+      "includeSpamTrash": false,
+      "expect": null
+    },
+    {
+      "name": "spam and trash ask Gmail",
+      "labelIds": [
+        "INBOX"
+      ],
+      "query": null,
+      "includeSpamTrash": true,
+      "expect": null
+    },
+    {
+      "name": "any other query term asks Gmail",
+      "labelIds": [
+        "INBOX"
+      ],
+      "query": "from:ada",
+      "includeSpamTrash": false,
+      "expect": null
+    },
+    {
+      "name": "a query term is matched exactly",
+      "labelIds": [
+        "INBOX"
+      ],
+      "query": "IS:STARRED",
+      "includeSpamTrash": false,
+      "expect": null
+    },
+    {
+      "name": "in:inbox with no label asks Gmail",
+      "labelIds": [],
+      "query": "in:inbox",
+      "includeSpamTrash": false,
+      "expect": null
+    }
   ]
 }

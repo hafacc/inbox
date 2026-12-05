@@ -7,6 +7,8 @@ import {
   type SyncMode,
   type SyncRun,
   type SyncState,
+  savedListLabels,
+  settledState,
   syncAfter,
   syncMode,
 } from "./offline-sync";
@@ -28,6 +30,19 @@ type Fixtures = {
     name: string;
     run: Pick<SyncRun, "mode" | "listed">;
     expect: boolean;
+  }[];
+  settled: {
+    name: string;
+    before: SyncState;
+    run: SyncRun;
+    expect: SyncState;
+  }[];
+  savedListLabels: {
+    name: string;
+    labelIds: string[];
+    query: string | null;
+    includeSpamTrash: boolean;
+    expect: string[] | null;
   }[];
 };
 
@@ -59,5 +74,27 @@ describe("syncAfter", () => {
 describe("dropsUnlisted", () => {
   for (const { name, run, expect: expected } of fixtures.dropsUnlisted) {
     test(name, () => expect(dropsUnlisted(run)).toBe(expected));
+  }
+});
+
+describe("settledState", () => {
+  for (const { name, before, run, expect: expected } of fixtures.settled) {
+    test(name, () => expect(settledState(before, run)).toEqual(expected));
+  }
+});
+
+describe("savedListLabels", () => {
+  for (const {
+    name,
+    labelIds,
+    query,
+    includeSpamTrash,
+    expect: expected,
+  } of fixtures.savedListLabels) {
+    test(name, () =>
+      expect(savedListLabels({ labelIds, q: query, includeSpamTrash })).toEqual(
+        expected,
+      ),
+    );
   }
 });

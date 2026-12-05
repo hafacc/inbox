@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { SavedMessages } from "@inbox/shared/history-apply";
 import { ENCRYPTED_MAIL_QUERY } from "@inbox/shared/offline-set";
 import { FetchFailedError, GmailError } from "./gmail/client";
@@ -13,7 +13,6 @@ import {
   type OfflineHost,
   type OfflineLock,
   type SavedThread,
-  savedListLabels,
   savedThread,
 } from "./offline-copy";
 
@@ -173,38 +172,6 @@ test("with no days, new mail out of the inbox is saved only when encrypted", asy
   expect(reads).toEqual(["p:metadata", "e:metadata", "e:full"]);
   expect(saved).toEqual(["e"]);
   expect(meta.get("offlineHistoryId")).toBe("120");
-});
-
-describe("savedListLabels", () => {
-  test("the inbox, leaving bundles out", () => {
-    expect(
-      savedListLabels({
-        labelIds: ["INBOX"],
-        q: "-label:news -category:social",
-      }),
-    ).toEqual(["INBOX"]);
-  });
-  test("a bundle and pinned", () => {
-    expect(savedListLabels({ labelIds: ["INBOX", "Label_1"] })).toEqual([
-      "INBOX",
-      "Label_1",
-    ]);
-    expect(savedListLabels({ labelIds: ["INBOX", "STARRED"] })).toEqual([
-      "INBOX",
-      "STARRED",
-    ]);
-  });
-  test("focus mode", () => {
-    expect(savedListLabels({ labelIds: ["INBOX"], q: "is:starred" })).toEqual([
-      "INBOX",
-      "STARRED",
-    ]);
-  });
-  test("other lists aren't answered", () => {
-    expect(savedListLabels({ labelIds: ["SENT"] })).toBeNull();
-    expect(savedListLabels({ labelIds: ["INBOX"], q: "from:x" })).toBeNull();
-    expect(savedListLabels({ q: "in:inbox" })).toBeNull();
-  });
 });
 
 test("a record keeps each message's labels and the newest date", () => {
@@ -555,6 +522,39 @@ test("history syncs while a rebuild runs", async () => {
   expect(await copy.sync()).not.toBeNull();
   finishList();
   await rebuilt;
+});
+
+test("a rebuild keeps the newer id a history sync beside it reached", async () => {
+  let finishList = () => {};
+  const listing = new Promise<void>((resolve) => {
+    finishList = resolve;
+  });
+  const { copy, meta, rebuilt } = fake(
+    {
+      getProfile: async () => ({ emailAddress: "a@b.c", historyId: "110" }),
+      listHistory: async () => ({ historyId: "120", history: [] }),
+      listThreads: async () => {
+        await listing;
+        return {};
+      },
+    },
+    { meta: { offlineHistoryId: "100", offlineFilled: true, offlineDays: 10 } },
+  );
+  await copy.setDays(20);
+  // A history sync settles while the rebuild still lists.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(await copy.sync()).not.toBeNull();
+  for (
+    let tick = 0;
+    tick < 50 && meta.get("offlineHistoryId") !== "120";
+    tick += 1
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  expect(meta.get("offlineHistoryId")).toBe("120");
+  finishList();
+  await rebuilt;
+  expect(meta.get("offlineHistoryId")).toBe("120");
 });
 
 test("an id Gmail no longer knows rebuilds", async () => {
