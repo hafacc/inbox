@@ -68,7 +68,8 @@ without `deleted`, so the import copies one as deleted.
 ### inbox
 
 - Firebase project `hafa-inbox`. Sign-in through the `signIn` function: Google code with Gmail
-  scopes → Firebase custom token, uid `google:<Google account id>`.
+  scopes → Google id token for Firebase's Google sign-in, landing on the account linked to the
+  Google account (uid `google:<Google account id>` unless latr's sign-in made it first).
 - Thread snoozes are local wall times with no zone, latr's format and rule; each device decides
   when one ends. Its learned snooze menu is latr's, ported, with its own counts in
   `users/{uid}/meta/snoozeStats` (the same format as latr's `snoozeVotes`).

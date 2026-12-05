@@ -41,6 +41,7 @@
   // What the server stores, as docs/privacy.md's "Removing your data" lists it.
   const REMOVED = [
     "Your settings, label settings, snooze times and todos",
+    "Your todos in latr, which signs in to the same account",
     "Scheduled sends, which are canceled; their drafts stay in Gmail",
     "Push tokens and the conversations notifications point to",
     "Your encryption keys and your published public key",

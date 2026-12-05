@@ -25,7 +25,7 @@ separate app with its own Firebase project.
 |---|---|---|
 | Web app | SvelteKit static build on GitHub Pages at `inbox.hafa.cc` | UI, local cache (IndexedDB), offline queue, service worker |
 | Android app | Kotlin + Compose, `:core` + `:app` | UI, local cache (Room), offline queue (WorkManager), FCM |
-| Firebase Auth | Firebase (custom tokens from `signIn`, so no auth domain or hosting) | uid |
+| Firebase Auth | Firebase (Google sign-in with the id token `signIn` returns, so no auth domain or hosting) | uid |
 | Firestore | Firebase (Blaze) | App state listed above, offline-synced to both clients |
 | Cloud Functions v2 | Firebase (Blaze) | Token exchange, address claims, Gmail change handler, timers, sending, unsubscribe |
 | Cloud Tasks | Google Cloud | One task per scheduled send, and the @hafa.cc setup checks |
@@ -56,9 +56,22 @@ Scopes:
 
 Sign-in flow: the client asks Google for an authorization **code** with offline access (web: Google
 Identity Services code client; Android: `AuthorizationClient` with `requestOfflineAccess`). The
-`signIn` function swaps it for a refresh token, encrypts it with KMS, and stores it in
-`private/{uid}`, creates or finds the Firebase user (uid `google:<sub>`) and returns a Firebase
-custom token, so the same Google prompt also signs the user in. Clients then call `gmailToken` for an access token (cached until expiry) and use it
+`signIn` function swaps it for a refresh token (with the `openid` scope, also an id token issued to
+the Web client), encrypts the refresh token with KMS, and stores it in `private/{uid}`, finds or
+creates the Firebase user and links it to the Google account, then returns Google's id and access
+tokens. The client signs in to Firebase with them (`signInWithCredential` with
+`GoogleAuthProvider.credential`), so the same Google prompt also signs the user in, and Firebase's
+Google sign-in lands on the account `signIn` just set up, by its Google link. The user is the
+account already linked to the Google account (`getUserByProviderUid("google.com", sub)`), which
+may be one latr's Google sign-in made with a uid of its own; else it is `google:<sub>`, created if
+needed and then linked to the Google account (a separate `updateUser` with `providerToLink`, as
+`createUser` ignores it). An account already linked isn't linked again, as that would rewrite the
+link's email. A link Firebase refuses because another account took the Google account in the
+meantime (`FEDERATED_USER_ID_ALREADY_LINKED`) fails the sign-in with `aborted`, as Firebase would
+land on that other account; the next try finds it. latr's own Firebase Google sign-in lands on the
+same account, so latr shares the account and its data, and deleting the account also deletes
+latr's todos. Clients then call
+`gmailToken` for an access token (cached until expiry) and use it
 against Gmail, People and Calendar directly. One consent covers both clients and the server.
 
 **Pacing.** Gmail limits each user's calls per second and at once, so each device paces its own
