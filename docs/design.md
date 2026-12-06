@@ -280,8 +280,9 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
   stopped left the menu sooner. Quick-time counts (`tod`) fade over 21 days. Counts are saved scaled,
   so each vote is one `increment()`: a vote cast at `at` adds 2^((at − 2026-01-01 UTC) / half-life),
   and the live count is the saved one times 2^(−(now − 2026-01-01 UTC) / half-life). Set counts live
-  in `setsV2`; latr's apps still read and write `sets` with the earlier rule, so until latr moves to
-  `setsV2` mail and todos share quick times, the last custom time and picks, but not set counts.
+  in `setsV2`, which latr's apps read and write with the same half-lives and scaling, so mail and
+  todos share set counts, quick times, the last custom time and picks. The older `sets` field, from
+  the earlier rule, is no longer read or written by either app.
 - **Pin:** Gmail's star (`STARRED`), so pins and stars are the same thing everywhere. Pinned threads
   stay put through "Done all". Pins (threads' and todos') show in the theme's accent color.
 - **Important:** Gmail's own `IMPORTANT` label, shown as a small marker in the theme's accent color by the sender and set

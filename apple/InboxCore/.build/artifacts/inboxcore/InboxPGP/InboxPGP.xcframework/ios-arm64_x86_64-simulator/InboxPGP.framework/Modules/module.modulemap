@@ -1,0 +1,8 @@
+framework module "InboxPGP" {
+	header "ref.h"
+    header "Inboxpgp.objc.h"
+    header "Universe.objc.h"
+    header "InboxPGP.h"
+
+    export *
+}

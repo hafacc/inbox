@@ -1,0 +1,49 @@
+{
+  "object" : {
+    "artifacts" : [
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "inboxcore",
+          "kind" : "root",
+          "location" : "/Users/erk/projects/inbox/apple/InboxCore",
+          "name" : "InboxCore"
+        },
+        "path" : "/Users/erk/projects/inbox/apple/InboxCore/.build/artifacts/inboxcore/InboxPGP/InboxPGP.xcframework",
+        "source" : {
+          "checksum" : "dcd630a0c91812d42355c0fc37221a534929961ad0e4e7e45e8c601f033ba253",
+          "type" : "remote",
+          "url" : "https://github.com/hafacc/inbox/releases/download/pgp-cc1cdcb/InboxPGP.xcframework.zip"
+        },
+        "targetName" : "InboxPGP"
+      }
+    ],
+    "dependencies" : [
+      {
+        "basedOn" : null,
+        "packageRef" : {
+          "identity" : "swiftsoup",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/scinfu/SwiftSoup.git",
+          "name" : "SwiftSoup"
+        },
+        "state" : {
+          "checkoutState" : {
+            "revision" : "83ccafb50878ed7ea8886f4a3b107fa4caece252",
+            "version" : "2.14.5"
+          },
+          "name" : "sourceControlCheckout"
+        },
+        "subpath" : "SwiftSoup"
+      }
+    ],
+    "prebuilts" : [
+
+    ]
+  },
+  "version" : 7
+}

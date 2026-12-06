@@ -14,7 +14,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // A user's shared counts are saved scaled up by how late each vote was cast, doubling every half-life from this instant, so a vote is a plain addition and no time is saved. Doubles overflow about 59 years on.
 export const VOTE_EPOCH = Date.UTC(2026, 0, 1);
 
-// The field of the shared counts doc holding set counts. `sets` holds counts scaled by an earlier half-life rule, which latr's apps still write and nothing here reads.
+// The field of the shared counts doc holding set counts, which latr's apps share with the same scaling. The older `sets` field, from an earlier half-life rule, is no longer read or written.
 export const SHARED_SETS_FIELD = "setsV2";
 
 // Amounts to add to the shared counts, in their scaled units.
