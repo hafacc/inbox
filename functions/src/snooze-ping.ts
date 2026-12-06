@@ -2,6 +2,7 @@ import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { userDoc } from "./admin.js";
 import { isStaleEvent } from "./config.js";
 import { sendFcm } from "./deps.js";
+import { deviceDocs, inboxTokens } from "./lib/devices.js";
 import { staleTokens } from "./lib/notification.js";
 import {
   dropWaits,
@@ -20,23 +21,31 @@ function snoozeUntilOf(
 
 // Reads the one `meta/snoozeWaits` doc, pings the phones `phonesToPing` names, and drops the entries
 // of phones whose device doc is gone or whose token FCM refuses, so the 10 entries the rules allow
-// aren't held by phones that left.
+// aren't held by phones that left. A thread's change pings no latr phone (`inboxTokens`): those wait on
+// todos only.
 async function ping(
   uid: string,
   itemId: string,
   snoozeUntil: string | null,
   time: string,
+  item: "thread" | "todo",
 ): Promise<void> {
   const waitsRef = userDoc(uid).collection("meta").doc("snoozeWaits");
   const waits = readWaits((await waitsRef.get()).data());
   if (waits.size === 0) return;
-  const devices = await userDoc(uid).collection("devices").get();
+  const devices = deviceDocs(await userDoc(uid).collection("devices").get());
   const gone = orphanWaits(
     waits,
-    devices.docs.map((entry) => entry.id),
+    devices.map((device) => device.token),
   );
   for (const token of gone) waits.delete(token);
-  const tokens = phonesToPing(waits, itemId, snoozeUntil, Date.parse(time));
+  const inbox = new Set(inboxTokens(devices));
+  const tokens = phonesToPing(
+    waits,
+    itemId,
+    snoozeUntil,
+    Date.parse(time),
+  ).filter((token) => item === "todo" || inbox.has(token));
   const stale =
     tokens.length === 0
       ? []
@@ -65,6 +74,7 @@ export const snoozePing = onDocumentWritten(
       event.params.threadId,
       snoozeUntil,
       event.time,
+      "thread",
     );
   },
 );
@@ -85,6 +95,7 @@ export const todoSnoozePing = onDocumentWritten(
       todoItemId(event.params.todoId),
       snoozeUntil,
       event.time,
+      "todo",
     );
   },
 );

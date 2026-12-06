@@ -95,9 +95,9 @@ export interface Store {
   notifyPrefs(uid: string): Promise<NotifyPrefs>;
   /** The text of the thread's email todo, or null when it has none. */
   emailTodoText(uid: string, threadId: string): Promise<string | null>;
-  /** FCM tokens of a user's devices. */
+  /** FCM tokens of a user's devices running inbox's apps (not latr's phones). */
   deviceTokens(uid: string): Promise<string[]>;
-  /** FCM tokens of a user's Android devices. */
+  /** FCM tokens of a user's Android devices running inbox's app (not latr's). */
   androidTokens(uid: string): Promise<string[]>;
   /** Forget devices FCM no longer knows. */
   removeDevices(uid: string, tokens: readonly string[]): Promise<void>;
