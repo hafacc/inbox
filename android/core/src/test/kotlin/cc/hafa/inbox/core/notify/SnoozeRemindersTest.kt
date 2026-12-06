@@ -19,6 +19,17 @@ class SnoozeRemindersTest {
     )
 
     @Test
+    fun `a retry keeps a sooner alarm ahead but ignores one already due`() {
+        val retry = 15 * 60_000L
+        assertEquals(nine + retry, retryAt(Long.MAX_VALUE, nine, retry))
+        assertEquals(nine + 60_000L, retryAt(nine + 60_000L, nine, retry))
+        assertEquals(nine + retry, retryAt(nine + hour, nine, retry))
+        // The alarm that just went off was the last retry: two failed reads in a row.
+        assertEquals(nine + retry, retryAt(nine, nine, retry))
+        assertEquals(nine + retry, retryAt(nine - 3_000L, nine, retry))
+    }
+
+    @Test
     fun `notifies what ended since the last check and waits on the earliest still ahead`() {
         val before = SnoozeEnd("before", "2026-11-12T07:00:00")
         val ended = SnoozeEnd("ended", "2026-11-12T08:30:00")

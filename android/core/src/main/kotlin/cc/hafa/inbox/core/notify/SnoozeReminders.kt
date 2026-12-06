@@ -64,6 +64,14 @@ fun checkSnoozes(ends: List<SnoozeEnd>, since: LastCheck?, now: Long, zone: Zone
     return SnoozeCheck(ended.sortedWith(order), ends.filter { it.endsAt(zone) > now }.minWithOrNull(order))
 }
 
+/**
+ * When a check that couldn't finish runs again: [retryMs] after [now], or at the alarm already set
+ * ([alarmAt]) if sooner. An alarm at or before [now] is ignored: it is the one that just went off,
+ * often the last retry, and setting it again would run the check over and over.
+ */
+fun retryAt(alarmAt: Long, now: Long, retryMs: Long): Long =
+    if (alarmAt > now) minOf(alarmAt, now + retryMs) else now + retryMs
+
 /** The phone's notification for a snooze that ended, from the thread as last seen ([thread], null when unknown). */
 fun snoozeEndedPayload(snooze: SnoozeEnd, thread: ThreadSummary?, zone: ZoneId): PushPayload {
     val encrypted = thread?.encrypted == true
