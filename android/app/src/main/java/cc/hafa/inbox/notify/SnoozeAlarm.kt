@@ -20,6 +20,7 @@ import cc.hafa.inbox.core.mail.isLocalIso
 import cc.hafa.inbox.core.notify.LastCheck
 import cc.hafa.inbox.core.notify.SnoozeEnd
 import cc.hafa.inbox.core.notify.checkSnoozes
+import cc.hafa.inbox.core.notify.retryAt
 import cc.hafa.inbox.core.notify.snoozeEndedPayload
 import cc.hafa.inbox.core.notify.todoIdOf
 import cc.hafa.inbox.core.notify.todoSnoozeEnd
@@ -109,10 +110,9 @@ object SnoozeAlarm {
         }
     }
 
-    // A check that couldn't finish runs again in RETRY_MS, or at the alarm already set if sooner.
+    // A check that couldn't finish runs again in RETRY_MS, or at the alarm already set if sooner and still ahead.
     private fun scheduleRetry(context: Context, now: Long) {
-        val next = prefs(context).getLong(NEXT_KEY, Long.MAX_VALUE)
-        schedule(context, minOf(next, now + RETRY_MS))
+        schedule(context, retryAt(prefs(context).getLong(NEXT_KEY, Long.MAX_VALUE), now, RETRY_MS))
     }
 
     private fun lastCheck(context: Context): LastCheck? {
