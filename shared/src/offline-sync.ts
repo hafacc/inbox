@@ -107,6 +107,21 @@ export function settledState(before: SyncState, run: SyncRun): SyncState {
     : after;
 }
 
+/**
+ * Whether a thread read whole at history id `read` may replace its saved record at `saved` (null:
+ * none saved): not when the saved one is newer, as a history sync updated it while the read was
+ * out. An id that isn't a decimal number on either side lets it replace.
+ */
+export function replacesSaved(saved: string | null, read: string): boolean {
+  const decimal = /^\d+$/;
+  return (
+    saved === null ||
+    !decimal.test(saved) ||
+    !decimal.test(read) ||
+    !newerThan(saved, read)
+  );
+}
+
 /** The parts of a thread list's request that say whether the saved copy can answer it. */
 export type SavedListRequest = {
   /** labels every thread must have */

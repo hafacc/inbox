@@ -104,6 +104,16 @@ fun settledState(before: SyncState, run: SyncRun): SyncState {
     return if (kept != null && reached != null && newerThan(kept, reached)) after.copy(historyId = kept) else after
 }
 
+private val DECIMAL = Regex("\\d+")
+
+/**
+ * Whether a thread read whole at history id [read] may replace its saved record at [saved] (null:
+ * none saved): not when the saved one is newer, as a history sync updated it while the read was
+ * out. An id that isn't a decimal number on either side lets it replace.
+ */
+fun replacesSaved(saved: String?, read: String): Boolean =
+    saved == null || !DECIMAL.matches(saved) || !DECIMAL.matches(read) || !newerThan(saved, read)
+
 /**
  * The labels a list of the inbox's own threads asks for, when the filled saved copy can answer it:
  * the inbox, a bundle, pinned, and focus mode's query. Its query may only leave bundles out

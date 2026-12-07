@@ -60,6 +60,13 @@ class OfflineSyncFixturesTest {
     }
 
     @Test
+    fun replacesSaved() {
+        for (case in cases("replacesSaved")) {
+            assertEquals(case["name"] as String, case["expect"], replacesSaved(case["saved"] as String?, case["read"] as String))
+        }
+    }
+
+    @Test
     fun savedListLabels() {
         for (case in cases("savedListLabels")) {
             val options = ListOptions(

@@ -4,6 +4,7 @@ import {
   afterHistory,
   dropsUnlisted,
   type HistoryRead,
+  replacesSaved,
   type SyncMode,
   type SyncRun,
   type SyncState,
@@ -36,6 +37,12 @@ type Fixtures = {
     before: SyncState;
     run: SyncRun;
     expect: SyncState;
+  }[];
+  replacesSaved: {
+    name: string;
+    saved: string | null;
+    read: string;
+    expect: boolean;
   }[];
   savedListLabels: {
     name: string;
@@ -74,6 +81,17 @@ describe("syncAfter", () => {
 describe("dropsUnlisted", () => {
   for (const { name, run, expect: expected } of fixtures.dropsUnlisted) {
     test(name, () => expect(dropsUnlisted(run)).toBe(expected));
+  }
+});
+
+describe("replacesSaved", () => {
+  for (const {
+    name,
+    saved,
+    read,
+    expect: expected,
+  } of fixtures.replacesSaved) {
+    test(name, () => expect(replacesSaved(saved, read)).toBe(expected));
   }
 });
 

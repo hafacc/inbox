@@ -25,6 +25,7 @@ import {
   afterHistory,
   dropsUnlisted,
   type HistoryRead,
+  replacesSaved,
   type SyncRun,
   type SyncState,
   settledState,
@@ -633,13 +634,18 @@ export class OfflineCopy {
     if (!(await this.#enter(true))) return;
     try {
       const now = opened ? this.#now() : null;
-      const entries = threads.map((thread): [string, SavedThread] => [
-        thread.id,
-        savedThread(
-          thread,
-          now ?? this.#index.get(thread.id)?.openedAt ?? null,
-        ),
-      ]);
+      const entries = threads.flatMap((thread): [string, SavedThread][] => {
+        const saved = this.#index.get(thread.id);
+        if (this.#replacesSaved(thread)) {
+          return [
+            [thread.id, savedThread(thread, now ?? saved?.openedAt ?? null)],
+          ];
+        } else if (saved !== undefined && now !== null) {
+          return [[thread.id, { ...saved, openedAt: now }]];
+        } else {
+          return [];
+        }
+      });
       await this.#remember(entries);
     } finally {
       this.#leave();
@@ -811,7 +817,12 @@ export class OfflineCopy {
     for (const [id, messages] of Object.entries(changes.relabeled)) {
       const saved = this.#index.get(id);
       if (saved === undefined) continue;
-      relabeled.push([id, { ...saved, messages }]);
+      // The record now holds every change through `reached`, so a whole read from before it is older.
+      const historyId =
+        reached !== null && isLaterHistory(reached, saved.historyId)
+          ? reached
+          : saved.historyId;
+      relabeled.push([id, { ...saved, historyId, messages }]);
     }
     await this.#remember(relabeled);
     await this.#relabel(relabeled);
@@ -983,7 +994,7 @@ export class OfflineCopy {
       results.forEach((result, index) => {
         const id = batch[index]!;
         if (result.status === "fulfilled") {
-          threads.push(result.value);
+          if (this.#replacesSaved(result.value)) threads.push(result.value);
           retryChanged ||= this.#retry.delete(id);
         } else if (
           result.reason instanceof GmailError &&
@@ -1137,6 +1148,15 @@ export class OfflineCopy {
       this.#now(),
     );
     await this.#drop(drop);
+  }
+
+  // Whether a thread read whole is no older than its saved record, which a history sync may have
+  // moved on while the read was out.
+  #replacesSaved(thread: GmailThread): boolean {
+    return replacesSaved(
+      this.#index.get(thread.id)?.historyId ?? null,
+      thread.historyId ?? "",
+    );
   }
 
   async #remember(entries: readonly [string, SavedThread][]): Promise<void> {
