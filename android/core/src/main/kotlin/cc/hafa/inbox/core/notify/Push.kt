@@ -33,6 +33,8 @@ data class PushPayload(
     val sentAt: String,
     /** whether the message is encrypted: subject and snippet are then empty until the phone decrypts it */
     val encrypted: Boolean = false,
+    /** the sign-in code the server found in the subject and text, without separators; empty when none */
+    val signInCode: String = "",
 )
 
 /** A notification ready to show. */
@@ -47,6 +49,8 @@ data class NotificationContent(
     val timestamp: Long?,
     /** whether Done can run without opening the app */
     val canDone: Boolean,
+    /** the sign-in code a Copy button copies; empty for none */
+    val signInCode: String = "",
 )
 
 /** The tag of a thread's notification. */
@@ -73,6 +77,7 @@ fun parsePush(data: Map<String, String>): PushPayload? {
         actionToken = field("actionToken"),
         sentAt = field("sentAt"),
         encrypted = data["encrypted"] == "true",
+        signInCode = field("signInCode"),
     )
 }
 
@@ -102,5 +107,6 @@ fun notificationContent(payload: PushPayload): NotificationContent {
         tag = notificationTag(payload.threadId),
         timestamp = payload.sentAt.toLongOrNull()?.takeIf { it > 0 },
         canDone = payload.actionToken.isNotEmpty(),
+        signInCode = if (payload.kind == PushKind.MESSAGE) payload.signInCode else "",
     )
 }

@@ -25,6 +25,7 @@ const PAYLOAD: PushPayload = {
   account: "me@gmail.example.com",
   actionToken: "token",
   sentAt: "1800000000000",
+  signInCode: "",
   encrypted: false,
 };
 
@@ -112,6 +113,19 @@ describe("notificationContent", () => {
       { action: "done", title: "Done" },
       { action: "replyAll", title: "Reply all" },
     ]);
+  });
+
+  it("puts a sign-in code in the title and keeps Done", () => {
+    const content = notificationContent(
+      { ...PAYLOAD, signInCode: "482910" },
+      2,
+      SCOPE,
+    );
+    expect(content.title).toBe("Code 482910 · Ana");
+    expect(content.options.actions[0]).toEqual({
+      action: "done",
+      title: "Done",
+    });
   });
 
   it("names a sender without a display name by address", () => {

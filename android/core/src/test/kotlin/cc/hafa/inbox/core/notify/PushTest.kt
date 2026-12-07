@@ -46,6 +46,14 @@ class PushTest {
     }
 
     @Test
+    fun `carries the sign-in code to a new-mail notification only`() {
+        val coded = parsePush(data + ("signInCode" to "482910"))!!
+        assertEquals("482910", notificationContent(coded).signInCode)
+        assertEquals("", notificationContent(payload).signInCode)
+        assertEquals("", notificationContent(coded.copy(kind = PushKind.SNOOZE_ENDED)).signInCode)
+    }
+
+    @Test
     fun `ignores pushes that aren't ours`() {
         assertNull(parsePush(emptyMap()))
         assertNull(parsePush(mapOf("kind" to "other", "threadId" to "t")))

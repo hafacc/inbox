@@ -1,4 +1,5 @@
 import type { MulticastMessage } from "firebase-admin/messaging";
+import { signInCode } from "../../../shared/src/sign-in-code.js";
 import type { GmailMessage } from "./gmail-api.js";
 import { headerValue } from "./raw-message.js";
 import { decodeEntities } from "./util.js";
@@ -30,6 +31,8 @@ export interface NotificationData {
   actionToken: string;
   /** when the message arrived, in epoch milliseconds */
   sentAt: string;
+  /** the sign-in code the subject and text carry, without separators (`signInCode`); empty when none */
+  signInCode: string;
 }
 
 /**
@@ -143,8 +146,9 @@ function isEncrypted(message: GmailMessage): boolean {
 }
 
 /**
- * Build the data payload for a message. For an encrypted message it carries no subject or text,
- * only who sent it and the ids the device needs to fetch and decrypt it.
+ * Build the data payload for a message, with the sign-in code its subject and text carry. For an
+ * encrypted message it carries no subject, text or code, only who sent it and the ids the device
+ * needs to fetch and decrypt it.
  */
 export function notificationData(
   message: GmailMessage,
@@ -154,23 +158,26 @@ export function notificationData(
   const headers = message.payload?.headers ?? [];
   const sender = parseSender(headerValue(headers, "From"));
   const encrypted = isEncrypted(message);
+  const subject = encrypted
+    ? ""
+    : clip(headerValue(headers, "Subject") ?? "", SUBJECT_LIMIT);
+  // Gmail escapes HTML in snippets.
+  const snippet = encrypted
+    ? ""
+    : clip(decodeEntities(message.snippet ?? ""), SNIPPET_LIMIT);
   return {
     kind: "message",
     threadId: message.threadId,
     messageId: message.id,
     sender: clip(sender.name, SENDER_LIMIT),
     senderAddress: clip(sender.address, ADDRESS_LIMIT),
-    subject: encrypted
-      ? ""
-      : clip(headerValue(headers, "Subject") ?? "", SUBJECT_LIMIT),
-    // Gmail escapes HTML in snippets.
-    snippet: encrypted
-      ? ""
-      : clip(decodeEntities(message.snippet ?? ""), SNIPPET_LIMIT),
+    subject,
+    snippet,
     encrypted: encrypted ? "true" : "false",
     account,
     actionToken,
     sentAt: message.internalDate ?? "",
+    signInCode: signInCode({ subject, text: snippet, encrypted }) ?? "",
   };
 }
 

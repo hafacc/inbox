@@ -10,6 +10,8 @@ native Android app (`android/`), Firebase backend (`functions/`, `firebase/`), C
 - Gmail is the source of truth for mail; Firestore holds only what Gmail can't (see design.md).
 - Behavior is shared, not code: logic web and Android must agree on lives in `shared/` with JSON
   fixtures under `shared/testdata/`, and Android's `:core` runs the same fixtures.
+- Sign-in codes are the exception: only the server finds them (`shared/src/sign-in-code.ts`, its
+  fixtures run by the shared spec alone); the apps read `signInCode` from the push and have no port.
 - Snooze is derived (latr's rule): a thread is snoozed iff `snoozeUntil` is in the future and no newer
   message arrived; nothing writes to Firestore when a snooze lapses.
   `snoozeUntil` is a local wall time with no zone, as in latr; each device decides on its own clock
