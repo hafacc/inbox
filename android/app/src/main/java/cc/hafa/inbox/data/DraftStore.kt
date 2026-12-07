@@ -159,7 +159,7 @@ class DraftStore(context: Context, uid: String, private val dao: MailDao) {
                 withContext(Dispatchers.IO) {
                     val files = memoryFiles.getOrPut(localId) { ConcurrentHashMap() }
                     directory(localId).listFiles()?.forEach { file ->
-                        runCatching { files.putIfAbsent(file.name, openFile(file.readBytes())) }
+                        val _ = runCatching { files.putIfAbsent(file.name, openFile(file.readBytes())) }
                     }
                     directory(localId).deleteRecursively()
                 }

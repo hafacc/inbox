@@ -113,7 +113,8 @@ object Tags {
         val seen = LinkedHashMap<String, String>()
         for (span in parse(text)) {
             val name = text.substring(span.start + 1, span.end)
-            seen.getOrPut(name.lowercase()) { name }
+            val key = name.lowercase()
+            if (key !in seen) seen[key] = name
         }
         return seen.values
     }

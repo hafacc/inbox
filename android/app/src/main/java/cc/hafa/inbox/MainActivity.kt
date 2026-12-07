@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
         }
         // The first message view would otherwise load the WebView engine as its thread opens.
         Looper.myQueue().addIdleHandler {
-            runCatching { WebSettings.getDefaultUserAgent(this) }
+            val _ = runCatching { WebSettings.getDefaultUserAgent(this) }
             false
         }
     }

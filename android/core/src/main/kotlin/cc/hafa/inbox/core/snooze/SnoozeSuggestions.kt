@@ -430,7 +430,7 @@ object SnoozeSuggestions {
         val membersById = mutableMapOf<String, Set<PatternKey>>()
         for (partition in partitions) {
             for ((id, s) in partition.sets) {
-                membersById.getOrPut(id) { splitSetId(id) }
+                if (id !in membersById) membersById[id] = splitSetId(id)
                 val live = s.c * decayFactor(nowMillis - s.t, setHalfLifeDays(id))
                 if (live <= 0.0) continue
                 liveById[id] = (liveById[id] ?: 0.0) + live
