@@ -30,6 +30,10 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    # pinned to what another library needs: grpc-api to Firestore's grpc, the android-all jars to the SDKs Robolectric runs
+    ignore:
+      - dependency-name: io.grpc:grpc-api
+      - dependency-name: org.robolectric:android-all-instrumented
   - package-ecosystem: github-actions
     directory: /
     schedule:
