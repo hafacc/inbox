@@ -1,11 +1,12 @@
-import { addressKey, type Mailbox } from "@inbox/shared/compose";
+import {
+  addressKey,
+  isEmailAddress,
+  type Mailbox,
+} from "@inbox/shared/compose";
 
-// Loose on purpose: Gmail is the judge; this only catches typos like a missing @ or domain.
-const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:".]+$/;
-
-/** Whether text looks like a deliverable address. */
+/** Whether text looks like a deliverable address; loose on purpose, as Gmail is the judge. */
 export function isValidEmail(text: string): boolean {
-  return EMAIL.test(text.trim());
+  return isEmailAddress(text);
 }
 
 /** Split typed or pasted text into entries at commas, semicolons and line breaks outside quotes and angle brackets. */

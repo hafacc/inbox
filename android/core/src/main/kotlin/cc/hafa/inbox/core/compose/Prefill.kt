@@ -4,6 +4,8 @@ import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.parseAddressList
 import cc.hafa.inbox.core.mail.percentDecoded
 
+// Ported from `shared/src/compose/prefill.ts`; both run `testdata/prefill-fixtures.json`.
+
 /** What another app asks a new message to start with: a `mailto:` link's fields, or a share's. */
 data class ComposePrefill(
     /** `To` */

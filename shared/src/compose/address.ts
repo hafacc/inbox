@@ -1,7 +1,7 @@
 import { encodedWords, isPrintableAscii } from "./encoding";
 import { isPlainAddress } from "./plain-address";
 
-export { addressKey, isPlainAddress } from "./plain-address";
+export { addressKey, isEmailAddress, isPlainAddress } from "./plain-address";
 
 /** A person on a message: display name (may be empty) and address. */
 export type Mailbox = { name: string; email: string };

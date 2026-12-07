@@ -1112,8 +1112,9 @@ not only for a reply.
 
 On Android, other apps can start a message: a `mailto:` link (opened or sent to, `ACTION_VIEW` and
 `ACTION_SENDTO`) or a share (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`) opens the composer with its To,
-Cc, Bcc, subject and body filled in (`:core` `compose/Prefill.kt`: addresses that aren't deliverable
-are dropped, the subject is one line, a share's text follows a link's body) and the shared files
+Cc, Bcc, subject and body filled in (`shared/src/compose/prefill.ts`, `prefill-fixtures.json`, which
+`:core` runs too: addresses that aren't deliverable are dropped, the subject is one line, a share's
+text follows a link's body) and the shared files
 attached; only files another app hands over (`content:` URIs not this app's own) are attached.
 Addresses may come as a string array, a string list or one string. Shared text is read as
 markdown; when the share carries HTML too (`EXTRA_HTML_TEXT`), that is used instead and keeps

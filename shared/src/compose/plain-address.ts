@@ -20,3 +20,12 @@ export function isPlainAddress(email: string): boolean {
 export function addressKey(email: string): string {
   return email.trim().toLowerCase();
 }
+
+// Java's `\s` is ASCII only, as Android's core reads this pattern.
+const EMAIL =
+  /^[^@ \t\n\v\f\r<>(),;:"]+@[^@ \t\n\v\f\r<>(),;:"]+\.[^@ \t\n\v\f\r<>(),;:".]+$/;
+
+/** Whether text looks like a deliverable address (`local@domain.tld`), trimmed first. */
+export function isEmailAddress(text: string): boolean {
+  return EMAIL.test(text.trim());
+}
