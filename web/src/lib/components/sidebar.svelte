@@ -22,6 +22,7 @@
   import { getMailState } from "../mail-state.svelte";
   import { keyTitle } from "../shortcuts";
   import { sameView, VIEW_TITLES, type View } from "../views";
+  import AndroidBetaNote from "./android-beta-note.svelte";
   import type { IconType } from "./icons";
   import IndicatorDot from "./indicator-dot.svelte";
   import LabelMark from "./label-mark.svelte";
@@ -323,5 +324,8 @@
     {/if}
   </nav>
 
+  {#if drawer}
+    <AndroidBetaNote class="mt-2" />
+  {/if}
   <SidebarAccount {onSignOut} {onSettings} />
 </aside>

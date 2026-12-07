@@ -7,9 +7,11 @@
   import Users from "@lucide/svelte/icons/users";
   import { onMount } from "svelte";
   import { resolve } from "$app/paths";
+  import { BETA_HASH, openBetaSteps } from "../android-beta.svelte";
   import { getAuthState } from "../auth.svelte";
   import { preloadIdentityServices } from "../google-identity";
   import { FEEDBACK_URL, SOURCE_URL } from "../project-links";
+  import AndroidBetaNote from "./android-beta-note.svelte";
   import GoogleMark from "./google-mark.svelte";
   import type { IconType } from "./icons";
   import Logo from "./logo.svelte";
@@ -32,10 +34,21 @@
     },
   ];
 
-  // External links open in a new tab.
-  const footerLinks: { label: string; href: string; external: boolean }[] = [
+  // External links open in a new tab; a link with `onclick` opens something on this page instead.
+  const footerLinks: {
+    label: string;
+    href: string;
+    external: boolean;
+    onclick?: (event: Event) => void;
+  }[] = [
     { label: "Privacy", href: resolve("/privacy"), external: false },
     { label: "Support", href: resolve("/support"), external: false },
+    {
+      label: "Android beta",
+      href: BETA_HASH,
+      external: false,
+      onclick: openBetaSteps,
+    },
     { label: "Feedback", href: FEEDBACK_URL, external: true },
     { label: "Source code", href: SOURCE_URL, external: true },
   ];
@@ -119,6 +132,8 @@
         </span>
       </div>
 
+      <AndroidBetaNote class="mt-4" />
+
       <nav
         aria-label="About Inbox"
         class="mt-3 flex flex-wrap justify-center gap-x-4 text-[13px] text-text-secondary"
@@ -128,6 +143,7 @@
             href={link.href}
             target={link.external ? "_blank" : undefined}
             rel={link.external ? "noopener noreferrer" : undefined}
+            onclick={link.onclick}
             class="min-h-12 inline-flex items-center hover:text-text hover:underline"
           >
             {link.label}
