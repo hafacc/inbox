@@ -347,11 +347,14 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     }
     var labelSettingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     // Where a scroll down the list tucked the floating buttons away (its view, page and open thread): a scroll up
-    // brings them back, and they show again on any other view, page or thread.
+    // brings them back, and they show again on any other view, page or thread, on coming back to this one, and
+    // on returning to the app.
     var buttonsTuckedAt by remember { mutableStateOf<Any?>(null) }
     val buttonsPlace = Triple(model.view, page, model.openId)
     val currentButtonsPlace by rememberUpdatedState(buttonsPlace)
     val buttonsShown = buttonsTuckedAt != buttonsPlace
+    LaunchedEffect(buttonsPlace) { if (buttonsTuckedAt != buttonsPlace) buttonsTuckedAt = null }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { buttonsTuckedAt = null }
     val buttonsScroll = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {

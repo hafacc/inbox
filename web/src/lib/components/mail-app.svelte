@@ -39,9 +39,15 @@
   import { followPlaces } from "../place-history.svelte";
   import { COMMAND_KEYS, keyLabel, keyTitle } from "../shortcuts";
   import { getThemeState } from "../theme.svelte";
-  import { VIEW_TITLES, type View } from "../views";
+  import { VIEW_TITLES, type View, viewKey } from "../views";
   import AddressNotice from "./address-notice.svelte";
   import AddressSetup from "./address-setup.svelte";
+  import {
+    type ScrollInput,
+    scrolledTo,
+    USER_SCROLL_EVENTS,
+    UserScrolls,
+  } from "./button-tuck";
   import CornerButton from "./corner-button.svelte";
   import UnlockDialog from "./encryption/unlock-dialog.svelte";
   import HoldMenu from "./hold-menu.svelte";
@@ -153,9 +159,10 @@
 
   let content = $state<HTMLDivElement>();
   let scrolled = $state(false);
-  // The floating Compose and New todo buttons step aside while the list scrolls down.
+  // The floating Compose and New todo buttons step aside while the user scrolls the list down.
   let buttonsHidden = $state(false);
   let lastScrollY = 0;
+  const userScrolls = new UserScrolls();
   // On a phone the selection bar sits at the bottom of the screen, in the thumb's reach.
   const selectionAtBottom = $derived(
     mail.selected.length > 0 && phoneWidth.current,
@@ -187,10 +194,54 @@
       lastScrollY = y;
       return;
     }
-    if (y <= 0 || y < lastScrollY - 4) buttonsHidden = false;
-    else if (y > lastScrollY + 4) buttonsHidden = true;
-    if (Math.abs(y - lastScrollY) > 4 || y <= 0) lastScrollY = y;
+    const byUser = userScrolls.byUser(performance.now());
+    const tuck = scrolledTo(
+      { hidden: buttonsHidden, lastY: lastScrollY },
+      y,
+      byUser,
+    );
+    buttonsHidden = tuck.hidden;
+    lastScrollY = tuck.lastY;
   }
+
+  function showButtons() {
+    buttonsHidden = false;
+    lastScrollY = window.scrollY;
+  }
+
+  // The buttons show again on another view or thread, and on coming back to the app.
+  $effect(() => {
+    void viewKey(mail.view);
+    void mail.openId;
+    untrack(showButtons);
+  });
+
+  $effect(() => {
+    const noteInput = (event: Event) => {
+      userScrolls.note(event as ScrollInput, performance.now());
+    };
+    const release = () => userScrolls.release();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") showButtons();
+    };
+    for (const name of USER_SCROLL_EVENTS) {
+      window.addEventListener(name, noteInput, {
+        capture: true,
+        passive: true,
+      });
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", showButtons);
+    window.addEventListener("blur", release);
+    return () => {
+      for (const name of USER_SCROLL_EVENTS) {
+        window.removeEventListener(name, noteInput, { capture: true });
+      }
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", showButtons);
+      window.removeEventListener("blur", release);
+    };
+  });
 
   async function openPhoneSearch() {
     phoneSearching = true;
