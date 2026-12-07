@@ -19,6 +19,7 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -399,6 +400,8 @@ private val DIGITS_RE = Regex("""^\d+$""")
 private fun englishList(items: List<String>): String =
     if (items.size <= 1) items.firstOrNull() ?: "" else "${items.dropLast(1).joinToString(", ")} and ${items.last()}"
 
+// UNTIL as `Dec 18, 2026`, the date in [timeZone] for a UTC time; null when its day isn't in its
+// month or its time isn't on a 24-hour clock.
 private fun untilText(until: String, timeZone: String): String? {
     val match = UNTIL_RE.matchEntire(until) ?: return null
     val groups = match.groupValues
@@ -406,6 +409,8 @@ private fun untilText(until: String, timeZone: String): String? {
     var month = groups[2].toInt()
     var day = groups[3].toInt()
     if (month !in 1..12) return null
+    if (day !in 1..YearMonth.of(year, month).lengthOfMonth()) return null
+    if (groups[4].isNotEmpty() && (groups[4].toInt() > 23 || groups[5].toInt() > 59 || groups[6].toInt() > 59)) return null
     if (groups[4].isNotEmpty() && groups[7] == "Z") {
         val utc = LocalDateTime.of(year, month, day, groups[4].toInt(), groups[5].toInt(), groups[6].toInt())
         val local = utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(ZoneId.of(timeZone))
