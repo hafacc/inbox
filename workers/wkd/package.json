@@ -13,6 +13,6 @@
     "@inbox/shared": "workspace:*"
   },
   "devDependencies": {
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.169.1"
   }
 }
