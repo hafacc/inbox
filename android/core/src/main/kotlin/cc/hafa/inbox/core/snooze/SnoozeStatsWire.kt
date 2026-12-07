@@ -13,7 +13,7 @@ object SnoozeStatsWire {
     // A user's shared counts are saved scaled up by how late each vote was cast, doubling every half-life from this instant (2026-01-01 UTC), so a vote is a plain addition and no time is saved. Doubles overflow about 59 years on.
     const val VOTE_EPOCH = 1_767_225_600_000L
 
-    // The field of the shared counts doc holding set counts. `sets` holds counts scaled by an earlier half-life rule, which latr's apps still write and nothing here reads.
+    // The field of the shared counts doc holding set counts, which latr's apps share with the same scaling. The older `sets` field, from an earlier half-life rule, is no longer read or written.
     const val SHARED_SETS_FIELD = "setsV2"
 
     private const val MS_PER_DAY = 24.0 * 60 * 60 * 1000
