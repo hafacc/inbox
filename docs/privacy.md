@@ -105,7 +105,9 @@ including the Limited Use requirements.
   deletes at once everything listed under "What the server stores": your Google profile, your refresh token (after
   asking Google to revoke it, which ends Inbox's access to your Google account), settings, snooze
   times and what each phone waits on, your todos, label settings, the scheduled-send queue, push tokens, notification
-  conversation ids and your encryption keys. It stops your @hafa.cc address's forwarding and keeps only the name, so nobody else can
+  conversation ids and your encryption keys. latr, the todo app, signs in to the same account with
+  your Google account and keeps its todos there, so this deletes latr's todos too.
+  It stops your @hafa.cc address's forwarding and keeps only the name, so nobody else can
   ever claim it, together with a scrambled form of your account id that can't be turned back into
   it. That scrambled id is kept only so that, if you sign in again with the same Google account,
   you can take the same address back (and no other). It also removes your published public key, cancels scheduled sends, and then deletes your Inbox

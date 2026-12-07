@@ -8,8 +8,10 @@ export interface SignInInput {
 
 /** Output of the `signIn` callable. */
 export interface SignInResult {
-  /** Firebase custom token for `signInWithCustomToken` */
-  customToken: string;
+  /** Google id token, issued to the Web client, for `GoogleAuthProvider.credential` */
+  idToken: string;
+  /** Google access token from the same exchange, which iOS's `GoogleAuthProvider.credential` requires */
+  accessToken: string;
   /** Google account email */
   email: string;
 }

@@ -123,15 +123,13 @@ class AuthManager(context: Context, private val scope: CoroutineScope) {
             if (isReauth(error)) return false
             throw error
         }
-        val data = result.getData() as? Map<*, *> ?: error("signIn returned no data")
-        val customToken = data["customToken"] as? String ?: error("signIn returned no token")
-        val email = data["email"] as? String ?: ""
+        val signedIn = SignInResult.parse(result.getData())
         prefs.edit {
-            putString(EMAIL_KEY, email)
+            putString(EMAIL_KEY, signedIn.email)
             putBoolean(LINKED_KEY, true)
         }
         error.value = null
-        auth.signInWithCustomToken(customToken).await()
+        auth.signInWithCredential(signedIn.credential()).await()
         return true
     }
 

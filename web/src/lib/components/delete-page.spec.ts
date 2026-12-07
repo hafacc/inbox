@@ -148,8 +148,9 @@ test("signed out, it says what goes and what stays, and offers only sign-in", ()
   });
   expect(text(document.querySelector("h1"))).toBe("Delete your Inbox account");
   const removed = [...document.querySelectorAll("li")].map(text);
-  expect(removed).toHaveLength(6);
+  expect(removed).toHaveLength(7);
   expect(removed.join(" ")).toContain("@hafa.cc");
+  expect(removed.join(" ")).toContain("latr");
   expect(text(document.querySelector('[role="note"]'))).toContain(
     "Your mail is never deleted",
   );

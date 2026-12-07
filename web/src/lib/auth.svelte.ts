@@ -1,6 +1,6 @@
 import {
   onAuthStateChanged,
-  signInWithCustomToken,
+  signInWithCredential,
   signOut,
   type User,
 } from "firebase/auth";
@@ -10,6 +10,7 @@ import { clearDeviceData } from "./device-data";
 import { auth, functions, usesEmulators } from "./firebase";
 import { hasPlaceholders } from "./firebase-config";
 import { isUnreachableCall, UnreachableError } from "./gmail/request";
+import { googleCredential, parseSignInResult } from "./google-credential";
 import { requestAuthCode, SignInCanceled } from "./google-identity";
 import { type AccessToken, TokenCache } from "./token-cache";
 
@@ -20,7 +21,6 @@ const CONSENT_AGAIN =
   "Google needs you to allow access once more. Click Sign in with Google again.";
 
 type SignInRequest = { code: string; redirectUri: "postmessage" };
-type SignInResponse = { customToken: string; email: string };
 
 /** Gmail access is gone (revoked, or the stored grant lost); the user has to sign in again. */
 export class ReauthNeeded extends Error {}
@@ -83,18 +83,17 @@ export class AuthState {
 
   async #link(consent: boolean): Promise<void> {
     const code = await requestAuthCode(consent);
-    const call = httpsCallable<SignInRequest, SignInResponse>(
-      functions(),
-      "signIn",
+    const call = httpsCallable<SignInRequest, unknown>(functions(), "signIn");
+    const result = parseSignInResult(
+      (await call({ code, redirectUri: "postmessage" })).data,
     );
-    const { data } = await call({ code, redirectUri: "postmessage" });
-    localStorage.setItem(EMAIL_KEY, data.email);
+    localStorage.setItem(EMAIL_KEY, result.email);
     localStorage.setItem(LINKED_KEY, "1");
-    this.email = data.email;
-    await signInWithCustomToken(auth(), data.customToken);
+    this.email = result.email;
+    await signInWithCredential(auth(), googleCredential(result));
   }
 
-  /** Google's code popup, then the `signIn` function, then Firebase with the custom token it returns. */
+  /** Google's code popup, then the `signIn` function, then Firebase's Google sign-in with the tokens it returns. */
   signIn = async (): Promise<void> => {
     if (hasPlaceholders() && !usesEmulators()) {
       this.error =
