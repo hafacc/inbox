@@ -1,11 +1,4 @@
 <!-- @component A round 56 px button in a bottom corner of a phone's screen (the side every round button shares, `cornerSide`). With `menu`, a press grows its actions out of it as a two-ring round menu: slide to one and let go, or tap to keep the menu open and tap one. Without, a tap runs `onTap`. A press dragged down from it, before reaching a wedge, lifts the button to follow the finger; letting go snaps it to the nearer bottom corner. -->
-<script lang="ts" module>
-  import { MediaQuery } from "svelte/reactivity";
-
-  // One for every button: each instance would add its own media listener.
-  const touch = new MediaQuery("hover: none");
-</script>
-
 <script lang="ts">
   import {
     cornerDragStarts,
@@ -22,7 +15,7 @@
     type HoldTone,
     holdMenu,
   } from "../hold-menu.svelte";
-  import { isEditableTarget } from "../keyboard";
+  import { screenKeyboard } from "../screen-keyboard.svelte";
   import type { IconType } from "./icons";
   import { portal } from "./phone";
 
@@ -89,26 +82,6 @@
   // While lifted: how far the finger has moved from where it pressed.
   let drag = $state<{ x: number; y: number } | null>(null);
   const expanded = $derived(request !== null && holdMenu.current === request);
-  // A text field has focus on a touch screen, so its keyboard is up: the button keeps out of the
-  // way below it, as on Android, rather than riding above it over what is being typed.
-  let typing = $state(false);
-
-  $effect(() => {
-    const update = () => {
-      // Focus moving between fields passes through the page's body.
-      queueMicrotask(() => {
-        typing = isEditableTarget(document.activeElement);
-      });
-    };
-    update();
-    document.addEventListener("focusin", update);
-    document.addEventListener("focusout", update);
-    return () => {
-      document.removeEventListener("focusin", update);
-      document.removeEventListener("focusout", update);
-    };
-  });
-
   function openMenu(
     pointerId: number | null,
     at: { x: number; y: number },
@@ -236,7 +209,9 @@
         ? "left-safe-4 items-start"
         : "right-safe-4 items-end",
       drag === null && "transition-[translate,opacity] duration-200 ease-out",
-      (hidden || (typing && touch.current)) &&
+      // A text field has focus on a touch screen: the button keeps out of the way below the
+      // keyboard, as on Android, rather than riding above it over what is being typed.
+      (hidden || screenKeyboard.typing) &&
         drag === null &&
         "translate-y-[calc(100%+6rem+var(--safe-bottom))] opacity-0 pointer-events-none",
     ]}

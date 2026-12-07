@@ -207,23 +207,6 @@ fun cornerHoldWedges(inner: List<String>, outer: List<String>, side: CornerSide)
     return ring(inner, CORNER_INNER_RING) + ring(outer, CORNER_OUTER_RING)
 }
 
-/** The top bar's view menu, around the view's name. */
-val VIEW_RING = HoldRing(40f, 124f)
-
-// The arc (degrees) the view menu fills: from down and to the left round to rightward, so it
-// opens down from a name at the top left and stays on screen.
-private const val VIEW_ARC_FROM = 240f
-private const val VIEW_ARC_TO = 360f
-
-/**
- * The top bar's view wedges around the view's name: a third of a disc opening downward, [ids]
- * sharing it from rightward round to down and to the left, in the side menu's order.
- */
-fun viewHoldWedges(ids: List<String>): List<HoldArc> {
-    val share = (VIEW_ARC_TO - VIEW_ARC_FROM) / ids.size
-    return ids.mapIndexed { index, id -> HoldArc(id, VIEW_ARC_TO - (index + 1) * share, VIEW_ARC_TO - index * share, VIEW_RING) }
-}
-
 /**
  * Whether a press on a corner button that began at height [pressY] and is now at [y] drags the
  * button rather than choosing from its menu: it went more than [CORNER_DRAG_DOWN] down, before

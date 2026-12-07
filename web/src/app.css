@@ -392,12 +392,12 @@ dialog::backdrop {
   background: color-mix(in srgb, var(--color-scrim) 36%, transparent);
 }
 
-/* The phone side panel's scrim fades in with it and out as it slides away (`closing`). */
-dialog.side-panel::backdrop {
+/* A bottom sheet dialog's scrim fades in with it and out as it slides down (`closing`). */
+dialog.sheet-dialog::backdrop {
   animation: fade-in 220ms ease-out;
   transition: opacity 200ms ease-in;
 }
-dialog.side-panel.closing::backdrop {
+dialog.sheet-dialog.closing::backdrop {
   opacity: 0;
 }
 
@@ -424,6 +424,19 @@ dialog.side-panel.closing::backdrop {
 }
 :root[data-parked] {
   --safe-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+}
+
+/*
+ * Where the list's sticky rows (an open bundle's header) hold: under the app's sticky header wider
+ * than a phone; on a phone, whose header scrolls away, under the status bar's strip.
+ */
+:root {
+  --app-header: env(safe-area-inset-top);
+}
+@media (width >= 40rem) {
+  :root {
+    --app-header: calc(4rem + env(safe-area-inset-top));
+  }
 }
 
 /*

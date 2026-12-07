@@ -27,7 +27,6 @@ class PaperColorsUsedTest {
         assertTrue("hovered rows", uses("Highlight.kt", "hover"))
         assertTrue("text fields", uses("Highlight.kt", "field"))
         assertTrue("menus", uses("SettingsScreen.kt", "raised"))
-        assertTrue("the drawer", uses("MailScreen.kt", "sidebar"))
         assertTrue("swiping to Done", uses("ThreadList.kt", "done"))
         assertTrue("deleting", uses("FiltersScreen.kt", "danger"))
     }

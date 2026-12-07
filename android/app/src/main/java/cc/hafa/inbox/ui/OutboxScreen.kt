@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,17 +21,14 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +38,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cc.hafa.inbox.core.mail.View
 import cc.hafa.inbox.core.mail.formatWakeTime
 import cc.hafa.inbox.core.send.OutboxDoc
 import cc.hafa.inbox.core.send.HELD_SEND_STATUS
@@ -59,51 +53,39 @@ import cc.hafa.inbox.ui.theme.paper
 
 /**
  * Everything not sent yet: scheduled sends, ones going out or being retried, ones waiting for a
- * sign-in or a server fix, and ones that failed, with edit, cancel and send again. Its name in the
- * top bar scrolls back to the top on a tap and switches views on a hold ([onView]), as in the mail views.
- * A tap on a reply that hasn't gone opens its thread through [onOpenThread] ([Sending.openScheduled]).
+ * sign-in or a server fix, and ones that failed, with edit, cancel and send again, under its large
+ * title. A tap on a reply that hasn't gone opens its thread through [onOpenThread] ([Sending.openScheduled]).
  */
 @Composable
 fun OutboxScreen(
     sending: Sending,
     now: Long,
     onBack: () -> Unit,
-    onMenu: () -> Unit,
-    todosOn: Boolean,
-    onView: (View) -> Unit,
     onOpenThread: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
     val items by sending.outboxItems.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
-    val toTop = remember { TopRequests() }
-    toTop.Follow(listState)
     ScreenBackHandler(onBack = onBack)
-    Column(modifier = Modifier.fillMaxSize().background(paper.page)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-        ) {
-            IconButton(onClick = onMenu) {
-                Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = paper.text)
-            }
-            ViewName("Outbox", current = null, todosOn = todosOn, onTop = toTop::request, onPick = onView)
-        }
+    LazyColumn(
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize().background(paper.page),
+    ) {
+        item(key = "title") { LargeTitle("Outbox") }
         if (items.isEmpty()) {
-            Text(
-                "Nothing waiting to send. Scheduled messages, and any that haven't gone yet, show here.",
-                color = paper.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 64.dp, start = 24.dp, end = 24.dp),
-            )
+            item(key = "empty") {
+                Text(
+                    "Nothing waiting to send. Scheduled messages, and any that haven't gone yet, show here.",
+                    color = paper.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 64.dp, start = 24.dp, end = 24.dp),
+                )
+            }
         } else {
-            LazyColumn(
-                state = listState,
-                contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-            ) {
-                items(items, key = { it.doc.id }) { item -> OutboxCard(item, sending, now) { sending.openScheduled(it, onOpenThread) } }
+            items(items, key = { it.doc.id }) { item ->
+                Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    OutboxCard(item, sending, now) { sending.openScheduled(it, onOpenThread) }
+                }
             }
         }
     }

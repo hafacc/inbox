@@ -19,11 +19,12 @@ const FOLLOW_MS = 1_500;
 // place move where they belong as it ends.
 const RETURN_SLACK_MS = 100;
 
-// The bottom of the app's sticky header, which rows scroll under.
+// The bottom of the app's header, which rows scroll under; a phone's scrolls away with the list.
 function headerBottom(): number {
-  return (
+  return Math.max(
+    0,
     document.querySelector("[data-app-header]")?.getBoundingClientRect()
-      .bottom ?? 0
+      .bottom ?? 0,
   );
 }
 

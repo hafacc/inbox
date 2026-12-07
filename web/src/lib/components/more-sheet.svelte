@@ -1,0 +1,253 @@
+<!-- @component The phone's More sheet, rising from the bottom over a scrim: the views the bar of views has no tab for (Sent, Drafts, the Outbox while it is listed, Spam), the labels the sidebar lists, the Focus switch, Settings, Notifications and the account with Sign out. Picking a view, a scrim tap, dragging it down, Escape or Back closes it; focus stays inside while it is open. -->
+<script lang="ts">
+  import LogOut from "@lucide/svelte/icons/log-out";
+  import Settings from "@lucide/svelte/icons/settings";
+  import { cubicIn, cubicOut } from "svelte/easing";
+  import { prefersReducedMotion } from "svelte/motion";
+  import type { TransitionConfig } from "svelte/transition";
+  import { getComposeHub } from "../compose/compose-hub.svelte";
+  import { focusMode } from "../focus.svelte";
+  import { getMailState } from "../mail-state.svelte";
+  import { sameView, VIEW_TITLES, type View } from "../views";
+  import AndroidBetaNote from "./android-beta-note.svelte";
+  import Avatar from "./avatar.svelte";
+  import IndicatorDot from "./indicator-dot.svelte";
+  import LabelMark from "./label-mark.svelte";
+  import { mailboxList } from "./mailboxes.svelte";
+  import NotificationsToggle from "./notifications-toggle.svelte";
+  import { sheetDrag } from "./sheet-drag";
+  import Switch from "./switch.svelte";
+
+  let {
+    open,
+    problem,
+    onClose,
+    onSignOut,
+    onSettings,
+  }: {
+    /** whether it is shown */
+    open: boolean;
+    /** whether the @hafa.cc address isn't set up, marked on Settings */
+    problem: boolean;
+    /** close it */
+    onClose: () => void;
+    /** ask to sign out */
+    onSignOut: () => void;
+    /** show the settings */
+    onSettings: () => void;
+  } = $props();
+
+  const mail = getMailState();
+  const hub = getComposeHub();
+  const mailboxes = mailboxList(mail, hub);
+  // The mailboxes the bar has no tab for, in this order.
+  const MORE_KINDS = ["sent", "drafts", "outbox", "spam"] as const;
+  const moreViews = $derived(
+    MORE_KINDS.flatMap((kind) => {
+      const mailbox = mailboxes.shown.find((shown) => shown.kind === kind);
+      return mailbox === undefined ? [] : [mailbox];
+    }),
+  );
+  let opener: Element | null = null;
+
+  function slideIn(_node: Element): TransitionConfig {
+    if (prefersReducedMotion.current) return { duration: 0 };
+    return {
+      duration: 220,
+      easing: cubicOut,
+      css: (progress) => `transform:translateY(${(1 - progress) * 100}%)`,
+    };
+  }
+
+  function slideOut(node: Element): TransitionConfig {
+    node.classList.add("closing");
+    if (prefersReducedMotion.current) return { duration: 0 };
+    return {
+      duration: 180,
+      easing: cubicIn,
+      css: (progress) => `transform:translateY(${(1 - progress) * 100}%)`,
+    };
+  }
+
+  function show(view: View): void {
+    onClose();
+    mail.setView(view);
+  }
+</script>
+
+{#if open}
+  <!-- biome-ignore lint/a11y/useKeyWithClickEvents: a click on the scrim closes it; Esc already does natively -->
+  <dialog
+    {@attach (node) => {
+      opener = document.activeElement;
+      node.showModal();
+    }}
+    {@attach sheetDrag(onClose)}
+    in:slideIn
+    out:slideOut
+    onoutroend={() => {
+      if (opener instanceof HTMLElement) opener.focus();
+    }}
+    aria-label="More"
+    oncancel={(event) => {
+      event.preventDefault();
+      onClose();
+    }}
+    onclick={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}
+    class="sheet-dialog fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85dvh] p-0 rounded-t-[28px] bg-surface-raised text-text shadow-sheet overflow-hidden"
+  >
+    <div class="max-h-[85dvh] flex flex-col pb-safe-2">
+      <div
+        data-sheet-handle
+        class="h-6 shrink-0 flex items-center justify-center touch-none cursor-grab"
+        aria-hidden="true"
+      >
+        <span class="w-8 h-1 rounded-full bg-border-strong"></span>
+      </div>
+      <div class="min-h-0 shrink overflow-y-auto overscroll-contain">
+        <h2
+          class="px-5 pt-1 pb-2 text-[13px] font-semibold text-text-secondary"
+        >
+          More views
+        </h2>
+        <div class="grid grid-cols-4 gap-1 px-3">
+          {#each moreViews as mailbox (mailbox.kind)}
+            {@const view = { kind: mailbox.kind }}
+            {@const current = sameView(mail.view, view)}
+            {@const count = mailboxes.counts[mailbox.kind]}
+            {@const failed = mailbox.kind === "outbox" && hub.failedCount > 0}
+            <button
+              type="button"
+              aria-current={current ? "page" : undefined}
+              onclick={() => show(view)}
+              class={[
+                "h-[72px] min-w-0 flex flex-col items-center justify-center gap-1.5 rounded-2xl text-[12.5px] transition-colors",
+                current
+                  ? "bg-accent-soft text-accent-strong font-semibold"
+                  : "text-text-secondary font-medium active:bg-surface-hover",
+              ]}
+            >
+              <mailbox.icon class="w-[22px] h-[22px]" aria-hidden="true" />
+              <span class="max-w-full truncate px-1">
+                {VIEW_TITLES[mailbox.kind]}
+                {#if count}
+                  <span
+                    class={[
+                      "tabular-nums",
+                      failed ? "text-danger font-semibold" : "font-normal",
+                    ]}
+                    title={failed
+                      ? `${hub.failedCount} couldn't send`
+                      : undefined}
+                    >{count}</span
+                  >
+                {/if}
+              </span>
+            </button>
+          {/each}
+        </div>
+
+        {#if mail.sidebarLabels.length > 0}
+          <h2
+            class="px-5 pt-4 pb-1 text-[13px] font-semibold text-text-secondary"
+          >
+            Labels
+          </h2>
+          <div class="flex flex-col px-2">
+            {#each mail.sidebarLabels as label (label.id)}
+              {@const view = { kind: "label" as const, labelId: label.id }}
+              {@const current = sameView(mail.view, view)}
+              {@const count = mail.labelCounts.get(label.id)}
+              <button
+                type="button"
+                aria-current={current ? "page" : undefined}
+                onclick={() => show(view)}
+                class={[
+                  "h-12 w-full flex items-center gap-4 px-3 rounded-full text-left text-[15px] transition-colors",
+                  current
+                    ? "bg-accent-soft text-accent-strong font-semibold"
+                    : "text-text active:bg-surface-hover",
+                ]}
+              >
+                <LabelMark {label} size={18} plain />
+                <span class="flex-1 truncate">{label.name}</span>
+                {#if count}
+                  <span
+                    class={[
+                      "text-[13px] tabular-nums",
+                      !current && "text-text-secondary",
+                    ]}
+                  >
+                    {count}
+                  </span>
+                {/if}
+              </button>
+            {/each}
+          </div>
+        {/if}
+
+        <div class="h-px bg-separator mx-5 my-2"></div>
+        <div class="px-4">
+          <Switch
+            label="Focus"
+            hint="Only pinned mail and todos in the inbox"
+            checked={focusMode.on}
+            onchange={(on) => focusMode.set(on)}
+          />
+        </div>
+        <div class="flex flex-col px-2">
+          <button
+            type="button"
+            onclick={() => {
+              onClose();
+              onSettings();
+            }}
+            aria-label={problem
+              ? "Settings. Your @hafa.cc address isn't set up"
+              : "Settings"}
+            class="h-12 w-full flex items-center gap-4 px-3 rounded-full text-left text-[15px] text-text active:bg-surface-hover"
+          >
+            <IndicatorDot
+              show={problem}
+              tone="warning"
+              ring="var(--color-surface-raised)"
+            >
+              <Settings
+                class="w-[18px] h-[18px] text-text-secondary"
+                aria-hidden="true"
+              />
+            </IndicatorDot>
+            Settings
+          </button>
+          <NotificationsToggle class="h-12 gap-4 px-3 text-[15px]" />
+        </div>
+        <div class="h-px bg-separator mx-5 my-2"></div>
+        <div class="flex items-center gap-3 pl-5 pr-2 py-1">
+          <Avatar person={{ name: "", email: mail.email }} />
+          <span class="flex-1 min-w-0 leading-[18px]">
+            <span class="block text-[13px] font-semibold truncate"
+              >{mail.email}</span
+            >
+            {#if mail.offline}
+              <span class="block text-xs text-text-secondary">Offline</span>
+            {/if}
+          </span>
+          <button
+            type="button"
+            onclick={() => {
+              onClose();
+              onSignOut();
+            }}
+            class="h-10 shrink-0 flex items-center gap-2 px-3 rounded-full text-sm font-medium text-text-secondary active:bg-surface-hover hover:text-text"
+          >
+            <LogOut class="w-4 h-4" aria-hidden="true" />
+            Sign out
+          </button>
+        </div>
+        <div class="px-4"><AndroidBetaNote class="mt-2" /></div>
+      </div>
+    </div>
+  </dialog>
+{/if}

@@ -39,9 +39,15 @@
 
   let {
     onSearch,
+    onLeave,
+    above = false,
   }: {
     /** called after a search runs, from the field or a recent search */
     onSearch?: () => void;
+    /** called when Escape or searching for nothing leaves search */
+    onLeave?: () => void;
+    /** whether the suggestions open above the field, the width of it, as at the bottom of a phone's screen */
+    above?: boolean;
   } = $props();
 
   const mail = getMailState();
@@ -347,6 +353,7 @@
     if (mail.view.kind === "search" && !backToPreviousPlace()) {
       mail.closeSearch();
     }
+    onLeave?.();
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -550,7 +557,12 @@
       id="search-completions"
       role="listbox"
       aria-label={heading}
-      class="absolute top-12 left-0 z-30 w-[320px] p-2 rounded-raised bg-surface-raised shadow-pop animate-rise"
+      class={[
+        "absolute left-0 z-30 p-2 rounded-raised bg-surface-raised shadow-pop animate-rise",
+        above
+          ? "bottom-[calc(100%+0.75rem)] w-full max-h-[45dvh] overflow-y-auto overscroll-contain"
+          : "top-12 w-[320px]",
+      ]}
     >
       <div
         aria-hidden="true"
@@ -616,7 +628,12 @@
       id="search-recent"
       role="listbox"
       aria-label="Recent searches"
-      class="absolute top-12 left-0 z-30 w-[min(360px,calc(100vw-2rem))] p-2 rounded-raised bg-surface-raised shadow-pop animate-rise"
+      class={[
+        "absolute left-0 z-30 p-2 rounded-raised bg-surface-raised shadow-pop animate-rise",
+        above
+          ? "bottom-[calc(100%+0.75rem)] w-full max-h-[45dvh] overflow-y-auto overscroll-contain"
+          : "top-12 w-[min(360px,calc(100vw-2rem))]",
+      ]}
     >
       <div
         aria-hidden="true"

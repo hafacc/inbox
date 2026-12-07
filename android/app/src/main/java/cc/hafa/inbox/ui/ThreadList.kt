@@ -78,6 +78,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -95,7 +96,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -478,10 +478,10 @@ private data class RowContext(
  * card, the Todos view's lists, and above Drafts' threads its new
  * messages not in Gmail yet ([localDrafts]); a row with a draft, Gmail's or one of [deviceDrafts],
  * says Draft, one with only a send the Outbox holds says Scheduled, and one with a failed send says
- * Not sent. It scrolls only where the list
- * says: a row the keys reveal comes into view, a request from [toTop] (a tap on the view's name)
- * glides back to the top, and when a new layout takes away the row at the top of the screen, the row
- * the list kept in its place stays there.
+ * Not sent. [header] (the view's large title) tops the list and scrolls away with it. It scrolls only
+ * where the list says: a row the keys reveal comes into view, a request from [toTop] (a tap on the
+ * current view's tab) glides back to the top, and when a new layout takes away the row at the top of
+ * the screen, the row the list kept in its place stays there.
  */
 @Composable
 fun ThreadList(
@@ -495,6 +495,7 @@ fun ThreadList(
     localDrafts: LocalOnlyRows = LocalOnlyRows(),
     toTop: TopRequests? = null,
     deviceDrafts: List<LocalDraft> = emptyList(),
+    header: (@Composable () -> Unit)? = null,
 ) {
     val list = model.currentList
     val rowList = model.list
@@ -518,7 +519,12 @@ fun ThreadList(
     val todoContext = TodoContext(model.now, todos.editingId, todos.tagUses, todos.highlightId)
     val rows = todoActions?.let { TodoRows(todoContext, it) }
     val items = remember(rowList.rows, todoActions != null) { rowItems(rowList.rows, todoActions != null) }
-    val itemIndex = remember(items) { items.withIndex().associate { (index, item) -> item.key to index } }
+    val localShown = model.view == View.Fixed(Mailbox.DRAFTS) && localDrafts.drafts.isNotEmpty()
+    // The rows' places in the list come after the header and the device's drafts.
+    val lead = (if (header != null) 1 else 0) + (if (localShown) 1 else 0)
+    val itemIndex = remember(items, lead) {
+        items.withIndex().associate { (index, item) -> item.key to index + lead } + listOfNotNull((HEADER_KEY to 0).takeIf { header != null })
+    }
     val rowKeys = remember(rowList.rows) { rowList.rows.mapTo(hashSetOf()) { it.key } }
     val keyboard = remember { KeyboardOverlap() }
     keyboard.Track()
@@ -584,6 +590,7 @@ fun ThreadList(
                 .then(if (editingKey != null) Modifier.imePadding().userScrolls(userScrolls, listState, scope) else Modifier)
                 .onGloballyPositioned(keyboard::place),
         ) {
+            if (header != null) item(key = HEADER_KEY, contentType = HEADER_KEY) { header() }
             if (inTodos && rowList.rows.isEmpty()) {
                 item(key = "status", contentType = "status") {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(top = 64.dp, start = 24.dp, end = 24.dp)) {
@@ -603,7 +610,6 @@ fun ThreadList(
                     }
                 }
             }
-            val localShown = model.view == View.Fixed(Mailbox.DRAFTS) && localDrafts.drafts.isNotEmpty()
             if (localShown) {
                 item(key = "local-drafts", contentType = "local-drafts") { LocalDraftCard(localDrafts) }
             }
@@ -830,6 +836,9 @@ private class SatPlace(var key: String? = null, var offset: Int = 0) {
         )
     }
 }
+
+// The key of the list's header item.
+private const val HEADER_KEY = "header"
 
 // The saved key of a list scrolled to its very top.
 private const val TOP_KEY = ""

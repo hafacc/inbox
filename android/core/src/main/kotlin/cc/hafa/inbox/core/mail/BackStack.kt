@@ -1,7 +1,7 @@
 package cc.hafa.inbox.core.mail
 
 /**
- * A layer over a view that Back closes before it leaves the view: [MENU] is the side menu, a
+ * A layer over a view that Back closes before it leaves the view: [MENU] is a
  * menu, a sheet or one of its steps, or a dialog; [TODO] a todo being edited. As
  * `shared/src/back-stack.ts`.
  */
@@ -9,7 +9,7 @@ enum class BackLayer(
     /** name, as in the fixtures */
     val key: String,
 ) {
-    /** the side menu, a menu, a sheet or one of its steps, or a dialog */
+    /** a menu, a sheet or one of its steps, or a dialog */
     MENU("menu"),
 
     /** the open thread */

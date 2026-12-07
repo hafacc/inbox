@@ -1,4 +1,4 @@
-<!-- @component The signed-in app: sidebar, search, the current mailbox or the settings, compose, undo, the keyboard, and the address setup after a first sign-in. -->
+<!-- @component The signed-in app: sidebar, search, the current mailbox or the settings, compose, undo, the keyboard, and the address setup after a first sign-in. On a phone the view's name is a large title that scrolls away with the list, and a bar of views at the bottom (`PhoneTabBar`) takes the sidebar's place, its More sheet holding the rest; search opens at the bottom too. -->
 <script lang="ts">
   import { unsyncedChanges } from "@inbox/shared/account-queue";
   import {
@@ -9,14 +9,13 @@
   } from "@inbox/shared/list-state";
   import { signOutWarning } from "@inbox/shared/sign-out";
   import { isSnoozed } from "@inbox/shared/todos";
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Focus from "@lucide/svelte/icons/focus";
   import ListPlus from "@lucide/svelte/icons/list-plus";
-  import Menu from "@lucide/svelte/icons/menu";
   import PenLine from "@lucide/svelte/icons/pen-line";
-  import Search from "@lucide/svelte/icons/search";
   import WifiOff from "@lucide/svelte/icons/wifi-off";
-  import { flushSync, onMount, tick, untrack } from "svelte";
+  import X from "@lucide/svelte/icons/x";
+  import { flushSync, onMount, untrack } from "svelte";
+  import { addressNoticeText } from "../address/address-model";
   import { getAuthState } from "../auth.svelte";
   import { backToPreviousPlace, followLayer } from "../back-stack.svelte";
   import { ComposeHub, setComposeHub } from "../compose/compose-hub.svelte";
@@ -37,6 +36,7 @@
   } from "../notifications.svelte";
   import { answerOf } from "../notify/push";
   import { followPlaces } from "../place-history.svelte";
+  import { screenKeyboard } from "../screen-keyboard.svelte";
   import { COMMAND_KEYS, keyLabel, keyTitle } from "../shortcuts";
   import { getThemeState } from "../theme.svelte";
   import { VIEW_TITLES, type View, viewKey } from "../views";
@@ -52,10 +52,11 @@
   import UnlockDialog from "./encryption/unlock-dialog.svelte";
   import HoldMenu from "./hold-menu.svelte";
   import LabelSettingsButton from "./label-settings-button.svelte";
-  import NavDrawer from "./nav-drawer.svelte";
+  import MoreSheet from "./more-sheet.svelte";
   import OutboxList from "./outbox-list.svelte";
   import { isAppScroll } from "./page-scroll";
   import { phoneWidth } from "./phone";
+  import PhoneTabBar from "./phone-tab-bar.svelte";
   import SearchBar from "./search-bar.svelte";
   import SelectionBar from "./selection-bar.svelte";
   import ShortcutsDialog from "./shortcuts-dialog.svelte";
@@ -65,7 +66,6 @@
   import ThreadList from "./thread-list.svelte";
   import TodoList from "./todo-list.svelte";
   import UndoSnackbar from "./undo-snackbar.svelte";
-  import ViewName from "./view-name.svelte";
 
   let { uid }: { uid: string } = $props();
 
@@ -118,9 +118,9 @@
 
   let collapsed = $state(false);
   let shortcutsOpen = $state(false);
-  // The phone side panel.
-  let drawerOpen = $state(false);
-  // The phone header shows the search field in place of the title.
+  // The phone's More sheet.
+  let moreOpen = $state(false);
+  // The phone shows the search field at the bottom in place of the bar of views.
   let phoneSearching = $state(false);
   const phoneSearch = $derived(phoneSearching || mail.view.kind === "search");
   // What sign-out would lose, while it asks first.
@@ -128,6 +128,15 @@
   // Whether the address setup shows: decided once, when the account's settings first load.
   let setupShown = $state<boolean | null>(null);
   let search = $state<SearchBar>();
+  // The @hafa.cc address needs the user: marked on Settings, and on the phone's More.
+  const addressTrouble = $derived(
+    addressNoticeText(hub.settings.addressSetup, mail.now) !== null,
+  );
+
+  // The More sheet is the phone's alone.
+  $effect(() => {
+    if (!phoneWidth.current) untrack(() => (moreOpen = false));
+  });
 
   // Todos follow the Show todos setting; turning it off leaves their view.
   $effect(() => {
@@ -243,9 +252,10 @@
     };
   });
 
-  async function openPhoneSearch() {
+  function openPhoneSearch() {
     phoneSearching = true;
-    await tick();
+    // The field mounts and takes focus inside the tap, or iOS won't raise the keyboard.
+    flushSync();
     search?.focus();
   }
 
@@ -283,8 +293,8 @@
     },
   );
   followLayer(
-    () => drawerOpen,
-    () => (drawerOpen = false),
+    () => moreOpen,
+    () => (moreOpen = false),
   );
   followLayer(
     () => phoneSearching,
@@ -329,6 +339,8 @@
     if (view.kind === "settings") return "Settings";
     return VIEW_TITLES[view.kind];
   });
+  // The phone's large title: the query shows in the search field below.
+  const phoneTitle = $derived(mail.view.kind === "search" ? "Search" : title);
 
   onMount(() => {
     if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1") collapsed = true;
@@ -457,7 +469,7 @@
 
   function onKey(event: KeyboardEvent) {
     if (shortcutsOpen || setupShown || event.defaultPrevented) return;
-    if (drawerOpen || signOutQuestion !== null) return;
+    if (moreOpen || signOutQuestion !== null) return;
     if (mail.encryption.unlockRequested) return;
     if (leavesShortcuts(event.target, event.key) || hasModifier(event)) return;
     const key = event.key;
@@ -530,7 +542,8 @@
         handled = answer("forward");
         break;
       case "/":
-        if (search) search.focus();
+        if (phoneWidth.current) openPhoneSearch();
+        else if (search) search.focus();
         else handled = false;
         break;
       case "[":
@@ -559,6 +572,60 @@
     else mail.undo();
   }
 </script>
+
+{#snippet focusButton()}
+  <button
+    type="button"
+    aria-pressed={focusMode.on}
+    aria-label={keyLabel(
+      "Focus: show only pinned mail and todos",
+      "i",
+      hub.settings.shortcuts,
+    )}
+    title={keyTitle(
+      focusMode.on
+        ? "Focus is on: showing only pinned mail and todos"
+        : "Focus: show only pinned mail and todos",
+      "i",
+      hub.settings.shortcuts,
+    )}
+    onclick={focusMode.toggle}
+    aria-keyshortcuts={hub.settings.shortcuts ? "i" : undefined}
+    class={[
+      "hit-target h-9 shrink-0 flex items-center gap-1.5 px-3 rounded-full text-[13px] font-medium transition-colors",
+      focusMode.on
+        ? "bg-accent-soft text-accent-strong hover:brightness-95"
+        : "text-text-secondary hover:bg-surface-hover hover:text-text",
+    ]}
+  >
+    <Focus class="w-4 h-4" aria-hidden="true" />
+    {focusMode.on ? "Focus on" : "Focus"}
+  </button>
+{/snippet}
+
+{#snippet offlineMark()}
+  {#if mail.offline}
+    {@const waiting = mail.queue.length}
+    <span
+      role="status"
+      class="h-8 flex items-center gap-1.5 px-3 rounded-full bg-surface-muted text-[13px] text-text-secondary shrink-0"
+      title={waiting > 0
+        ? `Offline. ${waiting} change${waiting === 1 ? "" : "s"} waiting to send`
+        : "Offline. Changes are sent when you're back online"}
+    >
+      <WifiOff class="w-4 h-4" aria-hidden="true" />
+      <span class={waiting > 0 ? "hidden sm:inline" : ""}>Offline</span>
+      {#if waiting > 0}
+        <span class="tabular-nums">
+          <span class="hidden sm:inline">·</span>
+          {waiting}
+          <span class="hidden sm:inline">change{waiting === 1 ? "" : "s"}</span>
+          waiting<span class="hidden sm:inline">&nbsp;to send</span>
+        </span>
+      {/if}
+    </span>
+  {/if}
+{/snippet}
 
 <svelte:head>
   <title>{title === "Inbox" ? title : `${title} · Inbox`}</title>
@@ -595,142 +662,71 @@
       onSignOut={askSignOut}
       onSettings={() => mail.setView({ kind: "settings", section: "general" })}
     />
-    <NavDrawer
-      open={drawerOpen}
-      onClose={() => (drawerOpen = false)}
-      onSignOut={askSignOut}
-      onSettings={() => mail.setView({ kind: "settings", section: "general" })}
-    />
     <main
       style:--sidebar-reserved={collapsed ? "4rem" : "15rem"}
       class="relative flex flex-col min-h-dvh min-w-0 sm:pl-[var(--sidebar-reserved)] transition-[padding-left] duration-200 ease-out"
     >
-      <header
-        data-app-header
-        class={[
-          "sticky top-0 z-10 h-[calc(4rem+env(safe-area-inset-top))] pt-safe shrink-0 flex items-center px-safe-2 sm:px-12 bg-bg/80 backdrop-blur-xl backdrop-saturate-150 transition-shadow duration-200",
-          scrolled && "shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]",
-        ]}
-      >
-        {#if selectionInHeader}
-          <div class="w-full max-w-[800px] mx-auto flex items-center">
-            <SelectionBar />
-          </div>
-        {/if}
+      {#if phoneWidth.current}
+        <!-- The status bar's strip, so the list never runs under the clock. -->
         <div
+          aria-hidden="true"
+          class="fixed z-[11] inset-x-0 top-0 h-[env(safe-area-inset-top)] bg-bg"
+        ></div>
+        <header data-app-header class="shrink-0 pt-safe px-safe-4">
+          <div class="min-h-[4.25rem] pt-5 pb-1 pl-1 flex items-center gap-1">
+            <h1
+              class="flex-1 min-w-0 truncate text-[30px] leading-10 font-bold tracking-[-0.02em]"
+            >
+              {phoneTitle}
+            </h1>
+            {#if viewLabel}
+              <LabelSettingsButton label={viewLabel} name={viewLabel.name} />
+            {/if}
+            {#if mail.view.kind === "inbox"}
+              {@render focusButton()}
+            {/if}
+            {@render offlineMark()}
+          </div>
+        </header>
+      {:else}
+        <header
+          data-app-header
           class={[
-            "w-full max-w-[800px] mx-auto flex items-center gap-1 sm:gap-3",
-            selectionInHeader && "hidden",
+            "sticky top-0 z-10 h-[calc(4rem+env(safe-area-inset-top))] pt-safe shrink-0 flex items-center px-safe-2 sm:px-12 bg-bg/80 backdrop-blur-xl backdrop-saturate-150 transition-shadow duration-200",
+            scrolled && "shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]",
           ]}
         >
-          {#if phoneSearch}
-            <button
-              type="button"
-              aria-label="Close search"
-              onclick={closePhoneSearch}
-              class="sm:hidden w-12 h-12 shrink-0 flex items-center justify-center rounded-full text-text hover:bg-surface-hover"
-            >
-              <ArrowLeft class="w-5 h-5" aria-hidden="true" />
-            </button>
-          {:else}
-            <button
-              type="button"
-              aria-label="Menu"
-              aria-haspopup="dialog"
-              aria-expanded={drawerOpen}
-              onclick={() => (drawerOpen = true)}
-              class="sm:hidden w-12 h-12 shrink-0 flex items-center justify-center rounded-full text-text hover:bg-surface-hover"
-            >
-              <Menu class="w-5 h-5" aria-hidden="true" />
-            </button>
-            <div class="sm:hidden flex-1 min-w-0 flex">
-              <ViewName {title} />
+          {#if selectionInHeader}
+            <div class="w-full max-w-[800px] mx-auto flex items-center">
+              <SelectionBar />
             </div>
           {/if}
           <div
             class={[
-              "flex-1 min-w-0 sm:flex sm:pl-2",
-              phoneSearch ? "flex pr-2" : "hidden",
+              "w-full max-w-[800px] mx-auto flex items-center gap-1 sm:gap-3",
+              selectionInHeader && "hidden",
             ]}
           >
-            <SearchBar
-              bind:this={search}
-              onSearch={() => (phoneSearching = false)}
-            />
+            <div
+              class={[
+                "flex-1 min-w-0 flex pl-2",
+                mail.view.kind === "search" && "pr-2",
+              ]}
+            >
+              <SearchBar bind:this={search} />
+            </div>
+            {#if viewLabel}
+              <LabelSettingsButton label={viewLabel} name={viewLabel.name} />
+            {/if}
+            {#if mail.view.kind === "inbox"}
+              {@render focusButton()}
+            {/if}
+            {@render offlineMark()}
           </div>
-          {#if !phoneSearch}
-            <button
-              type="button"
-              aria-label="Search"
-              title={keyTitle("Search", "/", hub.settings.shortcuts)}
-              onclick={openPhoneSearch}
-              class="sm:hidden w-12 h-12 shrink-0 flex items-center justify-center rounded-full text-text hover:bg-surface-hover"
-            >
-              <Search class="w-5 h-5" aria-hidden="true" />
-            </button>
-          {/if}
-          {#if viewLabel && !phoneSearch}
-            <LabelSettingsButton label={viewLabel} name={viewLabel.name} />
-          {/if}
-          {#if mail.view.kind === "inbox" && !phoneSearch}
-            <button
-              type="button"
-              aria-pressed={focusMode.on}
-              aria-label={keyLabel(
-                "Focus: show only pinned mail and todos",
-                "i",
-                hub.settings.shortcuts,
-              )}
-              title={keyTitle(
-                focusMode.on
-                  ? "Focus is on: showing only pinned mail and todos"
-                  : "Focus: show only pinned mail and todos",
-                "i",
-                hub.settings.shortcuts,
-              )}
-              onclick={focusMode.toggle}
-              aria-keyshortcuts={hub.settings.shortcuts ? "i" : undefined}
-              class={[
-                "hit-target h-9 shrink-0 flex items-center gap-1.5 px-3 rounded-full text-[13px] font-medium transition-colors",
-                focusMode.on
-                  ? "bg-accent-soft text-accent-strong hover:brightness-95"
-                  : "text-text-secondary hover:bg-surface-hover hover:text-text",
-              ]}
-            >
-              <Focus class="w-4 h-4" aria-hidden="true" />
-              {focusMode.on ? "Focus on" : "Focus"}
-            </button>
-          {/if}
-          {#if mail.offline}
-            {@const waiting = mail.queue.length}
-            <span
-              role="status"
-              class={[
-                "h-8 flex items-center gap-1.5 px-3 mr-2 sm:mr-0 rounded-full bg-surface-muted text-[13px] text-text-secondary shrink-0",
-                phoneSearch && "max-sm:hidden",
-              ]}
-              title={waiting > 0
-                ? `Offline. ${waiting} change${waiting === 1 ? "" : "s"} waiting to send`
-                : "Offline. Changes are sent when you're back online"}
-            >
-              <WifiOff class="w-4 h-4" aria-hidden="true" />
-              <span class={waiting > 0 ? "hidden sm:inline" : ""}>Offline</span>
-              {#if waiting > 0}
-                <span class="tabular-nums">
-                  <span class="hidden sm:inline">·</span>
-                  {waiting}
-                  <span class="hidden sm:inline"
-                    >change{waiting === 1 ? "" : "s"}</span
-                  >
-                  waiting<span class="hidden sm:inline">&nbsp;to send</span>
-                </span>
-              {/if}
-            </span>
-          {/if}
-        </div>
-      </header>
+        </header>
+      {/if}
       <div
-        class="flex-1 px-safe-4 sm:px-12 pt-4 pb-safe-44 sm:pb-32"
+        class="flex-1 px-safe-4 sm:px-12 pt-2 sm:pt-4 pb-safe-56 sm:pb-32"
         bind:this={content}
       >
         <div class="w-full max-w-[800px] mx-auto">
@@ -752,6 +748,44 @@
         >
           <SelectionBar />
         </div>
+      {:else if phoneWidth.current && mail.openId === null}
+        {#if phoneSearch}
+          <!-- Directly above the on-screen keyboard, which iOS lays over the page. -->
+          <div
+            style:bottom={screenKeyboard.inset > 0
+              ? `${screenKeyboard.inset}px`
+              : undefined}
+            style:padding-bottom={screenKeyboard.inset > 0 ? "8px" : undefined}
+            class="fixed z-[13] inset-x-0 bottom-0 pt-2.5 pb-safe-4 px-safe-4 flex items-center gap-2 bg-linear-to-t from-bg from-55% to-transparent pointer-events-none [&>*]:pointer-events-auto"
+          >
+            <div
+              class="flex-1 min-w-0 h-[60px] px-[9px] flex items-center rounded-full bg-surface-raised shadow-pop"
+            >
+              <SearchBar
+                bind:this={search}
+                above
+                onSearch={() => (phoneSearching = false)}
+                onLeave={() => (phoneSearching = false)}
+              />
+            </div>
+            <button
+              type="button"
+              aria-label="Close search"
+              onclick={closePhoneSearch}
+              class="w-[60px] h-[60px] shrink-0 flex items-center justify-center rounded-full bg-surface-raised text-text shadow-pop active:bg-surface-hover"
+            >
+              <X class="w-[22px] h-[22px]" aria-hidden="true" />
+            </button>
+          </div>
+        {:else}
+          <PhoneTabBar
+            {moreOpen}
+            problem={addressTrouble}
+            searchTitle={keyTitle("Search", "/", hub.settings.shortcuts)}
+            onMore={() => (moreOpen = true)}
+            onSearch={openPhoneSearch}
+          />
+        {/if}
       {/if}
       <TagBar />
       {#if buttonsShown}
@@ -759,7 +793,7 @@
           label="Compose"
           title={keyTitle("Compose", "c", hub.settings.shortcuts)}
           icon={PenLine}
-          bottom="calc(1rem + var(--safe-bottom))"
+          bottom="calc(5.5rem + var(--safe-bottom))"
           hidden={buttonsHidden}
           onTap={() => hub.compose()}
         >
@@ -804,8 +838,19 @@
       ? "selectionCorner"
       : mail.openId !== null
         ? "corner"
-        : null}
+        : phoneWidth.current
+          ? "bar"
+          : null}
 />
+{#if phoneWidth.current}
+  <MoreSheet
+    open={moreOpen}
+    problem={addressTrouble}
+    onClose={() => (moreOpen = false)}
+    onSignOut={askSignOut}
+    onSettings={() => mail.setView({ kind: "settings", section: "general" })}
+  />
+{/if}
 <HoldMenu />
 
 {#if signOutQuestion !== null}

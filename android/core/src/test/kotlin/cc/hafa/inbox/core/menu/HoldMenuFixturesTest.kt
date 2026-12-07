@@ -31,13 +31,10 @@ class HoldMenuFixturesTest {
     private fun wedgesOf(menu: Map<*, *>): List<HoldArc> {
         val row = menu["row"] as Map<*, *>?
         val email = menu["email"] as Map<*, *>?
-        val view = menu["view"] as Map<*, *>?
         return if (row != null) {
             rowWedges(row)
         } else if (email != null) {
             emailWedges(email)
-        } else if (view != null) {
-            viewHoldWedges(strings(view["ids"]))
         } else {
             val corner = menu["corner"] as Map<*, *>
             cornerHoldWedges(strings(corner["inner"]), strings(corner["outer"]), side(corner["side"]))
@@ -77,15 +74,6 @@ class HoldMenuFixturesTest {
             val wedges = emailWedges(case)
             assertEquals(case["name"] as String, arcs(case["expect"]), plain(wedges))
             assertEquals(case["name"] as String, true, wedges.all { it.ring == ROW_RING })
-        }
-    }
-
-    @Test
-    fun view() {
-        for (case in Fixtures.cases(fixtures, "view")) {
-            val wedges = viewHoldWedges(strings(case["ids"]))
-            assertEquals(case["name"] as String, arcs(case["expect"]), plain(wedges))
-            assertEquals(case["name"] as String, true, wedges.all { it.ring == VIEW_RING })
         }
     }
 
