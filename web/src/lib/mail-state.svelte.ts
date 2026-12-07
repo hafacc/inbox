@@ -316,6 +316,7 @@ import { Unsubscribes } from "./unsubscribe/unsubscribes";
 import {
   filteredView,
   listOptions,
+  moreThreads,
   searchLabelName,
   searchOriginAfter,
   type View,
@@ -899,10 +900,9 @@ export class MailState {
     return todosLoaded(this.#searchFound, oldest, this.#moreThreads(view));
   });
 
-  // Whether `view` may have threads still to load: its first page, or a next one.
+  // Whether `view` may have threads still to load (`moreThreads`).
   #moreThreads(view: View): boolean {
-    const list = this.lists[viewKey(view)];
-    return !list?.loaded || !!list.nextPageToken;
+    return moreThreads(view, this.labelTags, this.lists[viewKey(view)]);
   }
 
   /** How many todos the current list leaves out until {@link showMoreTodos}. */

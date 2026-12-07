@@ -98,6 +98,19 @@ export function listOptions(
   }
 }
 
+/**
+ * Whether `view` may have threads still to load into `list`: its first page, or a next one. A view
+ * that asks Gmail for nothing (`listOptions` is null, as for a search of only tags) has none.
+ */
+export function moreThreads(
+  view: View,
+  labels: LabelTags,
+  list: { loaded: boolean; nextPageToken: string | null } | undefined,
+): boolean {
+  if (listOptions(view, labels) === null) return false;
+  return !list?.loaded || !!list.nextPageToken;
+}
+
 /** Short names of the fixed mailboxes, for the sidebar and the page title. */
 export const VIEW_TITLES = {
   inbox: "Inbox",

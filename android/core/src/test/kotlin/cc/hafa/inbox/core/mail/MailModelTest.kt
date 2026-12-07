@@ -139,6 +139,16 @@ class MailModelTest {
     }
 
     @Test
+    fun `a search of only a tag shows its todos though Gmail lists nothing`() {
+        val model = base.copy(
+            view = View.Search("#inbox"),
+            todosOn = true,
+            todos = listOf(Todo.new("x", "x #inbox", NOW - HOUR)),
+        )
+        assertEquals(listOf("todo:x"), shownIds(model))
+    }
+
+    @Test
     fun `a search shows its todos a page at a time, counted afresh for another list`() {
         val found = List(150) { Todo.new("t$it", "ann $it", NOW - it * 60_000L) }
         val model = base.copy(

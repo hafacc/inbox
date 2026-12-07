@@ -581,8 +581,10 @@ data class MailModel(
         }
     }
 
-    // Whether [view] may have threads still to load: its first page, or a next one.
+    // Whether [view] may have threads still to load: its first page, or a next one. A view that
+    // asks Gmail for nothing (a search of only tags) has none.
     private fun moreThreads(view: View): Boolean {
+        if (listOptions(view, labelTags) == null) return false
         val list = lists[view.key]
         return list == null || !list.loaded || list.nextPageToken != null
     }
