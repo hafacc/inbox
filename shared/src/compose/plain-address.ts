@@ -21,11 +21,18 @@ export function addressKey(email: string): string {
   return email.trim().toLowerCase();
 }
 
-// Java's `\s` is ASCII only, as Android's core reads this pattern.
-const EMAIL =
-  /^[^@ \t\n\v\f\r<>(),;:"]+@[^@ \t\n\v\f\r<>(),;:"]+\.[^@ \t\n\v\f\r<>(),;:".]+$/;
+// JavaScript's `\s` spelled out (Unicode spaces too), since Java's is ASCII only and Android's core
+// spells it out the same way.
+const SPACES =
+  "\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
+const EMAIL = new RegExp(
+  `^[^@${SPACES}<>(),;:"]+@[^@${SPACES}<>(),;:"]+\\.[^@${SPACES}<>(),;:".]+$`,
+);
 
-/** Whether text looks like a deliverable address (`local@domain.tld`), trimmed first. */
+/**
+ * Whether text looks like a deliverable address (`local@domain.tld`), trimmed first: no whitespace
+ * (Unicode spaces too), `<`, `>`, `(`, `)`, `,`, `;`, `:` or `"`.
+ */
 export function isEmailAddress(text: string): boolean {
   return EMAIL.test(text.trim());
 }

@@ -15,6 +15,7 @@ import {
   gmailRaw,
   InvalidAddressError,
   InvalidHeaderError,
+  isEmailAddress,
   type Mailbox,
   markdownToHtml,
   markdownToText,
@@ -109,6 +110,7 @@ type Fixtures = {
   }[];
   mailbox: { mailbox: Mailbox; expect: string }[];
   invalidMailbox: { name: string; mailbox: Mailbox }[];
+  emailAddress: { name: string; text: string; expect: boolean }[];
   headerText: { text: string; expect: string }[];
   fold: { name: string; value: string; expect: string }[];
   qp: { text: string; expect: string }[];
@@ -296,6 +298,12 @@ describe("compose fixtures (must match Android)", () => {
   for (const fixture of fixtures.invalidMailbox) {
     test(`formatMailbox refuses: ${fixture.name}`, () => {
       expect(() => formatMailbox(fixture.mailbox)).toThrow(InvalidAddressError);
+    });
+  }
+
+  for (const fixture of fixtures.emailAddress) {
+    test(`isEmailAddress: ${fixture.name}`, () => {
+      expect(isEmailAddress(fixture.text)).toBe(fixture.expect);
     });
   }
 
