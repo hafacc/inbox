@@ -168,24 +168,20 @@ fun styledTodoText(text: String, baseColor: Color, tagColors: TagColors, linkCol
 internal class TagPadMapping(text: String) : OffsetMapping {
     // Where a pad goes in the original text, in order: the start and end of each piece of a tag
     // [styledTodoText] draws (a style marker inside a tag splits it).
-    private val inserts: List<Int> = buildList {
-        var offset = 0
-        fun walk(nodes: List<StyledNode>) {
-            for (node in nodes) {
-                when (node) {
-                    is StyledNode.Text -> offset += node.text.length
-                    is StyledNode.Marker -> offset += node.text.length
-                    is StyledNode.Link -> offset += node.text.length
-                    is StyledNode.Tag -> {
-                        add(offset)
-                        offset += node.text.length
-                        add(offset)
-                    }
-                    is StyledNode.Span -> walk(node.children)
-                }
-            }
-        }
-        walk(styledTree(text))
+    private val inserts: List<Int> = leaves(styledTree(text)).toList().let { nodes ->
+        val starts = nodes.runningFold(0) { at, node -> at + length(node) }
+        nodes.indices.filter { nodes[it] is StyledNode.Tag }.flatMap { listOf(starts[it], starts[it + 1]) }
+    }
+
+    private fun leaves(nodes: List<StyledNode>): Sequence<StyledNode> =
+        nodes.asSequence().flatMap { node -> if (node is StyledNode.Span) leaves(node.children) else sequenceOf(node) }
+
+    private fun length(node: StyledNode): Int = when (node) {
+        is StyledNode.Text -> node.text.length
+        is StyledNode.Marker -> node.text.length
+        is StyledNode.Link -> node.text.length
+        is StyledNode.Tag -> node.text.length
+        is StyledNode.Span -> node.children.sumOf(::length)
     }
 
     override fun originalToTransformed(offset: Int): Int = offset + inserts.count { it < offset }

@@ -89,7 +89,7 @@ class DeviceVault(private val alias: String, private val strongBox: Boolean) {
     fun delete() {
         synchronized(KEYS) {
             KEYS.remove(alias)
-            runCatching { keyStore().deleteEntry(alias) }
+            val _ = runCatching { keyStore().deleteEntry(alias) }
         }
     }
 
@@ -112,7 +112,7 @@ class DeviceVault(private val alias: String, private val strongBox: Boolean) {
         fun deleteAll(keep: DeviceVault? = null) {
             synchronized(KEYS) {
                 KEYS.keys.retainAll { it == keep?.alias }
-                runCatching {
+                val _ = runCatching {
                     val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
                     for (alias in store.aliases().toList()) {
                         if (alias != keep?.alias && ALIAS_PREFIXES.any(alias::startsWith)) store.deleteEntry(alias)

@@ -24,9 +24,9 @@ class ReportingTransportTest {
             if (reachable) HttpResponse(404, """{"error":{"message":"Not Found"}}""") else throw IOException("no network")
         }) { events += it }
         val client = GmailClient(Tokens, transport = transport)
-        runCatching { client.getThread("t1", full = true) }
+        val _ = runCatching { client.getThread("t1", full = true) }
         reachable = true
-        runCatching { client.getThread("t1", full = true) }
+        val _ = runCatching { client.getThread("t1", full = true) }
         assertEquals(listOf(ConnectionEvent.Unanswered, ConnectionEvent.Answered(404)), events)
     }
 

@@ -169,7 +169,7 @@ internal fun ViewName(
             .onKeyEvent { event ->
                 val tap = event.key == Key.Enter || event.key == Key.Spacebar || event.key == Key.NumPadEnter
                 val acted = event.type == KeyEventType.KeyUp && (tap || event.key == Key.Menu)
-                if (acted && tap) top() else if (acted) open(true)
+                if (acted && tap) top() else if (acted) { val _ = open(true) }
                 acted
             }
             .focusable(interactionSource = interactions)
