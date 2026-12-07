@@ -71,8 +71,9 @@ fun isUnreachableCall(error: Throwable): Boolean =
  * Sign-in and the Gmail token plumbing.
  *
  * Google's AuthorizationClient hands the app an offline server auth code for every scope the app
- * needs; the `signIn` function swaps it for a refresh token it keeps, and returns a Firebase custom
- * token. After that, `gmailToken` mints short-lived access tokens, cached in [tokens].
+ * needs; the `signIn` function swaps it for a refresh token it keeps, and returns Google's id and
+ * access tokens, which sign in to Firebase with its Google provider. After that, `gmailToken` mints
+ * short-lived access tokens, cached in [tokens].
  */
 class AuthManager(context: Context, private val scope: CoroutineScope) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
