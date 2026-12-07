@@ -1,7 +1,7 @@
 <!-- @component The two steps to join the Android app's beta on Google Play, in a dialog; opened by the "Android beta" links and by loading the page with `#beta`. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { replaceState } from "$app/navigation";
+  import { goto } from "$app/navigation";
   import { BETA_HASH, betaSteps } from "../android-beta.svelte";
   import { BETA_GROUP_URL, PLAY_TESTING_URL } from "../project-links";
 
@@ -23,8 +23,12 @@
 
   function close() {
     betaSteps.open = false;
-    // An empty URL is this page without its hash, so a reload doesn't reopen the steps.
-    if (location.hash === BETA_HASH) replaceState("", {});
+    // The page without its hash, so a reload doesn't reopen the steps.
+    if (location.hash === BETA_HASH) {
+      const url = new URL(location.href);
+      url.hash = "";
+      void goto(url, { shallow: true, replace: true, state: {} });
+    }
   }
 </script>
 
