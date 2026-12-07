@@ -30,9 +30,9 @@ class TagFixturesTest {
     @Test
     fun suggest() {
         for (case in Fixtures.cases(completion, "suggest")) {
-            val counts = Tags.count((case["texts"] as List<*>).map { it as String })
+            val uses = Tags.uses(Fixtures.taggedTexts(case["todos"]))
             val limit = (case["limit"] as Number?)?.toInt() ?: 5
-            assertEquals(case["name"] as String, case["out"], Tags.suggest(counts, case["own"] as String, case["prefix"] as String, limit))
+            assertEquals(case["name"] as String, case["out"], Tags.suggest(uses, case["own"] as String, case["prefix"] as String, limit))
         }
     }
 

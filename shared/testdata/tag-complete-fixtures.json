@@ -1,7 +1,7 @@
 {
   "_doc": {
     "typing": "The tag the caret ends: [start of its '#', name typed so far up to the caret, whatever follows it], or null. caret is a UTF-16 offset.",
-    "suggest": "Known tags from texts (each text counts a tag once, first spelling kept), leaving out every tag own already has, filtered by prefix ignoring case, the exact name left out, most used first then by lowercased name, at most limit.",
+    "suggest": "Known tags from todos (each todo counts a tag once, first spelling kept; a tag's last use is the newest modifiedAt of the todos holding it), leaving out every tag own already has, filtered by prefix ignoring case, the exact name left out, most recently used first then by lowercased name, at most limit.",
     "complete": "The text after picking name, and the caret: the typed tag becomes '#name' plus one space (an existing space after the caret is reused)."
   },
   "typing": [
@@ -23,64 +23,101 @@
   ],
   "suggest": [
     {
-      "name": "prefix, most used first",
-      "texts": ["#work a", "#work b", "#weekend c", "#home d"],
+      "name": "prefix, most recently used first",
+      "todos": [
+        { "text": "#work a", "modifiedAt": 1 },
+        { "text": "#weekend c", "modifiedAt": 3 },
+        { "text": "#work b", "modifiedAt": 2 },
+        { "text": "#home d", "modifiedAt": 4 }
+      ],
       "own": "",
       "prefix": "w",
-      "out": ["work", "weekend"]
+      "out": ["weekend", "work"]
     },
     {
       "name": "empty prefix lists all",
-      "texts": ["#b", "#a", "#b x"],
+      "todos": [
+        { "text": "#b", "modifiedAt": 1 },
+        { "text": "#a", "modifiedAt": 2 },
+        { "text": "#b x", "modifiedAt": 3 }
+      ],
       "own": "",
       "prefix": "",
       "out": ["b", "a"]
     },
     {
       "name": "ties by name",
-      "texts": ["#zeta", "#alpha", "#Mid"],
+      "todos": [
+        { "text": "#zeta", "modifiedAt": 5 },
+        { "text": "#alpha", "modifiedAt": 5 },
+        { "text": "#Mid", "modifiedAt": 5 }
+      ],
       "own": "",
       "prefix": "",
       "out": ["alpha", "Mid", "zeta"]
     },
     {
       "name": "ignores case, keeps first spelling",
-      "texts": ["#Work", "#work"],
+      "todos": [
+        { "text": "#Work", "modifiedAt": 1 },
+        { "text": "#work", "modifiedAt": 2 }
+      ],
       "own": "",
       "prefix": "WO",
       "out": ["Work"]
     },
     {
-      "name": "one text counts a tag once",
-      "texts": ["#a #a #a", "#b", "#b"],
+      "name": "a tag's newest use counts, wherever it comes",
+      "todos": [
+        { "text": "#a old", "modifiedAt": 5 },
+        { "text": "#b", "modifiedAt": 3 },
+        { "text": "#a", "modifiedAt": 1 }
+      ],
       "own": "",
       "prefix": "",
-      "out": ["b", "a"]
+      "out": ["a", "b"]
     },
     {
       "name": "own half-typed tag left out",
-      "texts": ["buy #wo", "#work"],
+      "todos": [
+        { "text": "buy #wo", "modifiedAt": 2 },
+        { "text": "#work", "modifiedAt": 1 }
+      ],
       "own": "buy #wo",
       "prefix": "wo",
       "out": ["work"]
     },
     {
       "name": "tags already in own left out",
-      "texts": ["#home #work", "#work", "#weekend"],
+      "todos": [
+        { "text": "#home #work", "modifiedAt": 3 },
+        { "text": "#work", "modifiedAt": 2 },
+        { "text": "#weekend", "modifiedAt": 1 }
+      ],
       "own": "#home #work #",
       "prefix": "",
       "out": ["weekend"]
     },
     {
       "name": "exact name left out",
-      "texts": ["#work", "#workout"],
+      "todos": [
+        { "text": "#work", "modifiedAt": 2 },
+        { "text": "#workout", "modifiedAt": 1 }
+      ],
       "own": "",
       "prefix": "work",
       "out": ["workout"]
     },
     {
       "name": "limit",
-      "texts": ["#a", "#b", "#c", "#d", "#e", "#f"],
+      "todos": [
+        { "text": "#a", "modifiedAt": 1 },
+        { "text": "#b", "modifiedAt": 1 },
+        { "text": "#c", "modifiedAt": 1 },
+        { "text": "#d", "modifiedAt": 1 },
+        { "text": "#e", "modifiedAt": 1 },
+        { "text": "#f", "modifiedAt": 1 }
+      ],
       "own": "",
       "prefix": "",
       "limit": 5,

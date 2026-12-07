@@ -155,7 +155,7 @@
     if (chips.length === 0 && free === "" && recent.length > 0) return [];
     if (typed !== null) {
       return suggestTags(
-        mail.todos.tagCounts,
+        mail.todos.tagUses,
         "",
         typed.tag.prefix,
         undefined,

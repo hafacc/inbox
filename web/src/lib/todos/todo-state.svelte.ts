@@ -1,5 +1,4 @@
 import {
-  countTags,
   type EmailTodo,
   emailTodoEditEnded,
   emailTodosByThread,
@@ -9,6 +8,7 @@ import {
   type RepeatDraft,
   renameTags,
   type Todo,
+  tagUses,
   todoEditEnded,
   undoneTodo,
   withDeleted,
@@ -70,10 +70,8 @@ export class TodoState {
   /** At phone width, the tags offered above the keyboard for the todo being written. */
   tagOffer = $state.raw<TagOffer | null>(null);
   readonly #byId = $derived(new Map(this.todos.map((todo) => [todo.id, todo])));
-  /** Every tag in use, for completing one as it's typed. */
-  readonly tagCounts = $derived(
-    countTags([...this.todos, ...this.emailTodos].map((todo) => todo.text)),
-  );
+  /** Every tag in use and when it was last used, for completing one as it's typed. */
+  readonly tagUses = $derived(tagUses([...this.todos, ...this.emailTodos]));
   /** Where the arrow keys put the caret in the todo they move to; read once by that row. */
   caretHint: CaretHint | null = null;
   /** The todo being edited at its place from before the edit, until the editor closes. */

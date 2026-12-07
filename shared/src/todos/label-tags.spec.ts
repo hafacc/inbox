@@ -14,7 +14,7 @@ import {
   todoLabelIds,
   unlabeledTags,
 } from "./label-tags";
-import { countTags, suggestTags, tagKey } from "./tags";
+import { suggestTags, type TaggedText, tagKey, tagUses } from "./tags";
 
 type Fixtures = {
   labels: TagLabel[];
@@ -23,7 +23,7 @@ type Fixtures = {
   color: { name: string; tag: string; id: string | null }[];
   suggest: {
     name: string;
-    texts: string[];
+    todos: TaggedText[];
     own: string;
     prefix: string;
     limit?: number;
@@ -84,7 +84,7 @@ describe("label tag fixtures", () => {
     test(`suggest: ${fixtureCase.name}`, () => {
       expect(
         suggestTags(
-          countTags(fixtureCase.texts),
+          tagUses(fixtureCase.todos),
           fixtureCase.own,
           fixtureCase.prefix,
           fixtureCase.limit,

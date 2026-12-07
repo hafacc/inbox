@@ -126,4 +126,10 @@ object Fixtures {
         is List<*> -> value.map { numbersAsDouble(it) }
         else -> value
     }
+
+    /** A fixture's tagged todos (`text`, `modifiedAt`) as text and time pairs, for `Tags.uses`. */
+    fun taggedTexts(todos: Any?): List<Pair<String, Long>> = (todos as List<*>).map { todo ->
+        val fields = todo as Map<*, *>
+        fields["text"] as String to (fields["modifiedAt"] as Number).toLong()
+    }
 }

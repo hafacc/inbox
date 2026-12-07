@@ -728,7 +728,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                                                 contacts = remember(contactList, model.summaries) { searchContacts(contactList, model) },
                                                                 now = model.now,
                                                                 onSearch = runSearch,
-                                                                tagCounts = todos.tagCounts.takeIf { todos.enabled },
+                                                                tagUses = todos.tagUses.takeIf { todos.enabled },
                                                                 onClose = {
                                                                     searchBarOver = null
                                                                     // Back to the view search was started from, which a Back to a search can't know.

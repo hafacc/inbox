@@ -1,7 +1,8 @@
 package cc.hafa.inbox.core.todo
 
 // latr's `#tags`, ported from latr's android util/Tags.kt; unlike latr, the tag being typed ends at
-// the caret whatever follows it. web's shared/src/todos/tags.ts is the same port. Both run
+// the caret whatever follows it, and suggestions put the most recently used tags first rather than
+// the most used. web's shared/src/todos/tags.ts is the same port. Both run
 // shared/testdata/tag-fixtures.json (latr's byte for byte) and tag-complete-fixtures.json.
 
 /** `#tags` in todo text; same rules as web `tags.ts`, pinned by `tag-fixtures.json`. */
@@ -28,6 +29,14 @@ object Tags {
         val name: String,
         /** how many texts use it */
         val count: Int,
+    )
+
+    /** A tag in use: its first spelling seen (without `#`) and when a text last used it. */
+    data class Used(
+        /** the name, as first spelled */
+        val name: String,
+        /** the newest time, epoch milliseconds, a text holding it changed */
+        val usedAt: Long,
     )
 
     private val openers = setOf('('.code, '['.code, '{'.code, '"'.code, '\''.code, '*'.code, '_'.code, '“'.code, '‘'.code, '«'.code)
@@ -109,6 +118,19 @@ object Tags {
         return counts
     }
 
+    /** When each tag was last used, by lowercased name: the newest time of the [texts] (text, time changed) holding it. */
+    fun uses(texts: Iterable<Pair<String, Long>>): Map<String, Used> {
+        val uses = LinkedHashMap<String, Used>()
+        for ((text, modifiedAt) in texts) {
+            for (name in names(text)) {
+                val key = name.lowercase()
+                val used = uses[key]
+                uses[key] = used?.copy(usedAt = maxOf(used.usedAt, modifiedAt)) ?: Used(name, modifiedAt)
+            }
+        }
+        return uses
+    }
+
     private fun names(text: String): Collection<String> {
         val seen = LinkedHashMap<String, String>()
         for (span in parse(text)) {
@@ -134,15 +156,15 @@ object Tags {
             .joinToString("/")
 
     /**
-     * Known tags starting with [prefix] (ignoring case), most used first, then by name.
+     * Known tags starting with [prefix] (ignoring case), most recently used first, then by name.
      *
      * [ownText] is the saved text of the todo being edited: its tags are left out, being
      * there already (and so is the half-typed one it holds). A tag spelled exactly as typed
-     * is left out too. [offered] adds tags no text uses yet (the user's labels as tags), as used
-     * by none; one that matches a tag in use or in [ownText] (by [key]) is left out.
+     * is left out too. [offered] adds tags no text uses yet (the user's labels as tags), after
+     * every tag in use; one that matches a tag in use or in [ownText] (by [key]) is left out.
      */
     fun suggest(
-        counts: Map<String, Known>,
+        uses: Map<String, Used>,
         ownText: String,
         prefix: String,
         limit: Int = 5,
@@ -151,18 +173,18 @@ object Tags {
         val ownNames = names(ownText)
         val own = ownNames.map { it.lowercase() }.toSet()
         val wanted = prefix.lowercase()
-        val matches = counts.entries
+        val matches = uses.entries
             .filter { (lower, _) -> lower !in own && lower.startsWith(wanted) && lower != wanted }
-            .map { Triple(it.value.name, it.key, it.value.count) }
+            .map { Triple<String, String, Long?>(it.value.name, it.key, it.value.usedAt) }
             .toMutableList()
-        val taken = (ownNames.map(::key) + counts.values.map { key(it.name) }).toMutableSet()
+        val taken = (ownNames.map(::key) + uses.values.map { key(it.name) }).toMutableSet()
         for (name in offered) {
             if (!taken.add(key(name))) continue
             val lower = name.lowercase()
-            if (lower.startsWith(wanted) && lower != wanted) matches += Triple(name, lower, 0)
+            if (lower.startsWith(wanted) && lower != wanted) matches += Triple(name, lower, null)
         }
         return matches
-            .sortedWith(compareByDescending<Triple<String, String, Int>> { it.third }.thenBy { it.second })
+            .sortedWith(compareByDescending<Triple<String, String, Long?>> { it.third }.thenBy { it.second })
             .take(limit)
             .map { it.first }
     }

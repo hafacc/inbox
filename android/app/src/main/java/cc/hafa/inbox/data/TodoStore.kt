@@ -72,8 +72,10 @@ data class TodoSnapshot(
     /** the todo opened from its reminder, highlighted for a moment */
     val highlightId: String? = null,
 ) {
-    /** Every tag in use, for completing one as it's typed. */
-    val tagCounts: Map<String, Tags.Known> by lazy { Tags.count(todos.map { it.text } + emailTodos.map { it.text }) }
+    /** Every tag in use and when it was last used, for completing one as it's typed. */
+    val tagUses: Map<String, Tags.Used> by lazy {
+        Tags.uses(todos.map { it.text to it.modifiedAt } + emailTodos.map { it.text to it.modifiedAt })
+    }
 
     /** Per Gmail thread id, its email's todo. */
     val byThread: Map<String, EmailTodo> by lazy { emailTodosByThread(emailTodos) }

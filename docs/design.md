@@ -835,8 +835,10 @@ On the web, with Show todos on:
   `todoEditEnded` (`shared/src/todos/typing.ts`, `:core` `todo/Typing.kt`) and
   `emailTodoEditEnded` (`linked.ts`, `Linked.kt`), fixtures `todo-typing-fixtures.json` and
   `linked-todo-fixtures.json`. Tag
-  completion works anywhere in the line, the start included, and adds a space after the tag
-  (`shared/src/todos/tags.ts`, fixtures `shared/testdata/tag-complete-fixtures.json`).
+  completion works anywhere in the line, the start included, and adds a space after the tag. It
+  offers the tags starting with what was typed, the most recently used first (a tag's last use is
+  the newest change to a todo or email todo holding it), ties by name, then the labels no todo uses
+  (`shared/src/todos/tags.ts` `suggestTags`, fixtures `shared/testdata/tag-complete-fixtures.json`).
 - **New todo** (`n`, or the button) puts a real, empty todo at the top of the inbox's list (or the
   Todos view's), open to edit and scrolled into view. It is saved once it has text and gone if left
   empty; until then it is a row like any other. Enter in a todo with text starts the next one just

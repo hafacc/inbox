@@ -516,7 +516,7 @@ fun ThreadList(
     val more = list.nextPageToken != null && list.error == null
     val lines = remember { SummaryLines() }
     val inTodos = model.view == View.Todos
-    val todoContext = TodoContext(model.now, todos.editingId, todos.tagCounts, todos.highlightId)
+    val todoContext = TodoContext(model.now, todos.editingId, todos.tagUses, todos.highlightId)
     val rows = todoActions?.let { TodoRows(todoContext, it) }
     val items = remember(rowList.rows, todoActions != null) { rowItems(rowList.rows, todoActions != null) }
     val itemIndex = remember(items) { items.withIndex().associate { (index, item) -> item.key to index } }

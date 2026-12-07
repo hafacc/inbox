@@ -598,7 +598,7 @@
             }}
             tagSuggestions={(prefix) =>
               suggestTags(
-                mail.todos.tagCounts,
+                mail.todos.tagUses,
                 todo.text,
                 prefix,
                 undefined,
