@@ -269,6 +269,7 @@ private fun ruleText(rule: Recurrence): String = buildList {
 
 private fun eventFrom(event: VEvent, timezones: TimezoneInfo, defaultTimeZone: String): CalendarEvent? {
     val startProperty = event.dateStart ?: return null
+    if (event.dateEnd == null && !endInYearRange(event)) return null
     val start = propertyTime(startProperty, timezones, defaultTimeZone) ?: return null
     val end = propertyTime(event.dateEnd, timezones, defaultTimeZone)
         ?: endFromDuration(event, start, startProperty, timezones, defaultTimeZone)
@@ -310,6 +311,50 @@ private fun withYearlyZoneRules(text: String): String {
     }.joinToString("\r\n")
 }
 
+private val ZONE_RULE_MONTH_RE = Regex("""^\+?[0-9]+$""")
+private val ZONE_RULE_DAY_RE = Regex("""^[+-]?(5[0-3]|[1-4][0-9]|[1-9])?(SU|MO|TU|WE|TH|FR|SA)$""")
+
+/**
+ * Whether a VTIMEZONE rule has a BYMONTH item that isn't a month (1 to 12) or a BYDAY item that
+ * isn't a weekday with an optional position (1 to 53): ical.js refuses the whole part then.
+ */
+private fun hasUnreadableZoneRule(text: String): Boolean {
+    var inZone = false
+    return text.replace(FOLD_RE, "").split(LINE_BREAK_RE).any { line ->
+        val name = line.substringBefore(':').substringBefore(';').uppercase()
+        val value = line.substringAfter(':').trim()
+        if (name == "BEGIN" && value.uppercase() == "VTIMEZONE") inZone = true
+        if (name == "END" && value.uppercase() == "VTIMEZONE") inZone = false
+        inZone && name == "RRULE" && value.split(';').any { part ->
+            val items = part.substringAfter('=').split(',')
+            when (part.substringBefore('=').uppercase()) {
+                "BYMONTH" -> items.any { item -> !ZONE_RULE_MONTH_RE.matches(item) || item.removePrefix("+").toIntOrNull() !in 1..12 }
+                "BYDAY" -> items.any { item -> !ZONE_RULE_DAY_RE.matches(item) }
+                else -> false
+            }
+        }
+    }
+}
+
+/**
+ * Whether DTSTART's wall time plus DURATION stays in years 1 to 9999 (ical.js walks a far end one
+ * month at a time, which never ends). A DURATION biweekly can't read (too long to hold) counts as
+ * outside.
+ */
+private fun endInYearRange(event: VEvent): Boolean {
+    val duration = event.duration?.value ?: return event.getExperimentalProperty("DURATION") == null
+    val start = event.dateStart?.value?.rawComponents ?: return true
+    val wall = LocalDateTime.of(start.year, start.month, start.date, start.hour, start.minute, start.second)
+    return try {
+        val year = wall.plusSeconds(duration.toMillis() / 1000).year
+        year in 1..9999
+    } catch (_: ArithmeticException) {
+        false
+    } catch (_: DateTimeException) {
+        false
+    }
+}
+
 /**
  * Read a text/calendar part; null when it isn't iCalendar or holds no VEVENT with a DTSTART.
  *
@@ -318,6 +363,7 @@ private fun withYearlyZoneRules(text: String): String {
  * A VTIMEZONE rule that isn't FREQ=YEARLY is ignored, and an event that can't be read is skipped.
  */
 fun parseCalendar(text: String, defaultTimeZone: String): CalendarInvite? {
+    if (hasUnreadableZoneRule(text)) return null
     val calendar: ICalendar = try {
         Biweekly.parse(withYearlyZoneRules(text)).first()
     } catch (_: Exception) {
@@ -359,6 +405,7 @@ private fun untilText(until: String, timeZone: String): String? {
     var year = groups[1].toInt()
     var month = groups[2].toInt()
     var day = groups[3].toInt()
+    if (month !in 1..12) return null
     if (groups[4].isNotEmpty() && groups[7] == "Z") {
         val utc = LocalDateTime.of(year, month, day, groups[4].toInt(), groups[5].toInt(), groups[6].toInt())
         val local = utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(ZoneId.of(timeZone))

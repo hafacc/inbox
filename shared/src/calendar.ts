@@ -278,6 +278,26 @@ function attendee(property: ICAL.Property): Attendee | null {
   };
 }
 
+/** Epoch ms of 0001-01-01 and 10000-01-01, the range iCalendar's four-digit years can write. */
+const FIRST_WALL_MS = -62135596800000;
+const AFTER_LAST_WALL_MS = 253402300800000;
+
+/**
+ * Whether DTSTART's wall time plus DURATION stays in years 1 to 9999. ical.js walks a far end one
+ * month at a time, which never ends for a DURATION like P99999999999999W.
+ */
+function inYearRange(
+  startProperty: ICAL.Property,
+  duration: ICAL.Duration,
+): boolean {
+  const start = startProperty.getFirstValue() as ICAL.Time;
+  const wall = new Date(0);
+  wall.setUTCFullYear(start.year, start.month - 1, start.day);
+  wall.setUTCHours(start.hour, start.minute, start.second);
+  const endWall = wall.getTime() + duration.toSeconds() * 1000;
+  return endWall >= FIRST_WALL_MS && endWall < AFTER_LAST_WALL_MS;
+}
+
 function eventFrom(
   component: ICAL.Component,
   defaultTimeZone: string,
@@ -288,6 +308,13 @@ function eventFrom(
   const startTzid = stringParameter(startProperty, "tzid");
   let end = propertyTime(component, "dtend", defaultTimeZone);
   if (end === null) {
+    const duration = component.getFirstPropertyValue("duration");
+    if (
+      duration instanceof ICAL.Duration &&
+      !inYearRange(startProperty, duration)
+    ) {
+      return null;
+    }
     const endTime = new ICAL.Event(component).endDate;
     end = eventTime(endTime, startTzid, defaultTimeZone);
   }
@@ -429,6 +456,7 @@ function untilText(until: string, timeZone: string): string | null {
   if (match === null) return null;
   const [, year, month, day, hour, minute, second, utc] = match;
   let date = { year: Number(year), month: Number(month), day: Number(day) };
+  if (date.month < 1 || date.month > 12) return null;
   if (hour !== undefined && utc === "Z") {
     const epoch = Date.UTC(
       date.year,
