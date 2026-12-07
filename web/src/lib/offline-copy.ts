@@ -1,4 +1,3 @@
-import { FOCUS_QUERY } from "@inbox/shared/focus";
 import {
   applyHistory,
   type HistoryRecord,
@@ -28,7 +27,7 @@ import {
   type HistoryRead,
   type SyncRun,
   type SyncState,
-  syncAfter,
+  settledState,
   syncMode,
 } from "@inbox/shared/offline-sync";
 import type {
@@ -41,7 +40,6 @@ import {
   GmailError,
   isNetworkError,
   isRetryable,
-  type ListOptions,
   mapLimited,
 } from "./gmail/client";
 import { isLaterHistory } from "./gmail/history-id";
@@ -187,8 +185,6 @@ const BATCH = 25;
 const READS_AT_ONCE = 4;
 const HISTORY_PAGE = 500;
 const LIST_PAGE = 500;
-// Pins are Gmail's stars.
-const PINNED = "STARRED";
 const INBOX = "INBOX";
 const DRAFT = "DRAFT";
 const HIDDEN: ReadonlySet<string> = new Set(["SPAM", "TRASH"]);
@@ -200,24 +196,6 @@ function encryptedMessage(message: GmailMessage): boolean {
     isEncryptedMessage(message) ||
     (message.snippet ?? "").includes(INLINE_BEGIN)
   );
-}
-
-/**
- * The labels a list of the inbox's own threads asks for, when the saved copy can answer it: the
- * inbox, a bundle (INBOX and its label), pinned (INBOX and STARRED), and focus mode's query. Its
- * query may only leave bundles out (`-label:`, `-category:`), which the inbox's rows do anyway.
- * Null for any other list.
- */
-export function savedListLabels(options: ListOptions): string[] | null {
-  const labels = options.labelIds ?? [];
-  if (!labels.includes(INBOX) || options.includeSpamTrash) return null;
-  const extra: string[] = [];
-  for (const term of (options.q ?? "").split(/\s+/)) {
-    if (term === "" || /^-(label|category):/.test(term)) continue;
-    if (term === FOCUS_QUERY) extra.push(PINNED);
-    else return null;
-  }
-  return [...new Set([...labels, ...extra])];
 }
 
 // Draft refs as stored: only well-formed entries.
@@ -1195,7 +1173,7 @@ export class OfflineCopy {
 
   async #settle(run: SyncRun): Promise<void> {
     const before = this.#state;
-    const after = syncAfter(before, run);
+    const after = settledState(before, run);
     const same =
       after.historyId === before.historyId && after.filled === before.filled;
     if (same || this.#disposed) return;

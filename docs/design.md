@@ -1547,7 +1547,7 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
 - **Lists from the saved copy.** Once the first fill is done, the inbox, its bundles, pinned and
   focus mode are built from the saved copy (its labels, then the usual rules for dates, bundles,
   snoozes and the list) instead of `threads.list` pages, so the whole inbox opens offline and at
-  once. Drafts is too, online or not (below). Other label views and search fetch from Gmail as before; offline, search covers everything
+  once (which lists those are: `shared/src/offline-sync.ts`). Drafts is too, online or not (below). Other label views and search fetch from Gmail as before; offline, search covers everything
   saved: words, `-word` and quoted phrases in rows and saved messages, plus the operators the device
   can check (`from:`, `to:`, `subject:`, `label:`, `in:`, `is:`, `has:attachment`); others, like
   dates, don't narrow (`shared/src/offline-search.ts`). A thread that isn't saved says it opens once back online.
@@ -1635,7 +1635,8 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
   doesn't hold the id back: it is read again at each sync until it works. A sync runs beside a
   rebuild once the device has a history id, so new mail shows while a rebuild lists. Queued changes
   of the device's own are laid over what Gmail says. The id moves on only after a sync came back
-  whole, so a failed one is tried again from the same place
+  whole, so a failed one is tried again from the same place, and never back: a rebuild ends at the
+  id it read when it began, so one that a sync beside it got past keeps the sync's
   (`shared/src/history-apply.ts` and `shared/src/offline-sync.ts`, fixtures alongside).
 - **Tabs (web).** The tabs of one browser share the saved copy, so one at a time syncs, fills and
   prunes it (a Web Lock per account, `navigator.locks`): a tab whose sync finds another tab at it

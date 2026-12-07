@@ -16,7 +16,6 @@ import cc.hafa.inbox.core.mail.HistoryNext
 import cc.hafa.inbox.core.mail.HistoryRead
 import cc.hafa.inbox.core.mail.Labels
 import cc.hafa.inbox.core.mail.OfflineThread
-import cc.hafa.inbox.core.mail.PINNED_LABEL
 import cc.hafa.inbox.core.mail.SavedDraftMessage
 import cc.hafa.inbox.core.mail.SavedDraftRefs
 import cc.hafa.inbox.core.mail.SyncMode
@@ -35,7 +34,7 @@ import cc.hafa.inbox.core.mail.offlineTier
 import cc.hafa.inbox.core.mail.readOrder
 import cc.hafa.inbox.core.mail.savedDraftMessages
 import cc.hafa.inbox.core.mail.sentDrafts
-import cc.hafa.inbox.core.mail.syncAfter
+import cc.hafa.inbox.core.mail.settledState
 import cc.hafa.inbox.core.mail.syncMode
 import cc.hafa.inbox.core.mail.threadLabels
 import cc.hafa.inbox.core.pgp.isEncryptedMessage
@@ -73,18 +72,6 @@ data class SavedThread(
 // Whether history id [historyId] is past [reached]; an unreadable one isn't.
 private fun newerThan(historyId: String, reached: String): Boolean =
     runCatching { compareHistoryIds(historyId, reached) > 0 }.getOrDefault(false)
-
-/**
- * The saved copy's state after [run] ([syncAfter]), keeping a history id newer than the one it
- * reached: a rebuild reaches the id from its start, and history syncs running beside it may have
- * moved past that.
- */
-internal fun settledState(before: SyncState, run: SyncRun): SyncState {
-    val after = syncAfter(before, run)
-    val kept = before.historyId
-    val reached = after.historyId
-    return if (kept != null && reached != null && newerThan(kept, reached)) after.copy(historyId = kept) else after
-}
 
 /** A saved-copy record of a thread read whole. */
 fun savedThread(thread: GmailThread, openedAt: Long?): SavedThread {
@@ -187,24 +174,6 @@ private val HIDDEN = setOf(Labels.SPAM, Labels.TRASH)
 // every other call and are paced, so opening a thread stays quick while it runs.
 private val BACKGROUND = GmailPriority(CallPriority.BACKGROUND)
 private val SAVING = GmailPriority(CallPriority.SAVING)
-
-/**
- * The labels a list of the inbox's own threads asks for, when the saved copy can answer it: the
- * inbox, a bundle, pinned, and focus mode's query. Its query may only leave bundles out (`-label:`,
- * `-category:`), which the inbox's rows do anyway. Null for any other list.
- */
-fun savedListLabels(options: ListOptions): List<String>? {
-    if (Labels.INBOX !in options.labelIds || options.includeSpamTrash) return null
-    val extra = mutableListOf<String>()
-    for (term in options.query.orEmpty().split(Regex("\\s+"))) {
-        when {
-            term.isEmpty() || term.startsWith("-label:") || term.startsWith("-category:") -> Unit
-            term == "is:starred" -> extra += PINNED_LABEL
-            else -> return null
-        }
-    }
-    return (options.labelIds + extra).distinct()
-}
 
 /**
  * The device's saved copy of mail for reading offline (design.md, "Offline"): which threads are
