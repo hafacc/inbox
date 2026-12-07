@@ -4,6 +4,7 @@ import { logger } from "firebase-functions/v2";
 import { gmailForUser } from "./account-access.js";
 import { db, type PrivateDoc, privateDoc, userDoc } from "./admin.js";
 import { gmailTopic } from "./config.js";
+import { deviceDocs, inboxTokens } from "./lib/devices.js";
 import type {
   Account,
   Deps,
@@ -136,14 +137,14 @@ function firestoreStore(seen: Map<string, PrivateDoc>): Store {
     },
     async deviceTokens(uid) {
       const found = await userDoc(uid).collection("devices").get();
-      return found.docs.map((entry) => entry.id);
+      return inboxTokens(deviceDocs(found));
     },
     async androidTokens(uid) {
       const found = await userDoc(uid)
         .collection("devices")
         .where("platform", "==", "android")
         .get();
-      return found.docs.map((entry) => entry.id);
+      return inboxTokens(deviceDocs(found));
     },
     async removeDevices(uid, tokens) {
       if (tokens.length === 0) return;

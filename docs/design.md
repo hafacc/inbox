@@ -108,7 +108,7 @@ users/{uid}
     publicKey                                     // armored; the server reads only this, to publish it
     sealed: [{ credentialId, salt, sealedPrivateKey, name, addedAt }]   // one per passkey, at most 8
     recoverySealed: { salt, sealedPrivateKey, kdf }                     // under the recovery phrase (Argon2id)
-  devices/{fcmToken}: { platform, lastSeen }
+  devices/{fcmToken}: { platform, lastSeen, app? } // app "latr" on latr's phones: todo snooze pings only
   labelPrefs/{labelId}: { sidebar?, bundle?, icon? }   // per label; every field optional (below)
   threads/{threadId}:                             // only threads we have state for
     snoozeUntil: "YYYY-MM-DDTHH:mm:ss" | null     // local wall time, no zone, as in latr
@@ -1241,9 +1241,10 @@ result. Nothing else is offered afterwards.
 
 ### Notifications
 
-FCM to every device in `users/{uid}/devices` — Android natively, the web app through its service
-worker. On the web, notifications carry Done (runs without opening the app) and Reply. On Android
-they carry Done, Snooze (to the first time the snooze sheet suggests, named on the button, e.g.
+FCM to every device in `users/{uid}/devices` but latr's phones (`app: "latr"`, which get only the
+todo snooze pings below) — Android natively, the web app through its service worker. On the web,
+notifications carry Done (runs without opening the app) and Reply. On Android they carry Done,
+Snooze (to the first time the snooze sheet suggests, named on the button, e.g.
 "Snooze until 18:00"; no button while the sheet has no learned suggestion), both working with the
 app closed, and Reply. On both, Reply opens the app on the thread with the full composer already
 answering its last message, as the thread's own Reply button does (a reply this device already
@@ -1266,7 +1267,8 @@ An Android notification goes once its thread is opened, done, snoozed or read in
 the app's mail shows it read, out of the inbox or snoozed. For changes made elsewhere,
 `gmailChanged` also reads `labelRemoved` history: threads where a message lost `UNREAD` or `INBOX`
 (but for those it notifies about in the same run) go to the account's Android devices (device docs
-with `platform: "android"`) as a `{ kind: "clear", account, threadIds }` data message, up to 100
+with `platform: "android"`, latr's left out) as a `{ kind: "clear", account, threadIds }` data
+message, up to 100
 comma-separated ids each, and the phone takes those notifications away. Web devices get none: a web
 push must show a notification.
 With "Skip notifications for bundled mail" on (`settings.quietBundles`, off by default; web and
@@ -1316,7 +1318,8 @@ schedules nothing, it only tells a phone when a snooze change concerns it:
   it exits before reading anything. Otherwise it reads the one `meta/snoozeWaits` doc and sends a
   `{ kind: "snooze" }` data message to each phone whose awaited snooze is this one and no longer
   says the same time, and to each phone whose entry predates the write and waits on a later time or
-  on nothing. Wall times compare as strings, so no time zone is involved. That is one read per
+  on nothing, leaving out latr's phones, which wait on todos only. Wall times compare as strings,
+  so no time zone is involved. That is one read per
   snooze change, none for other writes, plus a read of the device docs and a delete of the entries
   of phones whose device doc is gone or whose push token FCM no longer knows, so phones that left
   don't hold the 10 entries the rules allow. Removing a device doc for a refused token clears its
