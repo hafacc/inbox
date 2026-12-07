@@ -24,7 +24,7 @@ bouncycastle = "1.87"
 credentials = "1.6.0"
 playPublisher = "4.1.2"
 detekt = "1.23.8"
-robolectric = "4.18"
+robolectric = "4.18.1"
 roborazzi = "1.79.0"
 richEditor = "1.2.1"
 
