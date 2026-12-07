@@ -1,14 +1,19 @@
 <!-- @component A page of rendered markdown from docs/, such as the privacy policy, with a link back to the app. -->
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import PageHead from "./page-head.svelte";
 
-  /** The page's tab title and its rendered HTML. */
-  let { title, html }: { title: string; html: string } = $props();
+  /** The page's tab title, its path from the site root, its search description and its rendered HTML. */
+  let {
+    title,
+    path,
+    description,
+    html,
+  }: { title: string; path: string; description: string; html: string } =
+    $props();
 </script>
 
-<svelte:head>
-  <title>{title} · Inbox</title>
-</svelte:head>
+<PageHead meta={{ path, title: `${title} · Inbox`, description }} />
 
 <main class="min-h-dvh px-4 py-10">
   <article class="doc mx-auto max-w-[680px] leading-6">

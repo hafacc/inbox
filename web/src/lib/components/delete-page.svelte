@@ -12,6 +12,7 @@
   import DeleteAccountForm from "./delete-account-form.svelte";
   import GoogleMark from "./google-mark.svelte";
   import Logo from "./logo.svelte";
+  import PageHead from "./page-head.svelte";
 
   let {
     stage,
@@ -69,13 +70,14 @@
   ];
 </script>
 
-<svelte:head>
-  <title>Delete your account · Inbox</title>
-  <meta
-    name="description"
-    content="Sign in and delete everything Inbox's server stores for you. Your mail stays in Gmail."
-  >
-</svelte:head>
+<PageHead
+  meta={{
+    path: "/delete/",
+    title: "Delete your account · Inbox",
+    description:
+      "Sign in and delete everything Inbox's server stores for you. Your mail stays in Gmail.",
+  }}
+/>
 
 <div class="min-h-dvh flex flex-col items-center">
   <main

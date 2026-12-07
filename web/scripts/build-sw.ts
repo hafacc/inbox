@@ -20,9 +20,12 @@ const files = entries
   .filter((entry) => entry.isFile())
   .map((entry) => relative(OUT, join(entry.parentPath, entry.name)))
   // One missing file fails the whole install, so skip what Pages may not serve.
+  // The link-preview image and sitemap are for crawlers, not the app.
   .filter(
     (file) =>
       file !== "sw.js" &&
+      file !== "og.png" &&
+      file !== "sitemap.xml" &&
       !file.endsWith(".txt") &&
       !file.startsWith(".") &&
       !file.startsWith("404"),

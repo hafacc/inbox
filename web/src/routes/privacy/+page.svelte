@@ -6,4 +6,9 @@
   let { data }: PageProps = $props();
 </script>
 
-<DocPage title="Privacy" html={data.html} />
+<DocPage
+  title="Privacy"
+  path="/privacy/"
+  description="What Inbox reads from your Google account, what its server stores, and how to delete it."
+  html={data.html}
+/>

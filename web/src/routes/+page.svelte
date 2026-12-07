@@ -1,18 +1,48 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { resolve } from "$app/paths";
   import { AuthState, setAuthState } from "../lib/auth.svelte";
   import MailApp from "../lib/components/mail-app.svelte";
+  import PageHead from "../lib/components/page-head.svelte";
   import SignIn from "../lib/components/sign-in.svelte";
   import { PwaState, setPwaState } from "../lib/pwa.svelte";
+  import {
+    HOME_META,
+    SITE_JSON_LD,
+    SITE_SUMMARY,
+    SITE_TAGLINE,
+  } from "../lib/site";
 
   // Here, not in the layout, so the pages beside the app (/delete, /privacy) never install the offline worker.
   setPwaState(new PwaState());
   const auth = setAuthState(new AuthState());
+
+  // The closing tag is split so it cannot end this block.
+  const jsonLd = `<script type="application/ld+json">${JSON.stringify(SITE_JSON_LD)}</${"script"}>`;
 </script>
 
-<svelte:head>
-  <title>Inbox</title>
-</svelte:head>
+<PageHead meta={HOME_META} />
+<svelte:head> {@html jsonLd} </svelte:head>
+
+<!-- The prerendered page is only a spinner until sign-in resolves, so without JavaScript this says what the app is. -->
+<noscript>
+  <main class="fixed inset-0 z-10 overflow-auto bg-bg px-4 py-16">
+    <div class="mx-auto max-w-[560px]">
+      <h1 class="text-[28px] leading-9 font-semibold">Inbox</h1>
+      <p class="mt-2 text-base leading-6 text-text-secondary">{SITE_TAGLINE}</p>
+      <p class="mt-3">{SITE_SUMMARY}</p>
+      <p class="mt-3">Inbox needs JavaScript.</p>
+      <p class="mt-3 flex gap-4">
+        <a href={resolve("/privacy")} class="text-accent-strong underline"
+          >Privacy</a
+        >
+        <a href={resolve("/support")} class="text-accent-strong underline"
+          >Support</a
+        >
+      </p>
+    </div>
+  </main>
+</noscript>
 
 {#if auth.status === "signedOut"}
   <SignIn />
