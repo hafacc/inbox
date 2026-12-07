@@ -31,9 +31,20 @@ describe("latr's inline-style fixtures", () => {
   }
 
   test("an adversarial 120KB line parses in linear time", () => {
-    const text = "*a ".repeat(20_000) + "b_ ".repeat(20_000);
-    const started = performance.now();
-    parseInlineStyles(text);
-    expect(performance.now() - started).toBeLessThan(200);
+    // The fastest of a few parses, so a busy machine's pauses drop out.
+    const parseMs = (text: string) =>
+      Math.min(
+        ...[1, 2, 3].map(() => {
+          const started = performance.now();
+          parseInlineStyles(text);
+          return performance.now() - started;
+        }),
+      );
+    const half = "*a ".repeat(10_000) + "b_ ".repeat(10_000);
+    const whole = "*a ".repeat(20_000) + "b_ ".repeat(20_000);
+    parseMs(whole);
+    const halfMs = parseMs(half);
+    // Twice the text takes about twice as long when linear, four times when quadratic.
+    expect(parseMs(whole)).toBeLessThan(3 * halfMs + 50);
   });
 });
