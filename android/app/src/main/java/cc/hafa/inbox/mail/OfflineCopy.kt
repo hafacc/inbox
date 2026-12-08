@@ -32,6 +32,7 @@ import cc.hafa.inbox.core.mail.offlinePlan
 import cc.hafa.inbox.core.mail.offlineQueries
 import cc.hafa.inbox.core.mail.offlineTier
 import cc.hafa.inbox.core.mail.readOrder
+import cc.hafa.inbox.core.mail.replacesSaved
 import cc.hafa.inbox.core.mail.savedDraftMessages
 import cc.hafa.inbox.core.mail.sentDrafts
 import cc.hafa.inbox.core.mail.settledState
@@ -326,10 +327,23 @@ class OfflineCopy(
         ready()
         val at = now()
         val entries = indexLock.withLock {
-            threads.map { thread -> thread.id to savedThread(thread, if (opened) at else index[thread.id]?.openedAt) }
+            threads.mapNotNull { thread ->
+                val saved = index[thread.id]
+                when {
+                    replacesSaved(saved?.historyId, thread.historyId.orEmpty()) ->
+                        thread.id to savedThread(thread, if (opened) at else saved?.openedAt)
+                    saved != null && opened -> thread.id to saved.copy(openedAt = at)
+                    else -> null
+                }
+            }
         }
         remember(entries)
     }
+
+    // Whether a thread read whole is no older than its saved record, which a history sync may have
+    // moved on while the read was out.
+    private suspend fun replacesSaved(thread: GmailThread): Boolean =
+        indexLock.withLock { replacesSaved(index[thread.id]?.historyId, thread.historyId.orEmpty()) }
 
     /** Note that a saved thread was opened, so it stays saved as recently opened. */
     suspend fun noteOpened(id: String) {
@@ -434,7 +448,13 @@ class OfflineCopy(
         val savedMessages = indexLock.withLock { index.mapValues { it.value.messages } }
         val changes = applyHistory(records, savedMessages::get, days)
         val relabeled = indexLock.withLock {
-            changes.relabeled.mapNotNull { (id, messages) -> index[id]?.let { id to it.copy(messages = messages) } }
+            changes.relabeled.mapNotNull { (id, messages) ->
+                index[id]?.let { saved ->
+                    // The record now holds every change through `reached`, so a whole read from before it is older.
+                    val moved = reached?.takeIf { saved.historyId.isEmpty() || newerThan(it, saved.historyId) }
+                    id to saved.copy(historyId = moved ?: saved.historyId, messages = messages)
+                }
+            }
         }
         remember(relabeled)
         if (relabeled.isNotEmpty()) host.relabel(relabeled.associate { (id, saved) -> id to saved.messages })
@@ -549,7 +569,8 @@ class OfflineCopy(
                 val id = batch[position]
                 when {
                     error == null -> {
-                        threads += result.getOrThrow()
+                        val thread = result.getOrThrow()
+                        if (replacesSaved(thread)) threads += thread
                         retry -= id
                     }
                     isNotFound(error) -> {

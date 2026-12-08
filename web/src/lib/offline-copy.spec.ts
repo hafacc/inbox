@@ -395,7 +395,7 @@ test("new mail on a saved thread reads only the new message and adds it", async 
     "a-m2": ["INBOX", "UNREAD"],
   });
   expect(index.get("a")?.newestAt).toBe(NOW);
-  expect(index.get("a")?.historyId).toBe("115");
+  expect(index.get("a")?.historyId).toBe("120");
   expect(meta.get("offlineHistoryId")).toBe("120");
 });
 
@@ -555,6 +555,69 @@ test("a rebuild keeps the newer id a history sync beside it reached", async () =
   finishList();
   await rebuilt;
   expect(meta.get("offlineHistoryId")).toBe("120");
+});
+
+test("a rebuild's read from before a history sync changed the thread doesn't undo it", async () => {
+  let finishList = () => {};
+  const listing = new Promise<void>((resolve) => {
+    finishList = resolve;
+  });
+  const { copy, index, saved, rebuilt } = fake(
+    {
+      getProfile: async () => ({ emailAddress: "a@b.c", historyId: "110" }),
+      listHistory: async () => ({
+        historyId: "130",
+        history: [
+          {
+            id: "120",
+            labelsRemoved: [
+              { message: { id: "a-m1", threadId: "a" }, labelIds: ["INBOX"] },
+            ],
+          },
+        ],
+      }),
+      listThreads: async () => {
+        await listing;
+        return { threads: [{ id: "a", historyId: "110" }] };
+      },
+      getThread: async (id) => thread(id, ["INBOX"], 1, "110"),
+    },
+    {
+      meta: { offlineHistoryId: "100", offlineFilled: true, offlineDays: 10 },
+      index: [["a", savedThread(thread("a", ["INBOX"], 1, "100"), null)]],
+    },
+  );
+  await copy.setDays(20);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(await copy.sync()).not.toBeNull();
+  for (
+    let tick = 0;
+    tick < 50 && index.get("a")?.historyId !== "130";
+    tick += 1
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  expect(index.get("a")?.historyId).toBe("130");
+  finishList();
+  await rebuilt;
+  expect(index.get("a")).toMatchObject({
+    historyId: "130",
+    messages: { "a-m1": [] },
+  });
+  expect(saved).not.toContain("a");
+});
+
+test("an opened thread read before the saved record moved on only marks it opened", async () => {
+  const record = savedThread(thread("a", [], 1, "130"), null);
+  const { copy, index } = fake({}, { index: [["a", record]] });
+  await copy.noteRead([thread("a", ["INBOX"], 1, "110")], true);
+  expect(index.get("a")).toEqual({ ...record, openedAt: NOW });
+  await copy.noteRead([thread("a", ["INBOX"], 1, "140")], false);
+  expect(index.get("a")).toMatchObject({
+    historyId: "140",
+    messages: { "a-m1": ["INBOX"] },
+    openedAt: NOW,
+  });
 });
 
 test("an id Gmail no longer knows rebuilds", async () => {

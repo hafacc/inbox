@@ -1675,8 +1675,10 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
   rebuild once the device has a history id, so new mail shows while a rebuild lists. Queued changes
   of the device's own are laid over what Gmail says. The id moves on only after a sync came back
   whole, so a failed one is tried again from the same place, and never back: a rebuild ends at the
-  id it read when it began, so one that a sync beside it got past keeps the sync's
-  (`shared/src/history-apply.ts` and `shared/src/offline-sync.ts`, fixtures alongside).
+  id it read when it began, so one that a sync beside it got past keeps the sync's. Likewise a
+  thread read whole whose history id is older than its saved record's (a sync beside the read
+  changed it meanwhile; a sync's relabel moves the record's id to the one it reached) isn't saved
+  over it (`shared/src/history-apply.ts` and `shared/src/offline-sync.ts`, fixtures alongside).
 - **Tabs (web).** The tabs of one browser share the saved copy, so one at a time syncs, fills and
   prunes it (a Web Lock per account, `navigator.locks`): a tab whose sync finds another tab at it
   skips its own and, once that tab is done, reads the saved copy again, updating its rows and the

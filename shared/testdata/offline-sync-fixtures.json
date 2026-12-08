@@ -327,6 +327,50 @@
       }
     }
   ],
+  "replacesSaved": [
+    {
+      "name": "a thread with no saved record is saved",
+      "saved": null,
+      "read": "100",
+      "expect": true
+    },
+    {
+      "name": "a read newer than the saved record replaces it",
+      "saved": "100",
+      "read": "180",
+      "expect": true
+    },
+    {
+      "name": "a read at the saved record's id replaces it",
+      "saved": "180",
+      "read": "180",
+      "expect": true
+    },
+    {
+      "name": "a read older than what a history sync saved meanwhile is skipped",
+      "saved": "180",
+      "read": "100",
+      "expect": false
+    },
+    {
+      "name": "ids past 64 bits compare as numbers",
+      "saved": "18446744073709551616",
+      "read": "18446744073709551615",
+      "expect": false
+    },
+    {
+      "name": "a saved record with no id is replaced",
+      "saved": "",
+      "read": "100",
+      "expect": true
+    },
+    {
+      "name": "a read with no id replaces",
+      "saved": "180",
+      "read": "",
+      "expect": true
+    }
+  ],
   "savedListLabels": [
     {
       "name": "the inbox",
