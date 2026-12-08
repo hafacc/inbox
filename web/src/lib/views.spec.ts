@@ -4,6 +4,7 @@ import {
   DONE_QUERY,
   filteredView,
   listOptions,
+  moreThreads,
   sameView,
   searchLabelName,
   searchOriginAfter,
@@ -88,4 +89,18 @@ test("leaving search returns to the view it was started from", () => {
   expect(searchOriginAfter({ kind: "done" }, first, origin)).toEqual({
     kind: "done",
   });
+});
+
+test("a view that asks Gmail for nothing has no more threads to load", () => {
+  const tags = labelTags([]);
+  const tagOnly: View = { kind: "search", query: "#inbox" };
+  expect(moreThreads(tagOnly, tags, undefined)).toBe(false);
+  const words: View = { kind: "search", query: "lunch" };
+  expect(moreThreads(words, tags, undefined)).toBe(true);
+  expect(moreThreads(words, tags, { loaded: true, nextPageToken: null })).toBe(
+    false,
+  );
+  expect(
+    moreThreads(words, tags, { loaded: true, nextPageToken: "next" }),
+  ).toBe(true);
 });
