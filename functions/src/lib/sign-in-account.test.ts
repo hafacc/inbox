@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
+import { FirebaseAuthError } from "firebase-admin/auth";
 import type { GoogleIdentity } from "./identity.js";
 import {
   type AuthAccounts,
@@ -9,6 +10,27 @@ import {
   type SignInProfile,
   saveAccount,
 } from "./sign-in-account.js";
+
+// The error firebase-admin throws when Identity Toolkit refuses a call with `code`, built by
+// firebase-admin itself from the code and the HTTP response, as in production.
+function serverError(code: string): Error {
+  const body = { error: { code: 400, message: code, errors: [] } };
+  const response = {
+    status: 400,
+    headers: {},
+    data: body,
+    text: JSON.stringify(body),
+    isJson: () => true,
+  };
+  const build = FirebaseAuthError as unknown as {
+    fromServerError(
+      serverErrorCode: string,
+      message: undefined,
+      serverError: unknown,
+    ): Error;
+  };
+  return build.fromServerError(code, undefined, { response });
+}
 
 const SUB = "1234567890";
 const GOOGLE_UID = `google:${SUB}`;
@@ -130,9 +152,7 @@ describe("sign-in account", () => {
   });
 
   it("fails when the Google account was linked elsewhere meanwhile", async () => {
-    accounts.linkError = new Error(
-      "An internal error has occurred. Raw server response: FEDERATED_USER_ID_ALREADY_LINKED",
-    );
+    accounts.linkError = serverError("FEDERATED_USER_ID_ALREADY_LINKED");
 
     await expect(signIn(accounts)).rejects.toBeInstanceOf(LinkedElsewhere);
   });
@@ -145,6 +165,14 @@ describe("sign-in account", () => {
 });
 
 describe("isAlreadyLinked", () => {
+  it("finds the code in the response firebase-admin keeps", () => {
+    const linked = serverError("FEDERATED_USER_ID_ALREADY_LINKED");
+    expect(linked.message).not.toContain("FEDERATED_USER_ID_ALREADY_LINKED");
+    expect(isAlreadyLinked(linked)).toBe(true);
+    expect(isAlreadyLinked({ cause: linked.cause })).toBe(true);
+    expect(isAlreadyLinked(serverError("USER_NOT_FOUND"))).toBe(false);
+  });
+
   it("finds the code in a Firebase message", () => {
     expect(
       isAlreadyLinked(new Error("...FEDERATED_USER_ID_ALREADY_LINKED...")),

@@ -68,9 +68,33 @@ export class LinkedElsewhere extends Error {
   }
 }
 
+// Identity Toolkit's error code in a firebase-admin error: in the response body it keeps on the
+// error, or on its cause. A code firebase-admin doesn't know reaches the message only as "An
+// internal error has occurred."
+function serverMessages(error: unknown): unknown[] {
+  type Body = { error?: { message?: unknown } } | undefined;
+  const failed = error as {
+    httpResponse?: { data?: unknown };
+    cause?: { response?: { data?: unknown } };
+  } | null;
+  let causeBody: unknown;
+  try {
+    causeBody = failed?.cause?.response?.data;
+  } catch {
+    // The cause's body getter throws when the body wasn't JSON.
+  }
+  return [failed?.httpResponse?.data, causeBody].map(
+    (body) => (body as Body)?.error?.message,
+  );
+}
+
 /** Whether an error is Firebase saying the Google account is already linked to another account. */
 export function isAlreadyLinked(error: unknown): boolean {
-  return messageOf(error).includes("FEDERATED_USER_ID_ALREADY_LINKED");
+  return [...serverMessages(error), messageOf(error)].some(
+    (message) =>
+      typeof message === "string" &&
+      message.includes("FEDERATED_USER_ID_ALREADY_LINKED"),
+  );
 }
 
 /**
