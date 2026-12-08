@@ -516,7 +516,10 @@ except where the list says.
   default, also set under Settings, "Round buttons": Left or Right; TalkBack offers the move as an
   action on each button. Compose keeps its tap. While the on-screen keyboard is up the corner buttons
   stay under it (Android draws them below the keyboard; the web on a touch screen hides them while a
-  text field has focus), so they never cover what is being typed.
+  text field has focus), so they never cover what is being typed. Compose and New todo (Android, and the
+  web on a phone) slide away while the user scrolls the list down and come back on a scroll up; they show
+  again whenever the app is opened or returned to and whenever the view or the open thread changes. A
+  scroll the user didn't make (the browser or the app keeping a place) never hides them.
 - **Holding an email row** (Android, iOS, and the web on touch) for 450 ms anywhere on it, its
   avatar too, opens its round menu where the finger is, rather than selecting it: a half disc (180°)
   on the row ring opening straight up, four equal wedges left to right: Label, Pin (Unpin when
