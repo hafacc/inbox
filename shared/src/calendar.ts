@@ -448,7 +448,22 @@ function englishList(items: string[]): string {
     : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
-/** `UNTIL` as `Dec 18, 2026`, the date in `timeZone` for a UTC time. */
+// The days in `month` (1–12) of `year`, proleptic Gregorian.
+function daysInMonth(year: number, month: number): number {
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return month === 2
+    ? leap
+      ? 29
+      : 28
+    : [4, 6, 9, 11].includes(month)
+      ? 30
+      : 31;
+}
+
+/**
+ * `UNTIL` as `Dec 18, 2026`, the date in `timeZone` for a UTC time; null when its day isn't in its
+ * month or its time isn't on a 24-hour clock.
+ */
 function untilText(until: string, timeZone: string): string | null {
   const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?$/.exec(
     until,
@@ -457,6 +472,15 @@ function untilText(until: string, timeZone: string): string | null {
   const [, year, month, day, hour, minute, second, utc] = match;
   let date = { year: Number(year), month: Number(month), day: Number(day) };
   if (date.month < 1 || date.month > 12) return null;
+  if (date.day < 1 || date.day > daysInMonth(date.year, date.month)) {
+    return null;
+  }
+  if (
+    hour !== undefined &&
+    (Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59)
+  ) {
+    return null;
+  }
   if (hour !== undefined && utc === "Z") {
     const epoch = Date.UTC(
       date.year,
