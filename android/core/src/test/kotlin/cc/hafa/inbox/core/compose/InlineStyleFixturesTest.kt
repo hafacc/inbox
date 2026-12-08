@@ -25,12 +25,21 @@ class InlineStyleFixturesTest {
         }
     }
 
-    @Test
-    fun `adversarial long text parses in linear time`() {
-        val text = "*a ".repeat(20_000) + "b_ ".repeat(20_000)
+    // The fastest of a few parses of [text], in milliseconds, so a busy machine's pauses drop out.
+    private fun parseMs(text: String): Double = (1..3).minOf {
         val started = System.nanoTime()
         InlineStyle.parse(text)
-        val elapsedMs = (System.nanoTime() - started) / 1_000_000
-        assertTrue("took ${elapsedMs}ms", elapsedMs < 200)
+        (System.nanoTime() - started) / 1_000_000.0
+    }
+
+    @Test
+    fun `adversarial long text parses in linear time`() {
+        val half = "*a ".repeat(10_000) + "b_ ".repeat(10_000)
+        val whole = "*a ".repeat(20_000) + "b_ ".repeat(20_000)
+        parseMs(whole)
+        val halfMs = parseMs(half)
+        val wholeMs = parseMs(whole)
+        // Twice the text takes about twice as long when linear, four times when quadratic.
+        assertTrue("took ${wholeMs}ms, ${halfMs}ms for half", wholeMs < 3 * halfMs + 50)
     }
 }
