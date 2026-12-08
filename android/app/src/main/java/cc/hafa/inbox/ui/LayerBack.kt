@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 
 /**
- * Back for a layer over the screen (the side menu, a selection, an open bundle, search, a todo being
+ * Back for a layer over the screen (a selection, an open bundle, search, a todo being
  * edited, a sheet's step): one back stack, as on the web.
  *
  * Android gives Back to the handler added last. A `BackHandler(enabled = …)` is added when it is

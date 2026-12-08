@@ -19,7 +19,7 @@ data class LabelIcon(
 
 /** One label's settings, `users/{uid}/labelPrefs/{labelId}`, with defaults filled in. */
 data class LabelPrefs(
-    /** listed in the drawer */
+    /** listed with the views (the More sheet on a phone) */
     val sidebar: Boolean,
     /** folded into inbox bundles */
     val bundle: Boolean,

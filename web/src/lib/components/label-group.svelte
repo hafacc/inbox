@@ -373,7 +373,7 @@
       expanded &&
         "touch-pan-y pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
       expanded
-        ? "sticky top-[calc(4rem+env(safe-area-inset-top))] z-[5] rounded-t-raised bg-surface/80 backdrop-blur-xl backdrop-saturate-150 data-[stuck]:rounded-none data-[stuck]:bg-surface data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
+        ? "sticky top-(--app-header) z-[5] rounded-t-raised bg-surface/80 backdrop-blur-xl backdrop-saturate-150 data-[stuck]:rounded-none data-[stuck]:bg-surface data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
         : swipe.dx !== 0
           ? "relative bg-surface-raised shadow-raised"
           : "relative hover:bg-surface-hover",

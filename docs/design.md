@@ -326,7 +326,7 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
   `shared/testdata/focus-fixtures.json`).
 - **Done:** remove `INBOX` (Gmail's archive). "Done all" sweeps every unpinned thread in view. Undo
   for one action, 5 seconds, as in latr. On a phone (Android, and the web at phone width) the undo
-  bar sits at the bottom on the line of the Compose button, narrowed to stop short of it on both
+  bar sits just above the bottom bar on the line of the Compose button, narrowed to stop short of it on both
   sides while the button shows, its text wrapping to two lines; the button never moves for it. With
   no Compose button on screen the bar may take the full width, less the margins. While an open thread's or
   the selection's round corner button shows, the bar sits above that button, never under it.
@@ -429,13 +429,13 @@ except where the list says.
   Escape steps back one level: the open menu, then the open thread, then the selection, then the
   open bundle, then focus. Back works as one stack on both platforms (`shared/src/back-stack.ts`,
   Android `core/mail/BackStack.kt`; fixtures in `shared/testdata/back-stack-fixtures.json`): it
-  closes whatever opened last (the side menu, a menu, sheet or dialog, a sheet's step, the open
+  closes whatever opened last (the More sheet, a menu, sheet or dialog, a sheet's step, the open
   thread, a todo being edited, the selection, the open bundle, search), and with nothing open
   returns to the view shown before (Snoozed, then Done: Back shows Snoozed). The Outbox and each
   settings page count as views, so settings pages stack (settings, then Filters: Back shows
   settings, and a search started from Filters closes back to Filters; Android's filter editor is
   part of Filters, as on the web); one search replaces another, and picking the view before from
-  the menu goes back to it rather than stacking it again. A view picked from an open thread (a
+  the bottom bar or More goes back to it rather than stacking it again. A view picked from an open thread (a
   label chip, a search) closes the thread, so Back returns to the view without it. At the first view with
   nothing open, also one a link or a reload opened on, Back leaves the app on Android and does
   what the browser does on the web. The web keeps it as history entries (an overlay's `pushBack`,
@@ -454,8 +454,8 @@ except where the list says.
   avatar's check (a todo's ring) alone, with no bar along its edge. While rows are selected, a swipe on any thread or todo acts on that row
   alone, as it does otherwise, never on the selection (`threadSwipeAction` and `todoSwipeAction`
   take no selection; `shared/testdata/swipe-fixtures.json`). On a phone (Android, and the web at
-  phone width) the selection bar sits at the bottom of the screen, where Compose and New todo
-  were (they hide while rows are selected). The bar is 56 dp (px) tall and the same on both: Clear,
+  phone width) the selection bar takes the bottom bar's place at the bottom of the screen, and
+  Compose and New todo hide while rows are selected. The bar is 56 dp (px) tall and the same on both: Clear,
   the count and Select all (or none). Every action that would change something is on a round corner
   button (below) 12 above the bar: on its inner ring Done and Snooze, Move to inbox taking
   Done's place and Wake now Snooze's wherever they apply; on its outer ring Pin (Unpin) first, then a
@@ -486,21 +486,38 @@ except where the list says.
   the finger. A finger up to 28 past the outermost wedge at its angle still counts for it. Not spam is
   a shield with a check on both platforms, apart from Report spam's octagon, and Move to inbox an
   inbox tray, out of the trash as well.
-- **The view's name.** On a phone (Android, and the web at phone width, the only place the top bar
-  names the view) the top bar holds the menu button, which opens the side menu, then the view's name.
-  A tap on the name glides the list back to its top (at once with reduced motion or animations off).
-  Holding it for 450 ms (a right click or the menu key too) opens the round menu down from the name:
-  one ring 40 to 124 from the name's middle, Inbox, Snoozed, Done and Todos (Todos only while todos are
-  on) sharing 240° to 360° from rightward round (`viewHoldWedges`), the current view's icon in the accent
-  color, the pill saying "Slide to a view", the view under the finger, or "Tap a view" once letting go in
-  place keeps it open. Picking a view shows it as the side menu does, so Back returns to the view before;
-  picking the current one goes to the top. The Outbox's name works the same, with no view marked. While
-  search is open the top bar is the search field. Screen readers read the name as a button, "Inbox, go to
-  top", with "Switch view" as a second action (Android: its long press; web: a button only screen
-  readers reach).
+- **The phone's bottom bar.** On a phone (Android, and the web at phone width; wider web screens
+  keep the sidebar and header search) views and search sit at the bottom, in the thumb's reach, and
+  there is no top bar. A floating pill on the card color, 16 from the sides and above the
+  navigation (home) bar, holds Inbox, Snoozed, Todos (only while todos are on), Done and More, each
+  an icon over its name; the current view's tab sits on an accent-soft pill in the accent, and More
+  is lit for a view only it reaches (Sent, Drafts, Spam, the Outbox, a label). A tap on another tab
+  shows its view, so Back returns to the view before; a tap on the current one glides the list back
+  to its top (at once with reduced motion or animations off). Beside the pill, the same height, a
+  round Search button. The list fades to the page color behind them, and its end scrolls clear of
+  them and the corner buttons. The bar shows only over a list: the selection bar takes its place
+  while rows are selected, and the open thread, the composer and full pages cover it.
+  Screen readers read the tabs as a tab row ("Inbox", selected), More as opening a sheet.
+- **The large title.** The view's name ("Search" in search) is a large bold title at the top of the
+  list that scrolls away with it, over a page-colored strip that keeps the status bar readable. On
+  its right sit what isn't a view: Focus in the inbox, the label's settings on a label, and the
+  offline mark.
+- **More** opens a bottom sheet: "More views", a grid of Sent, Drafts (with its count), the Outbox
+  while it is listed (its count red, read as "N couldn't send", when a send failed) and Spam; then
+  Labels, the labels shown in the menu (each label's "Show in More" setting; the web's sidebar
+  setting) with their marks and inbox counts; then the Focus switch ("Only pinned mail and todos in
+  the inbox", which flips in place), Settings, and the account (its avatar and address) with Sign
+  out; the web adds Notifications and the Android beta note, as its sidebar's account menu has them.
+  Picking anything but Focus closes the sheet. While the @hafa.cc address isn't set up, Settings and
+  the More tab carry the problem dot.
+- **Search on a phone.** The Search button (or `/` on the web) opens the search field at the
+  bottom of the screen, in the bar's place, directly above the on-screen keyboard, with a close button
+  beside it; its suggestions (people, operators, recent searches) open upward above the field, and
+  results fill the list. Compose and New todo hide while search is open. Closing works as in Search
+  (below).
 - **Round corner buttons.** On a phone the Compose button, the selection's actions button and the open
-  thread's actions button are round 56 dp (px) buttons in a bottom corner, 16 from the side and the
-  bottom (the selection's 12 above its bar). The actions buttons show vertical dots on the accent color,
+  thread's actions button are round 56 dp (px) buttons in a bottom corner, 16 from the side, Compose
+  12 above the bottom bar, the selection's 12 above its bar and the open thread's 16 from the bottom. The actions buttons show vertical dots on the accent color,
   as Compose shows its pen. A press on an actions button grows its round menu out of it: a quarter disc
   opening up and inward, the inner ring 44 to 130 from the button's middle and the outer 130 to 212, each
   ring's wedges sharing 90° equally from the top, its pill saying "Slide to an action". Sliding onto a
@@ -616,7 +633,7 @@ except where the list says.
   `web/src/lib/header-fit.ts`; web only, as Android has no wide header). Snooze and Label from
   that menu, or from `b` and `l`, open their menus under More.
 - **The open thread on a phone** (Android, and the web at phone width) fills the screen over the
-  list, which stays where it was behind it: there is no app header, and nothing behind it can be
+  list, which stays where it was behind it: there is no large title or bottom bar, and nothing behind it can be
   reached (by Tab or a screen reader) until it closes, when focus goes back to its row. It grows out of its row (fades
   in when the row is off screen) and shrinks back into it on closing. It has no menu. Its top bar,
   which stays while the thread scrolls, on the card color with no divider and casting a soft
@@ -888,7 +905,7 @@ their fixtures), and:
   as a row on top of the keyboard while a `#tag` is typed. A swipe right snoozes (or makes a done or snoozed todo active again), left marks
   it done (or deletes a done one).
 - **New todo** is a small button above Compose, as on the web, taking taps on a 48 dp square around
-  it. The drawer lists Todos after Done.
+  it. The phone's bottom bar has Todos between Snoozed and Done; the web's sidebar lists it after Done.
 - **Reminders** when a todo's snooze ends, as for threads (Notifications, below); a todo on an
   email has none, its email's reminder is the one.
 - **Todos on an email** as on the web: Add todo (or Edit todo) on the open thread's corner button, the
@@ -1147,7 +1164,7 @@ opens a blank composer, New todo a new todo at the top of the inbox, open to edi
 while Show todos is on; turned off, a copy pinned to the home screen greys out with "Todos are
 off", and comes back when todos are turned on), and Search the search bar, empty and taking the keyboard. Each shows its
 action on top of whatever was open: a message being written is kept as a draft, and an open thread,
-the selection and the menu drawer close. Signed out, sign-in shows first and the action follows once
+the selection and the More sheet close. Signed out, sign-in shows first and the action follows once
 the account's mail is ready. A shortcut acts once: not again on a rotation or when the app is reopened
 from Recents.
 
@@ -1174,8 +1191,8 @@ Android) both happen at once. TalkBack and the keyboard reach Minimize and the s
 it by and closes what is under it as usual, and Back in the reopened composer closes it as before,
 keeping the draft. The strip sits at the very bottom, and everything else at the bottom of the
 screen (the round corner buttons, the undo and sending bars, the selection bar, the ends of lists
-and of the open thread) sits above it while it shows (web `--safe-bottom` in `app.css`); the menu
-drawer, sheets and menus cover it. One message is parked at a time: opening another composer
+and of the open thread) sits above it while it shows (web `--safe-bottom` in `app.css`), the
+bottom bar too; the More sheet, other sheets and menus cover it. One message is parked at a time: opening another composer
 (Compose, Reply, a draft, a shortcut or a share) keeps the parked one as a draft, with the usual
 "Saved to Drafts" bar whose Open brings it back, and the strip goes; opening the parked message
 itself (its draft in its thread or in Drafts, or Reply on its thread) opens it from the strip.
@@ -1720,7 +1737,8 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
   start, when it comes into view or back online, and when restored from the back-forward cache.
   Android's `FlushWorker` sends them in the background. A reply can be written offline to any saved
   thread.
-- While Gmail can't be reached, the top bar holds a small mark rather than a row of its own:
+- While Gmail can't be reached, the header (on a phone, the large title's row) holds a small mark
+  rather than a row of its own:
   "Offline", or how many changes wait to be sent ("3 waiting"; web at full width says it in full).
   Every Gmail call says whether Gmail was reached: any answer, even an error status, clears the
   mark, and a call that got none (no network, the host not found or not reached) shows it; one

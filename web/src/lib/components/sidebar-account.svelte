@@ -1,16 +1,14 @@
 <!-- @component Sidebar footer: the account, opening a menu with the theme and sign-out. -->
 <script lang="ts">
-  import Bell from "@lucide/svelte/icons/bell";
-  import BellOff from "@lucide/svelte/icons/bell-off";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
   import { addressNoticeText } from "../address/address-model";
   import { getComposeHub } from "../compose/compose-hub.svelte";
   import { getMailState } from "../mail-state.svelte";
-  import { getNotificationState } from "../notifications.svelte";
   import Avatar from "./avatar.svelte";
   import IndicatorDot from "./indicator-dot.svelte";
   import { closeMenu } from "./menu-motion";
+  import NotificationsToggle from "./notifications-toggle.svelte";
   import { popover } from "./popover";
   import ThemeSegmented from "./theme-segmented.svelte";
 
@@ -20,12 +18,6 @@
   }: { onSignOut: () => void; onSettings: () => void } = $props();
 
   const mail = getMailState();
-  const notifications = getNotificationState();
-  const NOTIFICATION_HINTS = {
-    on: "On",
-    off: "Off",
-    blocked: "Blocked by browser",
-  } as const;
   const person = $derived({ name: "", email: mail.email });
   const hub = getComposeHub();
   const addressTrouble = $derived(
@@ -83,38 +75,7 @@
         {mail.email}
       </div>
       <ThemeSegmented />
-      {#if notifications.status !== "unsupported"}
-        <button
-          type="button"
-          disabled={notifications.busy || notifications.status === "blocked"}
-          aria-pressed={notifications.status === "on"}
-          onclick={() =>
-            notifications.status === "on"
-              ? notifications.disable()
-              : notifications.enable()}
-          title={notifications.status === "blocked"
-            ? "Allow notifications for this site in the browser's settings"
-            : undefined}
-          class="w-full h-10 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover disabled:hover:bg-transparent transition-colors"
-        >
-          {#if notifications.status === "on"}
-            <Bell class="w-4 h-4 text-text-secondary" aria-hidden="true" />
-          {:else}
-            <BellOff class="w-4 h-4 text-text-secondary" aria-hidden="true" />
-          {/if}
-          <span class="flex-1 text-left">Notifications</span>
-          <span class="text-xs text-text-secondary">
-            {notifications.busy
-              ? "…"
-              : NOTIFICATION_HINTS[notifications.status]}
-          </span>
-        </button>
-        {#if notifications.error}
-          <p class="px-2.5 text-xs text-text-secondary">
-            {notifications.error}
-          </p>
-        {/if}
-      {/if}
+      <NotificationsToggle class="h-10 pointer-coarse:h-12 gap-2.5 px-2.5" />
       <button
         type="button"
         onclick={() => {

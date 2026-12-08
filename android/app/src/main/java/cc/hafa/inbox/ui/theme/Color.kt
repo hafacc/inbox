@@ -15,8 +15,6 @@ import java.util.concurrent.ConcurrentHashMap
 data class PaperColors(
     /** page background */
     val page: Color,
-    /** the menu drawer's background */
-    val sidebar: Color,
     /** card background */
     val card: Color,
     /** menus and sheets above a card */
@@ -87,7 +85,6 @@ fun paperColors(tokens: Map<String, Color>): PaperColors {
     fun token(name: String): Color = tokens.getValue(name)
     return PaperColors(
         page = token("bg"),
-        sidebar = token("sidebar"),
         card = token("surface"),
         raised = token("surface-raised"),
         muted = token("surface-muted"),

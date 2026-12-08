@@ -1,8 +1,8 @@
 // The round menu's geometry, shared by every round menu on the web, Android and iOS (Android :core
 // HoldMenu.kt, InboxCore HoldMenu.swift, hold-menu-fixtures.json): a row's fan (a todo's and a
-// bundle's a third of a disc, an email's a half disc), a link's half disc, the top bar's view menu
-// and a corner button's two-ring quarter disc. Angles are degrees counterclockwise from rightward,
-// and points are window pixels (dp on Android, points on iOS) with y growing downward.
+// bundle's a third of a disc, an email's a half disc), a link's half disc and a corner button's
+// two-ring quarter disc. Angles are degrees counterclockwise from rightward, and points are window
+// pixels (dp on Android, points on iOS) with y growing downward.
 
 /** How long a press rests before a row's or link's round menu opens. */
 export const HOLD_MS = 450;
@@ -246,30 +246,6 @@ export function cornerHoldWedges<Id extends string>(
     });
   };
   return [...ring(inner, CORNER_INNER_RING), ...ring(outer, CORNER_OUTER_RING)];
-}
-
-/** The top bar's view menu, around the view's name. */
-export const VIEW_RING: HoldRing = { inner: 40, outer: 124 };
-
-// The arc (degrees) the view menu fills: from down and to the left round to rightward, so it
-// opens down from a name at the top left and stays on screen.
-const VIEW_ARC_FROM = 240;
-const VIEW_ARC_TO = 360;
-
-/**
- * The top bar's view wedges around the view's name: a third of a disc opening downward, `ids`
- * sharing it from rightward round to down and to the left, in the side menu's order.
- */
-export function viewHoldWedges<Id extends string>(
-  ids: readonly Id[],
-): HoldWedge<Id>[] {
-  const share = (VIEW_ARC_TO - VIEW_ARC_FROM) / ids.length;
-  return ids.map((id, index) => ({
-    id,
-    from: VIEW_ARC_TO - (index + 1) * share,
-    to: VIEW_ARC_TO - index * share,
-    ring: VIEW_RING,
-  }));
 }
 
 /**

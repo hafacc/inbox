@@ -18,8 +18,6 @@ import {
   polar,
   ROW_RING,
   rowHoldWedges,
-  VIEW_RING,
-  viewHoldWedges,
 } from "./hold-menu";
 
 type RowMenu = {
@@ -34,8 +32,7 @@ type EmailMenu = { ids: string[]; x: number; y: number; width: number };
 type Menu =
   | { row: RowMenu }
   | { email: EmailMenu }
-  | { corner: { inner: string[]; outer: string[]; side: CornerSide } }
-  | { view: { ids: string[] } };
+  | { corner: { inner: string[]; outer: string[]; side: CornerSide } };
 
 type Arc = { id: string; from: number; to: number };
 
@@ -70,7 +67,6 @@ type Fixtures = {
     center: [number, number];
     points: { at: [number, number]; expect: number }[];
   }[];
-  view: { name: string; ids: string[]; expect: Arc[] }[];
   side: { name: string; x: number; width: number; expect: CornerSide }[];
   pillTop: {
     name: string;
@@ -95,8 +91,6 @@ function wedgesOf(menu: Menu): HoldWedge[] {
   } else if ("email" in menu) {
     const { ids, x, y, width } = menu.email;
     return emailHoldWedges(ids, x, y, width);
-  } else if ("view" in menu) {
-    return viewHoldWedges(menu.view.ids);
   } else {
     const { inner, outer, side } = menu.corner;
     return cornerHoldWedges(inner, outer, side);
@@ -175,16 +169,6 @@ describe("emailHoldWedges on screen", () => {
       }
     }
   });
-});
-
-describe("viewHoldWedges", () => {
-  for (const fixture of fixtures.view) {
-    test(fixture.name, () => {
-      const wedges = viewHoldWedges(fixture.ids);
-      expect(wedges.map(arc)).toEqual(fixture.expect);
-      expect(wedges.every((wedge) => wedge.ring === VIEW_RING)).toBe(true);
-    });
-  }
 });
 
 describe("cornerDragStarts", () => {

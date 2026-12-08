@@ -12,12 +12,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -29,6 +26,10 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +43,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -52,22 +52,16 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AddTask
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Outbox
 import androidx.compose.material.icons.outlined.Search
@@ -75,26 +69,18 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,20 +90,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -128,7 +110,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -152,7 +133,6 @@ import cc.hafa.inbox.core.compose.ComposePrefill
 import cc.hafa.inbox.core.mail.ActSource
 import cc.hafa.inbox.core.mail.ListEvent
 import cc.hafa.inbox.core.mail.MailModel
-import cc.hafa.inbox.core.mail.Mailbox
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.SelectedThread
 import cc.hafa.inbox.core.mail.SelectedTodo
@@ -188,7 +168,6 @@ import cc.hafa.inbox.mail.selectedThreads
 import cc.hafa.inbox.notify.NOTIFY_PREFS
 import cc.hafa.inbox.notify.Notifier
 import cc.hafa.inbox.ui.theme.paper
-import cc.hafa.inbox.ui.theme.rowHighlight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -198,25 +177,22 @@ private const val ASKED_KEY = "asked"
 private fun viewTitle(model: MailModel): String = when (val view = model.view) {
     is View.Fixed -> view.box.title
     is View.Label -> model.listLabelsById[view.labelId]?.name ?: "Label"
-    is View.Search -> view.query
+    is View.Search -> "Search"
     View.Todos -> "Todos"
 }
 
 private const val SCREEN_IN_MS = 220
 private const val SCREEN_OUT_MS = 140
-private const val BAR_IN_MS = 150
-private const val BAR_OUT_MS = 100
 // The floating buttons slide away and back over this long, once a scroll moves more than the slop (in pixels).
 private const val BUTTONS_MS = 200
 private const val BUTTONS_SCROLL_SLOP = 2f
 
 // While Compose shows, the undo and sending bars stop short of it (16 dp margin, 56 dp button, 12 dp gap)
-// on both sides, so they stay centered, and sit centered on its line (a 48 dp bar beside a 56 dp button 16 dp up).
+// on both sides, so they stay centered, and sit centered on its line (a 48 dp bar beside a 56 dp button).
 private val BAR_END_GAP = 84.dp
 // Without Compose on screen they only keep the screen's margin.
 private val BAR_SIDE_GAP = 16.dp
-private val BAR_BOTTOM_GAP = 20.dp
-// Round corner buttons keep this far from the screen's bottom and sides, and from the selection bar; the undo bar
+// Round corner buttons keep this far from the screen's sides, and from the selection bar; the undo bar
 // sits above an action button by its height and the gap again.
 private val CORNER_GAP = 16.dp
 private val CORNER_ABOVE_BAR = 12.dp
@@ -224,10 +200,20 @@ private val CORNER_STACK = CORNER_BUTTON + 12.dp
 // The undo bar's height, and New todo's tap square stacked over Compose.
 private val UNDO_BAR_HEIGHT = 48.dp
 private val NEW_TODO_SIZE = 48.dp
-// The end of a list scrolls clear of Compose by the corner's gap; the end of a thread, of its corner button and the
-// undo bar above it.
-private val LIST_END_CLEAR = CORNER_GAP + CORNER_BUTTON + CORNER_GAP
+// Compose and New todo sit above the view bar.
+private val CORNER_BOTTOM = VIEW_BAR_GAP + VIEW_BAR_HEIGHT + CORNER_ABOVE_BAR
+// The undo and sending bars sit on Compose's line, or above the search field (its 64 dp row) while search is open.
+private val UNDO_OVER_BAR = CORNER_BOTTOM + (CORNER_BUTTON - UNDO_BAR_HEIGHT) / 2
+private val UNDO_OVER_SEARCH = 72.dp
+// The end of a list scrolls clear of the view bar and Compose above it; the end of a thread, of its corner button
+// and the undo bar above it; search results, of the field.
+private val LIST_END_CLEAR = CORNER_BOTTOM + CORNER_BUTTON + CORNER_GAP
 private val THREAD_END_CLEAR = CORNER_GAP + CORNER_STACK + UNDO_BAR_HEIGHT + CORNER_ABOVE_BAR
+private val SEARCH_END_CLEAR = 8.dp
+// How far the page's color fades in behind the view bar, above it.
+private val BAR_FADE = 24.dp
+// Where the fade behind the view bar turns solid, as a share of its height.
+private const val BAR_FADE_SOLID = 0.4f
 
 /**
  * Screens besides mail lists and threads, with how deep each sits (deeper ones slide in from the right) and the view
@@ -236,7 +222,7 @@ private val THREAD_END_CLEAR = CORNER_GAP + CORNER_STACK + UNDO_BAR_HEIGHT + COR
  */
 private enum class Page(val depth: Int, val view: String?) {
     MAIL(0, null),
-    OUTBOX(0, "outbox"),
+    OUTBOX(0, OUTBOX_VIEW),
     SETTINGS(1, "settings:general"),
     ADDRESS(2, "settings:addresses"),
     SIGNATURE(2, "settings:general"),
@@ -270,23 +256,14 @@ private fun pageTransition(from: Page, to: Page): ContentTransform = when {
         (fadeIn(tween(SCREEN_IN_MS)) + slideInVertically(tween(SCREEN_IN_MS)) { it / 32 }) togetherWith fadeOut(tween(SCREEN_OUT_MS))
 }
 
-// Which bar tops the list.
-private enum class ListBar { TOP, SEARCH }
-
-// Bars swap with a quick fade, the new one dropping in a little; their own size changes stay instant.
-private fun barTransition(): ContentTransform = ContentTransform(
-    targetContentEnter = fadeIn(tween(BAR_IN_MS)) + slideInVertically(tween(BAR_IN_MS)) { -it / 6 },
-    initialContentExit = fadeOut(tween(BAR_OUT_MS)),
-    sizeTransform = SizeTransform(clip = false) { _, _ -> snap() },
-)
-
 // Where Cloudflare's confirmation mail turns up, for confirming an address by hand.
 private const val CONFIRMATION_SEARCH = "from:cloudflare.com in:anywhere newer_than:2d"
 
 /**
- * The signed-in app: menu drawer, plain top bar, the current list or open thread, the Outbox
- * view and settings, the full-screen composer over them, and the undo and sending bars. A
- * [launcher] shortcut waiting is taken once these show.
+ * The signed-in app: the current list under its large title or the open thread, the view bar at
+ * the bottom with its More sheet, search at the bottom over the keyboard, the Outbox view and
+ * settings, the full-screen composer over them, and the undo and sending bars. A [launcher]
+ * shortcut waiting is taken once these show.
  */
 @Composable
 fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherRequests? = null) {
@@ -311,10 +288,10 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     val photoUrls by sending.contacts.photos.collectAsStateWithLifecycle()
     val failedPhotos by sending.contacts.failedPhotos.collectAsStateWithLifecycle()
     val photos = remember(photoUrls, failedPhotos) { ContactPhotos(photoUrls, failedPhotos, sending.contacts::photoFailed) }
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     // Each view keeps its own scroll position while a thread is open and across rotation.
     val listStates = rememberSaveableStateHolder()
-    // A tap on the view's name scrolls the list shown back to its top.
+    // A tap on the current view's tab scrolls the list shown back to its top.
     val topRequests = remember { TopRequests() }
     val scope = rememberCoroutineScope()
     // What sign-out would lose, while it asks first.
@@ -547,7 +524,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     LaunchedEffect(launcher) {
         launcher?.requests?.collect { shortcut ->
             if (shortcut != null && launcher.take(shortcut)) {
-                scope.launch { drawerState.close() }
+                moreOpen = false
                 if (shortcut == LauncherShortcut.NEW_EMAIL) {
                     sending.composeFrom(ComposePrefill()) { null }
                 } else {
@@ -595,44 +572,17 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
         LocalLabelTags provides model.labelTags,
         LocalCornerPlacement provides cornerPlacement,
     ) {
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            // Only a swipe closing the panel: a row's swipe right always wins; the menu button opens it.
-            gesturesEnabled = (composer == null || parked) && drawerState.isOpen,
-            drawerContent = {
-                MenuDrawer(
-                    model = model,
-                    page = page,
-                    outboxCount = outboxItems.size,
-                    outboxFailed = outboxItems.count { it.doc.status == OutboxStatus.FAILED },
-                    showOutbox = showOutbox,
-                    todosOn = todos.enabled,
-                    onSelect = { view ->
-                        page = Page.MAIL
-                        searchBarOver = null
-                        state.setView(view)
-                        scope.launch { drawerState.close() }
-                    },
-                    onOutbox = {
-                        page = Page.OUTBOX
-                        state.close()
-                        scope.launch { drawerState.close() }
-                    },
-                    onSettings = {
-                        page = Page.SETTINGS
-                        scope.launch { drawerState.close() }
-                    },
-                    settingsAlert = addressNotice != null,
-                    focusOn = focusOn,
-                    onFocus = focusStore::set,
-                )
-            },
-        ) {
+        // The view bar, the round buttons over it and search show over the mail lists and the Outbox, not over an
+        // open thread, the selection bar or another page.
+        val searchShown = page == Page.MAIL && (searchBarOver == model.view.key || model.view is View.Search)
+        val selectionShown = page == Page.MAIL && model.openId == null && selection.isNotEmpty()
+        val barShown = (page == Page.MAIL || page == Page.OUTBOX) && model.openId == null && !selectionShown && !searchShown
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize().background(paper.page).padding(stripSpace).consumeWindowInsets(stripSpace)) {
                 val navigationBottom = if (stripShown) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val threadPadding = PaddingValues(top = 4.dp, bottom = navigationBottom + THREAD_END_CLEAR)
-                // Lists under the floating buttons scroll clear of them: Compose alone, or New todo stacked over it.
-                val buttonsPadding = PaddingValues(top = 4.dp, bottom = navigationBottom + LIST_END_CLEAR + if (todos.enabled) NEW_TODO_SIZE else 0.dp)
+                // Lists scroll clear of the view bar and the round buttons over it: Compose alone, or New todo stacked over it.
+                val buttonsPadding = PaddingValues(bottom = navigationBottom + LIST_END_CLEAR + if (todos.enabled) NEW_TODO_SIZE else 0.dp)
                 Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                     LaunchedEffect(page) { pages.animateTo(page) }
                     rememberTransition(pages, label = "page").AnimatedContent(
@@ -696,13 +646,6 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                     sending = sending,
                                     now = model.now,
                                     onBack = leavePage,
-                                    onMenu = { scope.launch { drawerState.open() } },
-                                    todosOn = todos.enabled,
-                                    onView = { view ->
-                                        page = Page.MAIL
-                                        searchBarOver = null
-                                        state.setView(view)
-                                    },
                                     onOpenThread = { threadId ->
                                         page = Page.MAIL
                                         searchBarOver = null
@@ -718,71 +661,67 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                         list = {
                                             Column(modifier = Modifier.fillMaxSize()) {
                                                 val current = model.view
-                                                val bar = if (searchBarOver == current.key || current is View.Search) ListBar.SEARCH else ListBar.TOP
-                                                AnimatedContent(targetState = bar, transitionSpec = { barTransition() }, label = "bar") { shownBar ->
-                                                    CompositionLocalProvider(LocalLayerLeaving provides (shownBar != bar)) {
-                                                        when (shownBar) {
-                                                            ListBar.SEARCH -> SearchBar(
-                                                                initial = (current as? View.Search)?.query ?: "",
-                                                                labels = remember(model.userLabels) { model.userLabels.map { it.name } },
-                                                                contacts = remember(contactList, model.summaries) { searchContacts(contactList, model) },
-                                                                now = model.now,
-                                                                onSearch = runSearch,
-                                                                tagUses = todos.tagUses.takeIf { todos.enabled },
-                                                                onClose = {
-                                                                    searchBarOver = null
-                                                                    // Back to the view search was started from, which a Back to a search can't know.
-                                                                    val before = viewBefore
-                                                                    if (current is View.Search && before != null) showView(before) else state.closeSearch()
-                                                                },
-                                                            )
-                                                            ListBar.TOP -> TopBar(
-                                                                model = model,
-                                                                alert = addressNotice != null,
-                                                                onMenu = { scope.launch { drawerState.open() } },
-                                                                todosOn = todos.enabled,
-                                                                onTop = topRequests::request,
-                                                                onView = state::setView,
-                                                                onSearch = { searchBarOver = current.key },
-                                                                onSignOut = ::askSignOut,
-                                                                onLabelSettings = { labelSettingsFor = it },
-                                                                focusOn = focusOn,
-                                                                onFocus = focusStore::toggle,
-                                                                offlineWaiting = model.queue.size.takeIf { model.offline },
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                                if (model.currentList.fromCache) {
-                                                    OfflineNote("Offline. These are matches saved on this device.")
-                                                }
-                                                val shownNotice = addressNotice
-                                                if (addressNoticeState == AddressNoticeState.WORKING && model.view == View.INBOX) {
-                                                    AddressWorkingNote(account.address.orEmpty())
-                                                }
-                                                if (shownNotice != null && shownNotice != dismissedNotice && model.view == View.INBOX) {
-                                                    AddressNotice(
-                                                        text = shownNotice,
-                                                        onFix = {
-                                                            pointAtRetry = true
-                                                            page = Page.ADDRESS
-                                                        },
-                                                        onDismiss = { dismissedNotice = shownNotice },
-                                                    )
-                                                }
                                                 listStates.SaveableStateProvider(model.view.key) {
                                                     ThreadList(
                                                         model = model,
                                                         actions = rowActions,
-                                                        contentPadding = buttonsPadding,
-                                                        modifier = Modifier.nestedScroll(buttonsScroll),
+                                                        contentPadding = if (searchShown) PaddingValues(bottom = SEARCH_END_CLEAR) else buttonsPadding,
+                                                        modifier = Modifier.weight(1f).nestedScroll(buttonsScroll),
                                                         focus = FocusInfo(focusing, focused.hidden) { focusStore.set(false) },
                                                         todos = todos,
                                                         todoActions = todoActions,
                                                         localDrafts = LocalOnlyRows(localOnly, sending::openLocalDraft),
                                                         toTop = topRequests,
                                                         deviceDrafts = deviceDrafts,
+                                                        header = {
+                                                            ListHeader(
+                                                                model = model,
+                                                                focusOn = focusOn,
+                                                                onFocus = focusStore::toggle,
+                                                                onLabelSettings = { labelSettingsFor = it },
+                                                                notices = {
+                                                                    val shownNotice = addressNotice
+                                                                    if (addressNoticeState == AddressNoticeState.WORKING && model.view == View.INBOX) {
+                                                                        AddressWorkingNote(account.address.orEmpty())
+                                                                    }
+                                                                    if (shownNotice != null && shownNotice != dismissedNotice && model.view == View.INBOX) {
+                                                                        AddressNotice(
+                                                                            text = shownNotice,
+                                                                            onFix = {
+                                                                                pointAtRetry = true
+                                                                                page = Page.ADDRESS
+                                                                            },
+                                                                            onDismiss = { dismissedNotice = shownNotice },
+                                                                        )
+                                                                    }
+                                                                },
+                                                            )
+                                                        },
                                                     )
+                                                }
+                                                // Search sits at the bottom, over the keyboard, in the view bar's place.
+                                                AnimatedVisibility(
+                                                    visible = searchShown,
+                                                    enter = fadeIn(tween(BUTTONS_MS)) + expandVertically(tween(BUTTONS_MS)),
+                                                    exit = fadeOut(tween(BUTTONS_MS)) + shrinkVertically(tween(BUTTONS_MS)),
+                                                ) {
+                                                    CompositionLocalProvider(LocalLayerLeaving provides !searchShown) {
+                                                        SearchBar(
+                                                            initial = (current as? View.Search)?.query ?: "",
+                                                            labels = remember(model.userLabels) { model.userLabels.map { it.name } },
+                                                            contacts = remember(contactList, model.summaries) { searchContacts(contactList, model) },
+                                                            now = model.now,
+                                                            onSearch = runSearch,
+                                                            tagUses = todos.tagUses.takeIf { todos.enabled },
+                                                            onClose = {
+                                                                searchBarOver = null
+                                                                // Back to the view search was started from, which a Back to a search can't know.
+                                                                val before = viewBefore
+                                                                if (current is View.Search && before != null) showView(before) else state.closeSearch()
+                                                            },
+                                                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         },
@@ -814,11 +753,39 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                         }
                     }
                 }
-                // On a phone the bar for selected rows sits at the bottom, in the thumb's reach, in place of the floating buttons.
-                val selectionShown = page == Page.MAIL && model.openId == null && selection.isNotEmpty()
-                val showCompose = (page == Page.MAIL || page == Page.OUTBOX) && model.openId == null && !selectionShown
-                // The bars sit centered on Compose's line, kept clear of it on both sides while it shows, and above an
-                // action corner button.
+                // The page's color fades in behind the view bar, so rows scrolling under it don't crowd it.
+                AnimatedVisibility(
+                    visible = barShown,
+                    enter = fadeIn(tween(BUTTONS_MS)),
+                    exit = fadeOut(tween(BUTTONS_MS)),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    val pageColor = paper.page
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(0f to pageColor.copy(alpha = 0f), BAR_FADE_SOLID to pageColor))
+                            .navigationBarsPadding()
+                            .padding(top = BAR_FADE, bottom = VIEW_BAR_GAP),
+                    ) {
+                        ViewBar(
+                            current = model.view.takeIf { page == Page.MAIL },
+                            todosOn = todos.enabled,
+                            settingsAlert = addressNotice != null,
+                            onPick = { view -> showView(view.key) },
+                            onTop = topRequests::request,
+                            onMore = { moreOpen = true },
+                            onSearch = {
+                                page = Page.MAIL
+                                searchBarOver = model.view.key
+                            },
+                        )
+                    }
+                }
+                // On a phone the bar for selected rows sits at the bottom, in the thumb's reach, in place of the view bar.
+                val showCompose = barShown
+                // The bars sit centered on Compose's line above the view bar, kept clear of Compose on both sides while it
+                // shows, and above an action corner button.
                 val barSideGap = if (showCompose && buttonsShown) BAR_END_GAP else BAR_SIDE_GAP
                 Box(
                     contentAlignment = Alignment.BottomCenter,
@@ -832,7 +799,9 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                             bottom = when {
                                 selectionShown -> SELECTION_BAR_HEIGHT + CORNER_ABOVE_BAR + CORNER_STACK
                                 page == Page.MAIL && model.openId != null -> CORNER_GAP + CORNER_STACK
-                                else -> BAR_BOTTOM_GAP
+                                searchShown -> UNDO_OVER_SEARCH
+                                barShown -> UNDO_OVER_BAR
+                                else -> CORNER_GAP + (CORNER_BUTTON - UNDO_BAR_HEIGHT) / 2
                             },
                         ),
                 ) {
@@ -929,7 +898,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                     modifier = Modifier
                         .align(cornerAlignment(cornerSide))
                         .navigationBarsPadding()
-                        .padding(start = CORNER_GAP, end = CORNER_GAP, bottom = CORNER_GAP),
+                        .padding(start = CORNER_GAP, end = CORNER_GAP, bottom = CORNER_BOTTOM),
                 ) {
                     CornerButton(
                         label = "Compose",
@@ -950,7 +919,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                     )
                 }
             }
-            // Under the menu drawer and over the screen's bottom, below the composer that grows out of it.
+            // Over the screen's bottom, below the composer that grows out of it.
             val stripComposer = rememberLast(composer, stripShown)
             AnimatedVisibility(
                 visible = stripShown,
@@ -979,9 +948,21 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
             clearSelection()
         }
 
-        // Only while the menu is opening or open: one closing from a pick leaves Back to the page picked.
-        LayerBackHandler(open = drawerState.targetValue == DrawerValue.Open) {
-            scope.launch { drawerState.close() }
+        if (moreOpen) {
+            ListMenu("more", onEvent = state::dispatch)
+            MoreSheet(
+                model = model,
+                shownView = shownView,
+                outbox = OutboxCount(outboxItems.size, outboxItems.count { it.doc.status == OutboxStatus.FAILED }).takeIf { showOutbox },
+                settingsAlert = addressNotice != null,
+                focusOn = focusOn,
+                onFocus = focusStore::set,
+                onView = { view -> showView(view.key) },
+                onOutbox = { showView(OUTBOX_VIEW) },
+                onSettings = { page = Page.SETTINGS },
+                onSignOut = ::askSignOut,
+                onDismiss = { moreOpen = false },
+            )
         }
 
         signOutQuestion?.let { warning ->
@@ -1156,76 +1137,37 @@ private fun actOnSelection(state: MailState, threads: List<SelectedThread>, todo
     }
 }
 
+/**
+ * The top of a mail list: the view's large title with its small actions (Label settings on a label,
+ * the Focus switch on the inbox, and the offline mark), then the notes that show over the rows.
+ */
 @Composable
-private fun TopBar(
+private fun ListHeader(
     model: MailModel,
-    alert: Boolean,
-    onMenu: () -> Unit,
-    todosOn: Boolean,
-    onTop: () -> Unit,
-    onView: (View) -> Unit,
-    onSearch: () -> Unit,
-    onSignOut: () -> Unit,
-    onLabelSettings: (String) -> Unit,
     focusOn: Boolean,
     onFocus: () -> Unit,
-    offlineWaiting: Int? = null,
+    onLabelSettings: (String) -> Unit,
+    notices: @Composable () -> Unit,
 ) {
-    var accountMenu by remember { mutableStateOf(false) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-    ) {
-        IconButton(onClick = onMenu) {
-            Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = paper.text)
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            ViewName(viewTitle(model), current = model.view, todosOn = todosOn, onTop = onTop, onPick = onView)
-        }
-        val view = model.view
-        if (view is View.Label) {
-            IconButton(onClick = { onLabelSettings(view.labelId) }) {
-                Icon(Icons.Outlined.Tune, contentDescription = "Label settings", tint = paper.text)
-            }
-        }
-        if (view == View.INBOX) FocusButton(focusOn, onFocus)
-        offlineWaiting?.let { OfflineMark(it) }
-        IconButton(onClick = onSearch) {
-            Icon(Icons.Outlined.Search, contentDescription = "Search", tint = paper.text)
-        }
-        Box {
-            IconButton(
-                onClick = { accountMenu = true },
-                modifier = Modifier.semantics {
-                    contentDescription = if (alert) "Account. Your @hafa.cc address isn't set up" else "Account"
-                },
-            ) {
-                IndicatorDot(show = alert, tone = DotTone.PROBLEM, ring = paper.page, round = true) {
-                    Avatar(Person("", model.email), size = 32.dp, single = true)
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        LargeTitle(viewTitle(model)) {
+            val view = model.view
+            if (view is View.Label) {
+                IconButton(onClick = { onLabelSettings(view.labelId) }) {
+                    Icon(Icons.Outlined.Tune, contentDescription = "Label settings", tint = paper.text)
                 }
             }
-            ListMenu("account", accountMenu)
-            DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
-                Text(
-                    model.email,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = paper.textSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                DropdownMenuItem(
-                    text = { Text("Sign out") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
-                    onClick = {
-                        accountMenu = false
-                        onSignOut()
-                    },
-                )
-            }
+            if (view == View.INBOX) FocusButton(focusOn, onFocus)
+            if (model.offline) OfflineMark(model.queue.size)
         }
+        if (model.currentList.fromCache) {
+            OfflineNote("Offline. These are matches saved on this device.")
+        }
+        notices()
     }
 }
 
-/** The top bar's focus switch: a plain icon while off, a filled "Focus" pill while on. */
+/** The inbox title's focus switch: a plain icon while off, a filled "Focus" pill while on. */
 @Composable
 private fun FocusButton(on: Boolean, onToggle: () -> Unit) {
     val description = "Focus: show only pinned mail and todos"
@@ -1343,7 +1285,7 @@ private fun NewTodoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * The top bar's small mark while Gmail can't be reached, as on web at phone width: "Offline", or
+ * The list title's small mark while Gmail can't be reached, as on web at phone width: "Offline", or
  * how many changes wait to be sent; TalkBack hears the whole of it.
  */
 @Composable
@@ -1398,205 +1340,6 @@ private fun OfflineNote(text: String) {
     }
 }
 
-@Composable
-private fun MenuDrawer(
-    model: MailModel,
-    page: Page,
-    outboxCount: Int,
-    outboxFailed: Int,
-    showOutbox: Boolean,
-    todosOn: Boolean,
-    onSelect: (View) -> Unit,
-    onOutbox: () -> Unit,
-    onSettings: () -> Unit,
-    settingsAlert: Boolean,
-    focusOn: Boolean,
-    onFocus: (Boolean) -> Unit,
-) {
-    val counts = mapOf(
-        Mailbox.INBOX to model.inboxRows.size.toLong(),
-        Mailbox.SNOOZED to model.snoozedCount.toLong(),
-        Mailbox.DRAFTS to model.draftCount,
-    )
-    val labelCounts = model.labelCounts
-    ModalDrawerSheet(drawerContainerColor = paper.sidebar, drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)) {
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 12.dp, vertical = 12.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            ) {
-                Avatar(Person("", model.email), size = 36.dp, single = true)
-                Column {
-                    Text("Inbox", fontWeight = FontWeight.SemiBold, color = paper.text)
-                    Text(model.email, style = MaterialTheme.typography.bodySmall, color = paper.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            for (box in Mailbox.entries) {
-                val view = View.Fixed(box)
-                MenuItem(
-                    title = box.title,
-                    selected = page == Page.MAIL && model.view == view,
-                    count = counts[box] ?: 0,
-                    leading = { tint -> Icon(mailboxIcon(box), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) },
-                    onClick = { onSelect(view) },
-                )
-                if (box == Mailbox.DONE && todosOn) {
-                    MenuItem(
-                        title = "Todos",
-                        selected = page == Page.MAIL && model.view == View.Todos,
-                        count = model.activeTodos.size.toLong(),
-                        leading = { tint -> Icon(TodosIcon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) },
-                        onClick = { onSelect(View.Todos) },
-                    )
-                }
-                if (box == Mailbox.DRAFTS && showOutbox) {
-                    MenuItem(
-                        title = "Outbox",
-                        selected = page == Page.OUTBOX,
-                        count = outboxCount.toLong(),
-                        // Failed sends turn the count red, as on the web.
-                        countAlert = if (outboxFailed > 0) "$outboxFailed couldn't send" else null,
-                        leading = { tint -> Icon(Icons.Outlined.Outbox, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) },
-                        onClick = onOutbox,
-                    )
-                }
-            }
-            val labels = model.drawerLabels
-            if (labels.isNotEmpty()) {
-                val context = LocalContext.current
-                val drawerPrefs = remember { context.getSharedPreferences(DRAWER_PREFS, Context.MODE_PRIVATE) }
-                var labelsOpen by remember { mutableStateOf(!drawerPrefs.getBoolean(LABELS_COLLAPSED_KEY, false)) }
-                val turn by animateFloatAsState(if (labelsOpen) 0f else -90f, label = "labelsChevron")
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(top = 12.dp)
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .rowHighlight(CircleShape)
-                        .clickable(onClickLabel = if (labelsOpen) "Hide labels" else "Show labels") {
-                            labelsOpen = !labelsOpen
-                            drawerPrefs.edit { putBoolean(LABELS_COLLAPSED_KEY, !labelsOpen) }
-                        }
-                        .padding(horizontal = 12.dp),
-                ) {
-                    Text(
-                        "Labels",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = paper.textSecondary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = paper.textSecondary, modifier = Modifier.size(20.dp).rotate(turn))
-                }
-                AnimatedVisibility(visible = labelsOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    Column {
-                        for (label in labels) {
-                            val view = View.Label(label.id)
-                            MenuItem(
-                                title = label.name,
-                                selected = page == Page.MAIL && model.view == view,
-                                count = labelCounts[label.id]?.toLong() ?: 0,
-                                leading = { _ ->
-                                    Box(modifier = Modifier.width(20.dp), contentAlignment = Alignment.Center) {
-                                        LabelMark(label, model.labelPrefs[label.id]?.icon, if (model.labelPrefs[label.id]?.icon == null) 14.dp else 20.dp, plain = true)
-                                    }
-                                },
-                                onClick = { onSelect(view) },
-                            )
-                        }
-                    }
-                }
-            }
-            HorizontalDivider(color = paper.border, modifier = Modifier.padding(vertical = 12.dp))
-            SwitchRow(
-                title = "Focus",
-                checked = focusOn,
-                onChange = onFocus,
-                detail = "Only pinned mail and todos in the inbox",
-                icon = Icons.Outlined.CenterFocusStrong,
-                padding = PaddingValues(horizontal = 16.dp),
-            )
-            MenuItem(
-                title = "Settings",
-                selected = page == Page.SETTINGS,
-                count = 0,
-                leading = { tint ->
-                    IndicatorDot(
-                        show = settingsAlert,
-                        tone = DotTone.PROBLEM,
-                        ring = if (page == Page.SETTINGS) paper.card else paper.sidebar,
-                    ) {
-                        Icon(
-                            Icons.Outlined.Settings,
-                            contentDescription = if (settingsAlert) "Your @hafa.cc address isn't set up" else null,
-                            tint = tint,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
-                onClick = onSettings,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MenuItem(
-    title: String,
-    selected: Boolean,
-    count: Long,
-    leading: @Composable (Color) -> Unit,
-    onClick: () -> Unit,
-    countAlert: String? = null,
-) {
-    val tint = if (selected) paper.text else paper.textSecondary
-    NavigationDrawerItem(
-        label = {
-            Text(
-                title,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        selected = selected,
-        onClick = onClick,
-        icon = { leading(tint) },
-        badge = if (count > 0) {
-            {
-                if (countAlert != null) {
-                    Text(
-                        count.toString(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = paper.danger,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { contentDescription = "$count, $countAlert" },
-                    )
-                } else {
-                    Text(count.toString(), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        } else {
-            null
-        },
-        colors = NavigationDrawerItemDefaults.colors(
-            selectedContainerColor = paper.card,
-            unselectedContainerColor = Color.Transparent,
-            selectedTextColor = paper.text,
-            unselectedTextColor = paper.textSecondary,
-            selectedBadgeColor = paper.text,
-            unselectedBadgeColor = paper.faint,
-        ),
-        // The current mailbox is a raised pill on the drawer's stone, as on web.
-        modifier = Modifier
-            .height(48.dp)
-            .then(if (selected) Modifier.shadow(2.dp, CircleShape) else Modifier)
-            .rowHighlight(CircleShape),
-    )
-}
-
 /** Whether notifications are on, and what tapping their switch does. */
 data class NotificationsControl(
     /** whether notifications are on */
@@ -1636,7 +1379,3 @@ fun rememberNotificationsControl(): NotificationsControl {
         }
     }
 }
-
-// Per-device drawer choices.
-private const val DRAWER_PREFS = "drawer"
-private const val LABELS_COLLAPSED_KEY = "labelsCollapsed"

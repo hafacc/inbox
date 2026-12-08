@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -41,17 +42,19 @@ import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -149,7 +152,8 @@ private data class SearchInput(
  * completes, as Tab does on the web; a `#tag` being typed completes from [tagUses] and the labels
  * as tags while todos show), and backspace at the start turns the last chip back into text. The search action on an
  * operator with no value yet (`in:`) completes its first suggestion instead of searching. Opened empty,
- * it lists this device's recent searches. [onSearch] gets the whole query.
+ * it lists this device's recent searches. It sits at the bottom of the screen, the completions and
+ * recent searches above the field. [onSearch] gets the whole query.
  */
 @Composable
 fun SearchBar(
@@ -159,6 +163,7 @@ fun SearchBar(
     now: Long,
     onSearch: (String) -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
     tagUses: Map<String, Tags.Used>? = null,
 ) {
     val tagChips = tagUses != null
@@ -302,7 +307,31 @@ fun SearchBar(
         keyboard?.show()
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    // At the bottom of the screen, over the keyboard: completions and recent searches sit above the field.
+    val edge = paper.border
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(paper.page)
+            .drawBehind { drawLine(edge, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
+    ) {
+        if (suggestionsShown) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                items(candidates, key = { "${it.label}|${it.value}" }) { candidate ->
+                    Suggestion(candidate, if (typed != null) tagColors.of(candidate.value) else null) { complete(candidate) }
+                }
+                if (input.free.isEmpty()) {
+                    item(key = "help") { Suggestion(Candidate("All search operators", "", null)) { helping = true } }
+                }
+            }
+        }
+        if (recentShown) {
+            RecentSearches(recent, onRun = ::run, onRemove = { keepRecent(removeRecentSearch(recent, it)) })
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
@@ -315,8 +344,8 @@ fun SearchBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 40.dp)
-                    .fieldFrame(shape = RoundedCornerShape(20.dp))
+                    .heightIn(min = 44.dp)
+                    .fieldFrame(shape = RoundedCornerShape(22.dp))
                     .clickable(interactionSource = frameTaps, indication = null, onClickLabel = "Search mail") { focusAtEnd() }
                     .padding(horizontal = 12.dp)
                     .horizontalScroll(rememberScrollState()),
@@ -381,23 +410,6 @@ fun SearchBar(
                 }
             }
         }
-        if (suggestionsShown) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            ) {
-                items(candidates, key = { "${it.label}|${it.value}" }) { candidate ->
-                    Suggestion(candidate, if (typed != null) tagColors.of(candidate.value) else null) { complete(candidate) }
-                }
-                if (input.free.isEmpty()) {
-                    item(key = "help") { Suggestion(Candidate("All search operators", "", null)) { helping = true } }
-                }
-            }
-        }
-        if (recentShown) {
-            RecentSearches(recent, onRun = ::run, onRemove = { keepRecent(removeRecentSearch(recent, it)) })
-        }
     }
     if (helping) SearchHelpSheet(onDismiss = { helping = false })
 }
@@ -405,7 +417,14 @@ fun SearchBar(
 /** The recent searches under an empty field: a tap runs one, its cross forgets it. */
 @Composable
 private fun RecentSearches(recent: List<String>, onRun: (String) -> Unit, onRemove: (String) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = RECENT_MAX_HEIGHT)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp)
+            .padding(top = 8.dp),
+    ) {
         Text(
             "Recent searches",
             style = MaterialTheme.typography.labelLarge,
@@ -548,6 +567,9 @@ private fun ChipFrame(chip: Chip, crossTint: Color, modifier: Modifier, onRemove
         }
     }
 }
+
+// How tall the recent searches above the field grow before they scroll.
+private val RECENT_MAX_HEIGHT = 240.dp
 
 // The drawn size of a search chip's cross.
 private val CHIP_CROSS = 24.dp

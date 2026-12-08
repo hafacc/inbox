@@ -193,7 +193,7 @@ fun LabelSettingsSheet(state: MailState, label: GmailLabel, prefs: LabelPrefs?, 
                 }
             }
             Column(modifier = Modifier.padding(top = 12.dp)) {
-                SwitchRow("Show in menu", current.sidebar, { state.setLabelPrefs(label.id, mapOf("sidebar" to it)) })
+                SwitchRow("Show in More", current.sidebar, { state.setLabelPrefs(label.id, mapOf("sidebar" to it)) })
                 SwitchRow(
                     "Bundle in inbox",
                     current.bundle,

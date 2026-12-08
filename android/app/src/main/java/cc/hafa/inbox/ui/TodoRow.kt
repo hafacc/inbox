@@ -557,7 +557,7 @@ internal suspend fun PointerInputScope.holdMenuGestures(
                 val pressedAt = coordinates?.takeIf { it.isAttached }?.localToRoot(down.position)
                 if (open(pressedAt)) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    // The disc may sit away from the finger (on the view's name): only a slide from the press picks.
+                    // The disc may sit away from the finger: only a slide from the press picks.
                     var slid = false
                     val tapRadius = HOLD_TAP * density
                     while (true) {
