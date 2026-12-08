@@ -149,7 +149,7 @@ internal data class TodoContext(
     /** the todo whose text is open */
     val editingId: String?,
     /** every tag in use, for completing one */
-    val tagCounts: Map<String, Tags.Known>,
+    val tagUses: Map<String, Tags.Used>,
     /** the todo opened from its reminder, highlighted for a moment */
     val highlightId: String? = null,
 )
@@ -371,7 +371,7 @@ private fun TodoRowBody(
                     onEnter = { text -> text.isNotBlank() && actions.enter(todo.id) },
                     onBlur = { actions.finishEditing(todo.id) },
                     continues = actions.continues(todo.id),
-                    suggest = { text, prefix -> Tags.suggest(context.tagCounts, text, prefix, offered = labelTagNames) },
+                    suggest = { text, prefix -> Tags.suggest(context.tagUses, text, prefix, offered = labelTagNames) },
                     style = textStyle,
                     color = textColor,
                     label = "Todo",
@@ -658,7 +658,7 @@ internal fun EmailTodoLine(
     todo: EmailTodo,
     modifier: Modifier = Modifier,
     editing: Boolean = false,
-    tagCounts: Map<String, Tags.Known> = emptyMap(),
+    tagUses: Map<String, Tags.Used> = emptyMap(),
     actions: TodoActions? = null,
 ) {
     val focusManager = LocalFocusManager.current
@@ -676,7 +676,7 @@ internal fun EmailTodoLine(
                 onChange = { actions.edit(todo.id, it) },
                 onEnter = { false },
                 onBlur = { actions.finishEditing(todo.id) },
-                suggest = { text, prefix -> Tags.suggest(tagCounts, text, prefix, offered = labelTagNames) },
+                suggest = { text, prefix -> Tags.suggest(tagUses, text, prefix, offered = labelTagNames) },
                 style = textStyle,
                 color = paper.text,
                 label = "Todo",

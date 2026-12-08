@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   completeTag,
-  countTags,
   parseTags,
   suggestTags,
+  type TaggedText,
+  tagUses,
   typingTag,
 } from "./tags";
 
@@ -27,7 +28,7 @@ const completion = fixture<{
   }[];
   suggest: {
     name: string;
-    texts: string[];
+    todos: TaggedText[];
     own: string;
     prefix: string;
     limit?: number;
@@ -64,7 +65,7 @@ describe("tag completion fixtures", () => {
     test(`suggest: ${fixtureCase.name}`, () => {
       expect(
         suggestTags(
-          countTags(fixtureCase.texts),
+          tagUses(fixtureCase.todos),
           fixtureCase.own,
           fixtureCase.prefix,
           fixtureCase.limit,

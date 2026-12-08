@@ -74,9 +74,12 @@ export {
   parseTags,
   suggestTags,
   type TagCounts,
+  type TaggedText,
   type TagSpan,
+  type TagUses,
   type TypedTag,
   tagKey,
+  tagUses,
   typingTag,
 } from "./tags";
 export {

@@ -146,7 +146,7 @@ private data class SearchInput(
 /**
  * The search field: operators turn into chips as they finish (and, while todos show, `#tags`, a tag
  * naming a label in its color), a row of completions opens under it once typing pauses (tapping one
- * completes, as Tab does on the web; a `#tag` being typed completes from [tagCounts] and the labels
+ * completes, as Tab does on the web; a `#tag` being typed completes from [tagUses] and the labels
  * as tags while todos show), and backspace at the start turns the last chip back into text. The search action on an
  * operator with no value yet (`in:`) completes its first suggestion instead of searching. Opened empty,
  * it lists this device's recent searches. [onSearch] gets the whole query.
@@ -159,9 +159,9 @@ fun SearchBar(
     now: Long,
     onSearch: (String) -> Unit,
     onClose: () -> Unit,
-    tagCounts: Map<String, Tags.Known>? = null,
+    tagUses: Map<String, Tags.Used>? = null,
 ) {
-    val tagChips = tagCounts != null
+    val tagChips = tagUses != null
     val labelTags = LocalLabelTags.current
     val tagColors = tagColors()
     // Kept as chips, free text and cursor, so a turn of the phone keeps what was typed.
@@ -233,7 +233,7 @@ fun SearchBar(
     }
 
     val cursor = input.cursor
-    val typed = tagCounts?.let { Tags.typing(input.free, cursor) }
+    val typed = tagUses?.let { Tags.typing(input.free, cursor) }
 
     fun complete(candidate: Candidate) {
         if (typed != null) {
@@ -253,9 +253,9 @@ fun SearchBar(
     }
 
     val options = remember(now, labels, contacts) { CompletionOptions(now, ZoneId.systemDefault().id, labels, contacts) }
-    val candidates = remember(input.context, options, typed, tagCounts, labelTags) {
+    val candidates = remember(input.context, options, typed, tagUses, labelTags) {
         if (typed != null) {
-            Tags.suggest(tagCounts, "", typed.prefix, offered = labelTags.names).map { Candidate("#$it", it, null) }
+            Tags.suggest(tagUses, "", typed.prefix, offered = labelTags.names).map { Candidate("#$it", it, null) }
         } else {
             input.context?.let { completions(it, options) }.orEmpty()
         }

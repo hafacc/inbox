@@ -1,7 +1,8 @@
 // latr's `#tags`, ported from latr's web/src/lib/utils/tags.ts with the changes
 // `noUncheckedIndexedAccess` needs; unlike latr, the tag being typed ends at the caret whatever
-// follows it. shared/testdata/tag-fixtures.json is latr's byte for byte; tag-complete-fixtures.json
-// is latr's with that change.
+// follows it, and suggestions put the most recently used tags first rather than the most used.
+// shared/testdata/tag-fixtures.json is latr's byte for byte; tag-complete-fixtures.json is latr's
+// with those changes.
 
 /** A `#tag`, as UTF-16 offsets covering the `#` and the name. */
 export type TagSpan = { start: number; end: number };
@@ -76,6 +77,26 @@ export function countTags(texts: Iterable<string>): TagCounts {
   return counts;
 }
 
+/** A text that may hold tags, and when it last changed (epoch milliseconds), as a todo has. */
+export type TaggedText = { text: string; modifiedAt: number };
+
+/** Tag names (without `#`) by lowercased name: the first spelling seen and when a text last used it. */
+export type TagUses = Map<string, { name: string; usedAt: number }>;
+
+/** When each tag was last used: the newest `modifiedAt` of the `texts` holding it. */
+export function tagUses(texts: Iterable<TaggedText>): TagUses {
+  const uses: TagUses = new Map();
+  for (const { text, modifiedAt } of texts) {
+    for (const name of tagNames(text)) {
+      const key = name.toLowerCase();
+      const entry = uses.get(key);
+      if (entry) entry.usedAt = Math.max(entry.usedAt, modifiedAt);
+      else uses.set(key, { name, usedAt: modifiedAt });
+    }
+  }
+  return uses;
+}
+
 function tagNames(text: string): Set<string> {
   const seen = new Map<string, string>();
   for (const tag of parseTags(text)) {
@@ -105,15 +126,15 @@ export function tagKey(name: string): string {
 }
 
 /**
- * Known tags starting with `prefix` (ignoring case), most used first, then by name.
+ * Known tags starting with `prefix` (ignoring case), most recently used first, then by name.
  *
  * `ownText` is the saved text of the todo being edited: its tags are left out, being there
  * already (and so is the half-typed one it holds). A tag spelled exactly as typed is left out too.
- * `offered` adds tags no text uses yet (the user's labels as tags), as used by none; one that
- * matches a tag in use or in `ownText` (by {@link tagKey}) is left out.
+ * `offered` adds tags no text uses yet (the user's labels as tags), after every tag in use; one
+ * that matches a tag in use or in `ownText` (by {@link tagKey}) is left out.
  */
 export function suggestTags(
-  counts: TagCounts,
+  uses: TagUses,
   ownText: string,
   prefix: string,
   limit = 5,
@@ -122,15 +143,15 @@ export function suggestTags(
   const ownNames = [...tagNames(ownText)];
   const own = new Set(ownNames.map((name) => name.toLowerCase()));
   const wanted = prefix.toLowerCase();
-  const matches: { name: string; key: string; count: number }[] = [];
-  for (const [key, { name, count }] of counts) {
+  const matches: { name: string; key: string; usedAt: number | null }[] = [];
+  for (const [key, { name, usedAt }] of uses) {
     if (!own.has(key) && key.startsWith(wanted) && key !== wanted) {
-      matches.push({ name, key, count });
+      matches.push({ name, key, usedAt });
     }
   }
   const taken = new Set([
     ...ownNames.map(tagKey),
-    ...[...counts.values()].map((entry) => tagKey(entry.name)),
+    ...[...uses.values()].map((entry) => tagKey(entry.name)),
   ]);
   for (const name of offered) {
     const key = name.toLowerCase();
@@ -138,15 +159,23 @@ export function suggestTags(
     if (taken.has(matchKey)) continue;
     taken.add(matchKey);
     if (key.startsWith(wanted) && key !== wanted) {
-      matches.push({ name, key, count: 0 });
+      matches.push({ name, key, usedAt: null });
     }
   }
   matches.sort(
     (left, right) =>
-      right.count - left.count ||
+      compareUse(right.usedAt, left.usedAt) ||
       (left.key < right.key ? -1 : left.key > right.key ? 1 : 0),
   );
   return matches.slice(0, limit).map((match) => match.name);
+}
+
+// Orders uses oldest first, never used (null) before any.
+function compareUse(left: number | null, right: number | null): number {
+  if (left === right) return 0;
+  if (left === null) return -1;
+  if (right === null) return 1;
+  return left < right ? -1 : 1;
 }
 
 /** `text` with the typed tag replaced by `#name` and a space, caret after the space. */

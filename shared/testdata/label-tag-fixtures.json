@@ -4,7 +4,7 @@
     "keys": "tagKey(in): lower case, each run of anything but letters, digits, marks and '_' as one '-', '-' and '_' trimmed from each '/' part, empty parts dropped. tag: labelTag(in), the key, or null when it has no letter.",
     "carried": "todoLabelIds(text): the ids of the labels the text's tags name, in tag order, each once; labels sharing a key are all named, in name order.",
     "color": "tagLabel(tag): the id of the first label (by name) the tag names, or null.",
-    "suggest": "suggestTags(countTags(texts), own, prefix, limit ?? 5, labelTagNames(labels)): tags in use first, by use, then label tags no text uses, by key.",
+    "suggest": "suggestTags(tagUses(todos), own, prefix, limit ?? 5, labelTagNames(labels)): tags in use first, most recently used (newest modifiedAt) first, then label tags no todo uses, by key.",
     "rename": "renameTags(in, from, to): tags naming label `from` (or a label nested under it) rewritten for `to`.",
     "list": "labelTodos(todos, labelId): the ids of the todos whose tags name the label, in order.",
     "unlabeled": "unlabeledTags(texts, labels): the tags the texts use that name no label, one per key (the spelling most texts use, ignoring case, as first written; the first seen when tied), in key order, each with the label to make for it (the tag with empty / parts dropped, its longest leading run that names a label spelled as that label is); one whose label name a label has already (Gmail's own included, ignoring case) is left out.",
@@ -52,13 +52,13 @@
     { "name": "none", "tag": "home", "id": null }
   ],
   "suggest": [
-    { "name": "labels after tags in use", "texts": ["#home a", "#home b", "#read-later x"], "own": "", "prefix": "", "out": ["home", "read-later", "bills-receipts", "café", "work"] },
-    { "name": "labels by prefix", "texts": [], "own": "", "prefix": "wo", "out": ["work", "work/projects"] },
-    { "name": "exact name left out", "texts": [], "own": "", "prefix": "work", "out": ["work/projects"] },
-    { "name": "own tags left out", "texts": [], "own": "#Work today", "prefix": "wo", "out": ["work/projects"] },
-    { "name": "a tag in use keeps its spelling", "texts": ["#Read-Later"], "own": "", "prefix": "read", "out": ["Read-Later"] },
-    { "name": "tags in use come first", "texts": ["#workout", "#workout"], "own": "", "prefix": "wo", "out": ["workout", "work", "work/projects"] },
-    { "name": "limit", "texts": [], "own": "", "prefix": "", "limit": 2, "out": ["bills-receipts", "café"] }
+    { "name": "labels after tags in use", "todos": [{ "text": "#home a", "modifiedAt": 1 }, { "text": "#home b", "modifiedAt": 2 }, { "text": "#read-later x", "modifiedAt": 3 }], "own": "", "prefix": "", "out": ["read-later", "home", "bills-receipts", "café", "work"] },
+    { "name": "labels by prefix", "todos": [], "own": "", "prefix": "wo", "out": ["work", "work/projects"] },
+    { "name": "exact name left out", "todos": [], "own": "", "prefix": "work", "out": ["work/projects"] },
+    { "name": "own tags left out", "todos": [], "own": "#Work today", "prefix": "wo", "out": ["work/projects"] },
+    { "name": "a tag in use keeps its spelling", "todos": [{ "text": "#Read-Later", "modifiedAt": 1 }], "own": "", "prefix": "read", "out": ["Read-Later"] },
+    { "name": "tags in use come first", "todos": [{ "text": "#workout", "modifiedAt": 1 }, { "text": "#workout", "modifiedAt": 1 }], "own": "", "prefix": "wo", "out": ["workout", "work", "work/projects"] },
+    { "name": "limit", "todos": [], "own": "", "prefix": "", "limit": 2, "out": ["bills-receipts", "café"] }
   ],
   "rename": [
     { "name": "a tag for a renamed label", "in": "#read-later book", "from": "Read Later", "to": "Someday", "out": "#someday book" },

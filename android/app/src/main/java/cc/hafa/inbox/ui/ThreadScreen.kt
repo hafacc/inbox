@@ -1001,7 +1001,7 @@ private fun ThreadTodoCard(todo: EmailTodo, todos: ThreadTodos, actions: TodoAct
                 todo,
                 Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 editing = snapshot.editingId == todo.id,
-                tagCounts = snapshot.tagCounts,
+                tagUses = snapshot.tagUses,
                 actions = actions,
             )
         }

@@ -62,12 +62,12 @@ class LabelTagFixturesTest {
     @Test
     fun suggest() {
         for (case in cases("suggest")) {
-            val counts = Tags.count(strings(case["texts"]))
+            val uses = Tags.uses(Fixtures.taggedTexts(case["todos"]))
             val limit = (case["limit"] as Number?)?.toInt() ?: 5
             assertEquals(
                 case["name"] as String,
                 case["out"],
-                Tags.suggest(counts, case["own"] as String, case["prefix"] as String, limit, index.names),
+                Tags.suggest(uses, case["own"] as String, case["prefix"] as String, limit, index.names),
             )
         }
     }
