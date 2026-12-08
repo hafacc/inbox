@@ -76,7 +76,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1479,7 +1478,9 @@ internal fun <T> SwipeFrame(
 ) {
     var settling by remember { mutableStateOf(false) }
     var letGo by remember { mutableStateOf(under) }
-    val dismissState = rememberSwipeToDismissBoxState(positionalThreshold = { distance -> commitThreshold(distance) })
+    // Not saved: a row that leaves right after a swipe would come back on Undo still dismissed, and
+    // SwipeToDismissBox would run the swipe's action again.
+    val dismissState = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { distance -> commitThreshold(distance) } }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val baseViewConfig = LocalViewConfiguration.current
