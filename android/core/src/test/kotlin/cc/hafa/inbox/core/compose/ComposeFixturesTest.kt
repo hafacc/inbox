@@ -172,6 +172,7 @@ class ComposeFixturesTest {
         for (case in cases("invalidMailbox")) {
             assertThrows("${case["name"]}", InvalidAddressError::class.java) { formatMailbox(person(case["mailbox"])) }
         }
+        for (case in cases("emailAddress")) assertEquals("${case["name"]}", case["expect"], isEmailAddress(case["text"] as String))
         for (case in cases("headerText")) assertEquals(case["expect"], encodeHeaderText(case["text"] as String))
         for (case in cases("fold")) assertEquals(case["expect"], foldHeader(case["name"] as String, case["value"] as String))
     }

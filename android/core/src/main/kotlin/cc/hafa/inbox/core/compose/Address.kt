@@ -71,7 +71,12 @@ fun formatAddressList(mailboxes: List<Person>): String = mailboxes.joinToString(
 /** An address in the form used to compare two: trimmed and lower-cased. */
 fun addressKey(email: String): String = email.trim().lowercase()
 
-private val EMAIL_RE = Regex("""^[^@\s<>(),;:"]+@[^@\s<>(),;:"]+\.[^@\s<>(),;:".]+$""")
+// JavaScript's `\s` spelled out (Unicode spaces too), since Java's is ASCII only.
+private const val SPACES = """\t\n\x0b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"""
+private val EMAIL_RE = Regex("""^[^@$SPACES<>(),;:"]+@[^@$SPACES<>(),;:"]+\.[^@$SPACES<>(),;:".]+$""")
 
-/** Whether text looks like a deliverable address (`local@domain.tld`). */
+/**
+ * Whether text looks like a deliverable address (`local@domain.tld`), trimmed first: no whitespace
+ * (Unicode spaces too), `<`, `>`, `(`, `)`, `,`, `;`, `:` or `"`.
+ */
 fun isEmailAddress(text: String): Boolean = EMAIL_RE.matches(text.trim())

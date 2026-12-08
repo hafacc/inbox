@@ -23,7 +23,8 @@
     "invalidMailbox": "formatMailbox(mailbox) must throw (InvalidAddressError; Android: its own typed error) when the trimmed address isn't exactly one '@' with text on each side, or holds whitespace (JavaScript \\s: Unicode spaces too, e.g. U+00A0), a control character, ',', ';', '<' or '>'. buildMime throws the same error for any such From/To/Cc/Bcc.",
     "answerHeaders": "answerHeaders(source, forward): subject is replySubject(source.subject), or forwardSubject with forward; In-Reply-To and References are replyHeaders(source)'s, or null and [] when source.messageId holds no <id> (blank, or a raw value such as one smuggling a line break). mime is the header lines buildMime writes for them, from Subject up to MIME-Version, CRLF-joined, with from {name:'', email:'test@hafa.cc'}, to [{name:'', email:'bob@example.com'}], body 'Hi', no signature, no extra headers, boundary 'b0'.",
     "offersReplyAll": "offersReplyAll(original, own): true when replyRecipients(original, own, replyAll = true) has more than one address in to and cc together. The open thread offers Reply all for its last message only then.",
-    "invalidHeader": "buildMime(input) must throw (InvalidHeaderError; Android: its own typed error) when any header value it writes holds a control character other than tab (Unicode Cc: U+0000-U+001F except U+0009, U+007F-U+009F), CR and LF included: In-Reply-To, References, extraHeaders, a file's mimeType or Content-ID, a calendar method. Inputs are as in mime."
+    "invalidHeader": "buildMime(input) must throw (InvalidHeaderError; Android: its own typed error) when any header value it writes holds a control character other than tab (Unicode Cc: U+0000-U+001F except U+0009, U+007F-U+009F), CR and LF included: In-Reply-To, References, extraHeaders, a file's mimeType or Content-ID, a calendar method. Inputs are as in mime.",
+    "emailAddress": "isEmailAddress(text): whether the trimmed text is local@domain.tld: one '@', a '.' in the domain with text after it, and no whitespace (JavaScript \\s: Unicode spaces too, e.g. U+00A0, U+2003, U+3000), '<', '>', '(', ')', ',', ';', ':' or '\"'."
   },
   "markdown": [
     {
@@ -1765,6 +1766,58 @@
         "name": "",
         "email": "ana@example.com\u0000"
       }
+    }
+  ],
+  "emailAddress": [
+    {
+      "name": "a plain address",
+      "text": "john@example.com",
+      "expect": true
+    },
+    {
+      "name": "trimmed first",
+      "text": " john@example.com\u00a0",
+      "expect": true
+    },
+    {
+      "name": "an inner space",
+      "text": "jo hn@example.com",
+      "expect": false
+    },
+    {
+      "name": "an inner no-break space",
+      "text": "jo\u00a0hn@example.com",
+      "expect": false
+    },
+    {
+      "name": "an em space in the domain",
+      "text": "john@exam\u2003ple.com",
+      "expect": false
+    },
+    {
+      "name": "an ideographic space",
+      "text": "john@example.\u3000com",
+      "expect": false
+    },
+    {
+      "name": "a line separator",
+      "text": "jo\u2028hn@example.com",
+      "expect": false
+    },
+    {
+      "name": "a byte order mark",
+      "text": "jo\ufeffhn@example.com",
+      "expect": false
+    },
+    {
+      "name": "a vertical tab",
+      "text": "jo\u000bhn@example.com",
+      "expect": false
+    },
+    {
+      "name": "no dot in the domain",
+      "text": "john@example",
+      "expect": false
     }
   ],
   "offersReplyAll": [
