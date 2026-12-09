@@ -1,6 +1,5 @@
 import { logger } from "firebase-functions/v2";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
-import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import {
   GOOGLE_CLIENT_SECRET,
@@ -95,15 +94,12 @@ export const outboxSend = onTaskDispatched(
 );
 
 /**
- * Every 30 minutes, resumes sends blocked on Resend once it works again. It costs one empty query
- * while none are blocked; when some are, it logs in to Resend's SMTP once and, if that works, turns
- * them back into `waiting`. Setting or fixing `RESEND_API_KEY` needs a redeploy, after which the
- * next run picks them up.
+ * Resumes sends blocked on Resend once it works again; run every 30 minutes by `everyHalfHour`,
+ * which declares the `RESEND_API_KEY` secret. It costs one empty query while none are blocked; when
+ * some are, it logs in to Resend's SMTP once and, if that works, turns them back into `waiting`.
+ * Setting or fixing `RESEND_API_KEY` needs a redeploy, after which the next run picks them up.
  */
-export const resumeResend = onSchedule(
-  { schedule: "every 30 minutes", secrets: [RESEND_API_KEY] },
-  async () => {
-    const resumed = await resumeResendSends(liveSendDeps(resendSmtp()));
-    if (resumed > 0) logger.info("Resend sends resumed", { resumed });
-  },
-);
+export async function resumeResend(): Promise<void> {
+  const resumed = await resumeResendSends(liveSendDeps(resendSmtp()));
+  if (resumed > 0) logger.info("Resend sends resumed", { resumed });
+}
