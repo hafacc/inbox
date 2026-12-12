@@ -1,4 +1,4 @@
-<!-- @component The phone's bar of views, floating at the bottom of the screen: Inbox, Snoozed, Todos (while todos are on), Done and More, and a round Search button beside it. The current view's tab is lit, More for a view only it reaches; a tap on the current tab glides the list to its top, on another shows that view. It steps aside while a text field has the keyboard up. -->
+<!-- @component The phone's bar of views, floating at the bottom of the screen: Inbox, Snoozed, Todos (while todos are on), Done and More, and a round Search button beside it. The current view's tab is lit, More for a view only it reaches; a tap on the current tab glides the list to its top, on another shows that view. A touch swipe along the tabs shows the neighboring view, lighting it while the finger is down. It steps aside while a text field has the keyboard up. -->
 <script lang="ts">
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import Clock from "@lucide/svelte/icons/clock";
@@ -7,6 +7,7 @@
   import ListTodo from "@lucide/svelte/icons/list-todo";
   import Search from "@lucide/svelte/icons/search";
   import { prefersReducedMotion } from "svelte/motion";
+  import { SWIPE_START, swipeStarts, swipeTarget } from "../bar-swipe";
   import { getMailState } from "../mail-state.svelte";
   import { screenKeyboard } from "../screen-keyboard.svelte";
   import { VIEW_TITLES } from "../views";
@@ -47,6 +48,98 @@
   );
   const onTab = $derived(tabs.some((tab) => tab.kind === mail.view.kind));
 
+  const currentIndex = $derived(
+    tabs.findIndex((tab) => tab.kind === mail.view.kind),
+  );
+
+  // How far back, in ms, the finger's recent moves count toward its speed at release.
+  const VELOCITY_WINDOW = 100;
+
+  type Swipe = {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    swiping: boolean;
+    samples: { x: number; time: number }[];
+  };
+  let swipe: Swipe | null = null;
+  // The tab lit while a swipe is under way, in place of the current one.
+  let swipeLit = $state<number | null>(null);
+  // Set when a swipe ends, so the click the browser sends after it doesn't also tap a tab.
+  let swallowClick = false;
+  const litIndex = $derived(swipeLit ?? currentIndex);
+
+  function onPointerDown(event: PointerEvent) {
+    swallowClick = false;
+    if (event.pointerType !== "touch" || currentIndex < 0) swipe = null;
+    else
+      swipe = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        swiping: false,
+        samples: [{ x: event.clientX, time: event.timeStamp }],
+      };
+  }
+
+  function onPointerMove(event: PointerEvent, nav: HTMLElement) {
+    if (swipe?.pointerId !== event.pointerId) return;
+    const dx = event.clientX - swipe.startX;
+    const dy = event.clientY - swipe.startY;
+    if (!swipe.swiping) {
+      if (swipeStarts(dx, dy)) {
+        swipe.swiping = true;
+        nav.setPointerCapture(event.pointerId);
+      } else if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > SWIPE_START) {
+        swipe = null;
+        return;
+      }
+    }
+    swipe.samples.push({ x: event.clientX, time: event.timeStamp });
+    swipe.samples = swipe.samples.filter(
+      (sample) => event.timeStamp - sample.time <= VELOCITY_WINDOW,
+    );
+    if (swipe.swiping)
+      swipeLit = swipeTarget(currentIndex, tabs.length, dx, window.innerWidth);
+  }
+
+  function onPointerUp(event: PointerEvent) {
+    if (swipe?.pointerId !== event.pointerId) return;
+    const ended = swipe;
+    swipe = null;
+    swipeLit = null;
+    if (!ended.swiping || currentIndex < 0) return;
+    swallowClick = true;
+    const [first] = ended.samples.filter(
+      (sample) => event.timeStamp - sample.time <= VELOCITY_WINDOW,
+    );
+    const elapsed = first ? event.timeStamp - first.time : 0;
+    const velocity =
+      first && elapsed > 0 ? (event.clientX - first.x) / elapsed : 0;
+    const target = swipeTarget(
+      currentIndex,
+      tabs.length,
+      event.clientX - ended.startX,
+      window.innerWidth,
+      velocity,
+    );
+    const tab = tabs[target];
+    if (target !== currentIndex && tab) mail.setView({ kind: tab.kind });
+  }
+
+  function onPointerCancel(event: PointerEvent) {
+    if (swipe?.pointerId !== event.pointerId) return;
+    swipe = null;
+    swipeLit = null;
+  }
+
+  function onClickCapture(event: MouseEvent) {
+    if (!swallowClick) return;
+    swallowClick = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }
+
   function pick(kind: TabKind) {
     if (mail.view.kind === kind) {
       window.scrollTo({
@@ -74,17 +167,22 @@
   <nav
     aria-label="Views"
     class={[
-      "flex-1 min-w-0 h-[60px] p-1 flex rounded-full bg-surface-raised shadow-pop",
+      "flex-1 min-w-0 h-[60px] p-1 flex rounded-full bg-surface-raised shadow-pop touch-pan-y",
       !screenKeyboard.typing && "pointer-events-auto",
     ]}
+    onpointerdown={onPointerDown}
+    onpointermove={(event) => onPointerMove(event, event.currentTarget)}
+    onpointerup={onPointerUp}
+    onpointercancel={onPointerCancel}
+    onclickcapture={onClickCapture}
   >
-    {#each tabs as tab (tab.kind)}
+    {#each tabs as tab, index (tab.kind)}
       {@const current = mail.view.kind === tab.kind}
       <button
         type="button"
         aria-current={current ? "page" : undefined}
         onclick={() => pick(tab.kind)}
-        class={[tabClass, current ? litClass : plainClass]}
+        class={[tabClass, index === litIndex ? litClass : plainClass]}
       >
         <tab.icon class="w-[22px] h-[22px]" aria-hidden="true" />
         <span class="max-w-full truncate">{VIEW_TITLES[tab.kind]}</span>
