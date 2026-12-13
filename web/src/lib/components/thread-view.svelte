@@ -118,9 +118,11 @@
             ? item.draft.localId !== replying?.localId
             : item.kind === "scheduled"
               ? replying === null ||
-                (item.messageId !== replying.messageId &&
-                  (replying.draftId === null ||
-                    scheduledDraft(item.messageId) !== replying.draftId))
+                (item.localId !== replying.localId &&
+                  (item.messageId === null ||
+                    (item.messageId !== replying.messageId &&
+                      (replying.draftId === null ||
+                        scheduledDraft(item.messageId) !== replying.draftId))))
               : item.kind !== "draft" ||
                 replying === null ||
                 item.message.id !== replying.messageId,
@@ -132,9 +134,26 @@
     return mail.outboxDrafts.draftIds.get(messageId) ?? null;
   }
 
-  // The outbox doc of a send the Outbox holds, by its draft's message id.
-  function scheduledDoc(messageId: string): OutboxDoc | null {
-    return outboxForDraft(hub.outbox.values(), scheduledDraft(messageId));
+  // The outbox doc of a send the Outbox holds, by its draft's message id, else as scheduled here;
+  // and when it goes while it waits.
+  function scheduledSend(item: {
+    messageId: string | null;
+    localId: string | null;
+  }): { doc: OutboxDoc | null; sendAt: number | null } {
+    const here = item.localId === null ? null : hub.scheduledHere(item.localId);
+    const doc =
+      (item.messageId === null
+        ? null
+        : outboxForDraft(
+            hub.outbox.values(),
+            scheduledDraft(item.messageId),
+          )) ??
+      here?.doc ??
+      null;
+    if (doc !== null) {
+      return { doc, sendAt: doc.status === "waiting" ? doc.sendAt : null };
+    }
+    return { doc: null, sendAt: here?.sendAt ?? null };
   }
   const subject = $derived(
     rowText(thread.subject, thread.snippet, mail.decryptedSubjectOf(thread.id))
@@ -974,7 +993,7 @@
           : row.item.kind === "local"
             ? `local:${row.item.draft.localId}`
             : row.item.kind === "scheduled"
-              ? `scheduled:${row.item.messageId}`
+              ? `scheduled:${row.item.localId ?? row.item.messageId}`
               : row.item.message.id)}
           {@const item = row.kind === "item" ? row.item : null}
           <!-- On a phone the messages and drafts are one card, joined to the todo above it. -->
@@ -1011,17 +1030,18 @@
                 onOpen={() => void hub.openDraftMessage(item.message.id)}
               />
             {:else if item?.kind === "scheduled"}
-              {@const doc = scheduledDoc(item.messageId)}
+              {@const { doc, sendAt } = scheduledSend(item)}
+              {@const messageId = item.messageId}
               <ScheduledItem
                 word={scheduledWord(doc?.status ?? "waiting")}
-                when={doc?.status === "waiting"
-                  ? formatWakeTime(doc.sendAt, mail.now)
-                  : null}
+                when={sendAt === null ? null : formatWakeTime(sendAt, mail.now)}
                 snippet={item.snippet}
-                onOpen={() =>
-                  void (doc === null
-                    ? hub.openDraftMessage(item.messageId)
-                    : hub.editScheduled(doc))}
+                onOpen={() => {
+                  // A send held on the device has no doc or Gmail copy to open yet.
+                  if (doc !== null) void hub.editScheduled(doc);
+                  else if (messageId !== null)
+                    void hub.openDraftMessage(messageId);
+                }}
               />
             {:else if item?.kind === "local"}
               <DraftItem

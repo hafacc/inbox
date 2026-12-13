@@ -1021,7 +1021,7 @@ private fun threadItemKey(item: ThreadItem): String = when (item) {
     is ThreadItem.Message -> item.message.id
     is ThreadItem.Draft -> "draft:${item.message.id}"
     is ThreadItem.Local -> "local:${item.draft.draft.localId}"
-    is ThreadItem.Scheduled -> "scheduled:${item.messageId}"
+    is ThreadItem.Scheduled -> item.local?.let { "scheduled-local:${it.draft.localId}" } ?: "scheduled:${item.messageId}"
 }
 
 /**
@@ -1063,12 +1063,20 @@ private fun ThreadDraft(state: MailState, model: MailModel, item: ThreadItem) {
         is ThreadItem.Local -> DraftRow(item.draft.snippet, item.sending) { state.sending.openLocalDraft(item.draft.draft.localId) }
         is ThreadItem.Scheduled -> {
             val docs by state.sending.outbox.docs.collectAsStateWithLifecycle()
-            val doc = remember(docs, model.outboxDrafts, item.messageId) { state.sending.scheduledDoc(model.outboxDrafts.draftIds[item.messageId]) }
-            val word = scheduledWord(doc?.status ?: OutboxStatus.WAITING)
-            val whenText = doc?.takeIf { it.status == OutboxStatus.WAITING }?.let { formatWakeTime(it.sendAt, model.now) }
-            ScheduledRow(word, whenText, item.snippet) {
-                if (doc == null) state.sending.openDraftMessage(item.messageId) else state.sending.editScheduled(doc)
+            val doc = remember(docs, model.outboxDrafts, item) {
+                item.messageId?.let { state.sending.scheduledDoc(model.outboxDrafts.draftIds[it]) } ?: state.sending.scheduledDocOf(item.local?.outboxId)
             }
+            val word = scheduledWord(doc?.status ?: OutboxStatus.WAITING)
+            val sendAt = if (doc == null) item.local?.sendAt else doc.sendAt.takeIf { doc.status == OutboxStatus.WAITING }
+            val whenText = sendAt?.let { formatWakeTime(it, model.now) }
+            val messageId = item.messageId
+            // A send held on this device has no doc yet; the Outbox is where it is canceled.
+            val onOpen = when {
+                doc != null -> { -> state.sending.editScheduled(doc) }
+                messageId == null || item.local?.sendAt != null -> null
+                else -> { -> state.sending.openDraftMessage(messageId) }
+            }
+            ScheduledRow(word, whenText, item.snippet, onOpen)
         }
         is ThreadItem.Message -> Unit
     }
@@ -1076,14 +1084,14 @@ private fun ThreadDraft(state: MailState, model: MailModel, item: ThreadItem) {
 
 /** A send the Outbox holds, at the foot of its thread, with when it goes; a tap opens it in the composer. */
 @Composable
-private fun ScheduledRow(word: ScheduledWord, whenText: String?, snippet: String, onOpen: () -> Unit) {
+private fun ScheduledRow(word: ScheduledWord, whenText: String?, snippet: String, onOpen: (() -> Unit)?) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClickLabel = "Open", onClick = onOpen)
+            .clickable(enabled = onOpen != null, onClickLabel = "Open", onClick = { onOpen?.invoke() })
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         // Lines the word up with the senders' names past their 36 dp avatars, as a draft's does.

@@ -1,8 +1,8 @@
 {
-  "_doc": "Drafts in an open thread (shared/src/thread-drafts.ts, Android :core ThreadDrafts.kt). `entries`: threadEntries(messages, local, outbox), `outbox` (absent: none) the Gmail message ids of drafts the Outbox holds: each shows as {kind: scheduled, id} at the end (each once, in the order its draft would have shown), Gmail's copy or the device's, unless the device holds the draft as sending (then as it) or threw it away (then nowhere). `messages` are Gmail's, oldest first, as {id, draft}; `local` are the device's drafts of the thread as {localId, messageId, state, updatedAt}, state one of draft, deleted, sending. `expect` lists what shows, in order: {kind: message|draft, id} for Gmail's copy, {kind: local, localId, sending} for the device's. `snippet`: draftSnippet(markdown), a draft's first words as plain text (at most 200 characters). `opening`: draftsOpening(inDrafts, event, openBefore, openAfter), the thread whose draft opens in the composer in place of the thread a list step opened (`event` the step's type, open before and after it, null for none): in Drafts only, only for a tap or Enter on a row, and only when it opened a thread not open before; `expect` null when the thread opens as usual. `held`: heldDraftStates({kept, thrown, sending}), the drafts this device holds and where each stands: `kept` the device's records as {localId, deleted} (deleted: a delete waiting for Gmail), `thrown` the ids thrown away here (undo window, or delete not done), `sending` the ids being sent here; `expect` lists {localId, state, kept}, kept records first in order, then the rest (thrown before sending), each once. A draft with no kept record is only ever deleted or sending, never a draft, so it can't be listed or opened. `hasDraft`: hasDraft(messages, local, outbox), whether the thread's row says Draft: its entries (as `entries`) hold a draft, Gmail's or this device's, not one being sent. `rowMark`: rowDraftMark(messages, local, outbox, scheduled, failed), what the thread's row says: \"notSent\" when `failed` (absent: false; a send of its thread failed); else \"draft\" when hasDraft holds; else null when the device holds a draft of it as sending; else \"scheduled\" when `scheduled` (absent: false; its thread has a send the Outbox holds) or its entries (as `entries`) hold a scheduled one; else null.",
+  "_doc": "Drafts in an open thread (shared/src/thread-drafts.ts, Android :core ThreadDrafts.kt). `entries`: threadEntries(messages, local, outbox), `outbox` (absent: none) the Gmail message ids of drafts the Outbox holds: each shows as {kind: scheduled, id, localId} at the end (localId the device's copy when it holds one, else null; id null before Gmail has it) (each once, in the order its draft would have shown), Gmail's copy or the device's, unless the device holds the draft as sending (then as it) or threw it away (then nowhere). A draft the device holds as scheduled is a scheduled entry too, outbox or not, before Gmail has it or shows its last save. `messages` are Gmail's, oldest first, as {id, draft}; `local` are the device's drafts of the thread as {localId, messageId, formerMessageIds, state, updatedAt}, state one of draft, deleted, sending, scheduled; formerMessageIds (absent: none) the ids of its earlier saves, which Gmail's copy in a thread read before still has, so that copy is the device's. `expect` lists what shows, in order: {kind: message|draft, id} for Gmail's copy, {kind: local, localId, sending} for the device's. `snippet`: draftSnippet(markdown), a draft's first words as plain text (at most 200 characters). `opening`: draftsOpening(inDrafts, event, openBefore, openAfter), the thread whose draft opens in the composer in place of the thread a list step opened (`event` the step's type, open before and after it, null for none): in Drafts only, only for a tap or Enter on a row, and only when it opened a thread not open before; `expect` null when the thread opens as usual. `held`: heldDraftStates({kept, thrown, sending, scheduled}), the drafts this device holds and where each stands: `kept` the device's records as {localId, deleted} (deleted: a delete waiting for Gmail), `thrown` the ids thrown away here (undo window, or delete not done), `sending` the ids being sent here, `scheduled` (absent: none) the ids whose send was scheduled here; `expect` lists {localId, state, kept} (deleted before sending before scheduled before draft), kept records first in order, then the rest (thrown before sending before scheduled), each once. A draft with no kept record is only ever deleted, sending or scheduled, never a draft, so it can't be listed or opened. `hasDraft`: hasDraft(messages, local, outbox), whether the thread's row says Draft: its entries (as `entries`) hold a draft, Gmail's or this device's, not one being sent. `rowMark`: rowDraftMark(messages, local, outbox, scheduled, failed), what the thread's row says: \"notSent\" when `failed` (absent: false; a send of its thread failed); else \"draft\" when hasDraft holds; else null when the device holds a draft of it as sending; else \"scheduled\" when `scheduled` (absent: false; its thread has a send the Outbox holds) or its entries (as `entries`) hold a scheduled one; else null.",
   "entries": [
     {"name": "a thrown-away copy of a scheduled draft shows nowhere", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": "d1", "state": "deleted", "updatedAt": 5}], "outbox": ["d1"], "expect": [{"kind": "message", "id": "m1"}]},
-    {"name": "a scheduled draft saved before a newer message still shows last", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}, {"id": "m2", "draft": false}], "local": [], "outbox": ["d1"], "expect": [{"kind": "message", "id": "m1"}, {"kind": "message", "id": "m2"}, {"kind": "scheduled", "id": "d1"}]},
+    {"name": "a scheduled draft saved before a newer message still shows last", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}, {"id": "m2", "draft": false}], "local": [], "outbox": ["d1"], "expect": [{"kind": "message", "id": "m1"}, {"kind": "message", "id": "m2"}, {"kind": "scheduled", "id": "d1", "localId": null}]},
     {
       "name": "nothing",
       "messages": [],
@@ -508,7 +508,7 @@
       ],
       "expect": [
         {"kind": "message", "id": "m1"},
-        {"kind": "scheduled", "id": "d1"}
+        {"kind": "scheduled", "id": "d1", "localId": null}
       ]
     },
     {
@@ -536,7 +536,7 @@
       ],
       "expect": [
         {"kind": "message", "id": "m1"},
-        {"kind": "scheduled", "id": "d1"}
+        {"kind": "scheduled", "id": "d1", "localId": "l1"}
       ]
     },
     {
@@ -560,7 +560,7 @@
       ],
       "expect": [
         {"kind": "message", "id": "m1"},
-        {"kind": "scheduled", "id": "d1"}
+        {"kind": "scheduled", "id": "d1", "localId": "l1"}
       ]
     },
     {
@@ -629,9 +629,15 @@
         {"kind": "message", "id": "m1"},
         {"kind": "draft", "id": "d2"},
         {"kind": "local", "localId": "l2", "sending": false},
-        {"kind": "scheduled", "id": "d1"}
+        {"kind": "scheduled", "id": "d1", "localId": null}
       ]
-    }
+    },
+    {"name": "a reply scheduled here before Gmail has it shows as scheduled at the end", "messages": [{"id": "m1", "draft": false}], "local": [{"localId": "l1", "messageId": null, "state": "scheduled", "updatedAt": 5}], "expect": [{"kind": "message", "id": "m1"}, {"kind": "scheduled", "id": null, "localId": "l1"}]},
+    {"name": "a reply scheduled here takes the place of Gmail's copy of an earlier save", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": "d2", "formerMessageIds": ["d1"], "state": "scheduled", "updatedAt": 5}], "expect": [{"kind": "message", "id": "m1"}, {"kind": "scheduled", "id": "d2", "localId": "l1"}]},
+    {"name": "a reply scheduled here shows once when Gmail shows its last save", "messages": [{"id": "m1", "draft": false}, {"id": "d2", "draft": true}], "local": [{"localId": "l1", "messageId": "d2", "formerMessageIds": ["d1"], "state": "scheduled", "updatedAt": 5}], "outbox": ["d2"], "expect": [{"kind": "message", "id": "m1"}, {"kind": "scheduled", "id": "d2", "localId": "l1"}]},
+    {"name": "a reply scheduled here goes after the thread's other drafts", "messages": [{"id": "m1", "draft": false}, {"id": "d3", "draft": true}], "local": [{"localId": "l1", "messageId": null, "state": "scheduled", "updatedAt": 5}], "expect": [{"kind": "message", "id": "m1"}, {"kind": "draft", "id": "d3"}, {"kind": "scheduled", "id": null, "localId": "l1"}]},
+    {"name": "Gmail's copy of a draft's earlier save shows the device's copy in its place", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": "d2", "formerMessageIds": ["d1"], "state": "draft", "updatedAt": 5}], "expect": [{"kind": "message", "id": "m1"}, {"kind": "local", "localId": "l1", "sending": false}]},
+    {"name": "a send with undo takes the place of Gmail's copy of an earlier save", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": "d2", "formerMessageIds": ["d1"], "state": "sending", "updatedAt": 5}], "outbox": ["d2"], "expect": [{"kind": "message", "id": "m1"}, {"kind": "local", "localId": "l1", "sending": true}]}
   ],
   "snippet": [
     {
@@ -689,7 +695,11 @@
     {"name": "a send whose record went stays sending", "kept": [], "thrown": [], "sending": ["l1"], "expect": [{"localId": "l1", "state": "sending", "kept": false}]},
     {"name": "a discard with no record is deleted", "kept": [], "thrown": ["l1"], "sending": [], "expect": [{"localId": "l1", "state": "deleted", "kept": false}]},
     {"name": "a draft with no record is never a draft", "kept": [{"localId": "l2", "deleted": false}], "thrown": ["l3"], "sending": ["l1", "l3"], "expect": [{"localId": "l2", "state": "draft", "kept": true}, {"localId": "l3", "state": "deleted", "kept": false}, {"localId": "l1", "state": "sending", "kept": false}]},
-    {"name": "kept records keep their order, each once", "kept": [{"localId": "l2", "deleted": false}, {"localId": "l1", "deleted": false}, {"localId": "l2", "deleted": false}], "thrown": [], "sending": [], "expect": [{"localId": "l2", "state": "draft", "kept": true}, {"localId": "l1", "state": "draft", "kept": true}]}
+    {"name": "kept records keep their order, each once", "kept": [{"localId": "l2", "deleted": false}, {"localId": "l1", "deleted": false}, {"localId": "l2", "deleted": false}], "thrown": [], "sending": [], "expect": [{"localId": "l2", "state": "draft", "kept": true}, {"localId": "l1", "state": "draft", "kept": true}]},
+    {"name": "a kept record scheduled here is scheduled", "kept": [{"localId": "l1", "deleted": false}], "thrown": [], "sending": [], "scheduled": ["l1"], "expect": [{"localId": "l1", "state": "scheduled", "kept": true}]},
+    {"name": "sending wins over scheduled", "kept": [{"localId": "l1", "deleted": false}], "thrown": [], "sending": ["l1"], "scheduled": ["l1"], "expect": [{"localId": "l1", "state": "sending", "kept": true}]},
+    {"name": "thrown away wins over scheduled", "kept": [], "thrown": ["l1"], "sending": [], "scheduled": ["l1"], "expect": [{"localId": "l1", "state": "deleted", "kept": false}]},
+    {"name": "a scheduled send whose record went stays scheduled, after the rest", "kept": [{"localId": "l2", "deleted": false}], "thrown": [], "sending": ["l3"], "scheduled": ["l1"], "expect": [{"localId": "l2", "state": "draft", "kept": true}, {"localId": "l3", "state": "sending", "kept": false}, {"localId": "l1", "state": "scheduled", "kept": false}]}
   ],
   "hasDraft": [
     {"name": "no drafts", "messages": [{"id": "m1", "draft": false}], "local": [], "expect": false},
@@ -700,7 +710,9 @@
     {"name": "a draft the Outbox holds is not a draft", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [], "outbox": ["d1"], "expect": false},
     {"name": "this device's copy of a draft the Outbox holds is not a draft", "messages": [{"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": "d1", "state": "draft", "updatedAt": 1}], "outbox": ["d1"], "expect": false},
     {"name": "a draft already sent, as Gmail has it, is not a draft", "messages": [{"id": "d1", "draft": false}], "local": [{"localId": "l1", "messageId": "d1", "state": "draft", "updatedAt": 1}], "expect": false},
-    {"name": "one draft left of two", "messages": [{"id": "d1", "draft": true}, {"id": "d2", "draft": true}], "local": [{"localId": "l1", "messageId": "d1", "state": "deleted", "updatedAt": 1}], "expect": true}
+    {"name": "one draft left of two", "messages": [{"id": "d1", "draft": true}, {"id": "d2", "draft": true}], "local": [{"localId": "l1", "messageId": "d1", "state": "deleted", "updatedAt": 1}], "expect": true},
+    {"name": "a reply scheduled here is not a draft", "messages": [{"id": "m1", "draft": false}], "local": [{"localId": "l1", "messageId": null, "state": "scheduled", "updatedAt": 1}], "expect": false},
+    {"name": "Gmail's copy of an earlier save of a reply scheduled here is not a draft", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": "d2", "formerMessageIds": ["d1"], "state": "scheduled", "updatedAt": 1}], "expect": false}
   ],
   "rowMark": [
     {"name": "a failed send says Not sent", "messages": [{"id": "m1", "draft": false}], "local": [], "outbox": ["d1"], "scheduled": true, "failed": true, "expect": "notSent"},
@@ -714,6 +726,10 @@
     {"name": "the device's copy of a scheduled draft says Scheduled", "messages": [{"id": "m1", "draft": false}], "local": [{"localId": "l1", "messageId": "d1", "state": "draft", "updatedAt": 1}], "outbox": ["d1"], "expect": "scheduled"},
     {"name": "a local draft not yet in Gmail beside a scheduled send says Draft", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": null, "state": "draft", "updatedAt": 1}], "outbox": ["d1"], "scheduled": true, "expect": "draft"},
     {"name": "a message being sent here says neither", "messages": [{"id": "m1", "draft": false}], "local": [{"localId": "l1", "messageId": "d1", "state": "sending", "updatedAt": 1}], "outbox": ["d1"], "scheduled": true, "expect": null},
-    {"name": "a thrown-away draft in the outbox set says nothing on its own", "messages": [{"id": "m1", "draft": false}], "local": [{"localId": "l1", "messageId": "d1", "state": "deleted", "updatedAt": 1}], "outbox": ["d1"], "expect": null}
+    {"name": "a thrown-away draft in the outbox set says nothing on its own", "messages": [{"id": "m1", "draft": false}], "local": [{"localId": "l1", "messageId": "d1", "state": "deleted", "updatedAt": 1}], "outbox": ["d1"], "expect": null},
+    {"name": "a reply scheduled here says Scheduled before Gmail has it", "messages": [{"id": "m1", "draft": false}], "local": [{"localId": "l1", "messageId": null, "state": "scheduled", "updatedAt": 1}], "expect": "scheduled"},
+    {"name": "a reply scheduled here says Scheduled while the thread holds an earlier save", "messages": [{"id": "m1", "draft": false}, {"id": "d1", "draft": true}], "local": [{"localId": "l1", "messageId": "d2", "formerMessageIds": ["d1"], "state": "scheduled", "updatedAt": 1}], "expect": "scheduled"},
+    {"name": "a reply scheduled here beside another draft says Draft", "messages": [{"id": "m1", "draft": false}, {"id": "d3", "draft": true}], "local": [{"localId": "l1", "messageId": null, "state": "scheduled", "updatedAt": 1}], "expect": "draft"},
+    {"name": "a reply scheduled here beside one being sent here says neither", "messages": [{"id": "m1", "draft": false}], "local": [{"localId": "l1", "messageId": null, "state": "scheduled", "updatedAt": 1}, {"localId": "l2", "messageId": null, "state": "sending", "updatedAt": 2}], "expect": null}
   ]
 }

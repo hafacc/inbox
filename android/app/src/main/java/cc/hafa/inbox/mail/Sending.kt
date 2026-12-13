@@ -350,6 +350,9 @@ class Sending(
     // Sends that went, kept showing until the open thread has Gmail's copy, with that thread's history id when they went.
     private val sentLocal = mutableMapOf<String, Pair<LocalDraft, String?>>()
     private var storedLocal = emptyList<StoredDraft>()
+    // Each draft's earlier Gmail message ids this run, by draft id on this device: a thread read before
+    // its last save still holds one of them.
+    private val formerMessageIds = mutableMapOf<String, List<String>>()
     private var openDetail: ThreadDetail? = null
     private val localState = MutableStateFlow<List<LocalDraft>>(emptyList())
 
@@ -500,15 +503,31 @@ class Sending(
         publishLocal()
     }
 
-    private fun localDraft(content: DraftContent, state: LocalDraftState, updatedAt: Long) = LocalDraft(
-        LocalThreadDraft(content.localId, content.messageId, state, updatedAt),
+    private fun localDraft(content: DraftContent, state: LocalDraftState, updatedAt: Long, pending: PendingSend? = null) = LocalDraft(
+        LocalThreadDraft(content.localId, content.messageId, state, updatedAt, formerMessageIds[content.localId].orEmpty()),
         content.threadId,
         draftSnippet(content.markdown),
         draftThreadId = content.draftThreadId,
         to = content.to,
         bcc = content.bcc,
         subject = content.subject,
+        outboxId = content.outboxId ?: pending?.outboxId,
+        sendAt = pending?.sendAt,
     )
+
+    // Whether the send of [draft] is scheduled from this device: held here, or its doc written and
+    // not yet heard, or still in the outbox. A sent doc counts until its draft is dropped here, so the
+    // draft never shows as one in between. A send with undo is sending instead.
+    private fun scheduledHere(draft: StoredDraft): Boolean {
+        val pending = draft.pendingSend
+        val outboxId = draft.content.outboxId
+        return when {
+            draft.deleted -> false
+            pending != null -> !pending.now
+            outboxId == null -> false
+            else -> outboxId in unheardDocs || outbox.docs.value.any { it.id == outboxId }
+        }
+    }
 
     // A discard waiting out its undo window already takes the draft out of its thread; only a stored
     // draft is ever a draft ([heldDraftStates]).
@@ -518,11 +537,12 @@ class Sending(
             kept = storedLocal.map { KeptDraftRecord(it.content.localId, it.deleted) },
             thrown = discarding.keys.toList(),
             sending = sendingLocal.toList() + sentLocal.keys,
+            scheduled = storedLocal.filter(::scheduledHere).map { it.content.localId },
         )
         localState.value = held.mapNotNull { entry ->
             val draft = stored[entry.localId]
             when {
-                draft != null -> localDraft(draft.content, entry.state, draft.updatedAt)
+                draft != null -> localDraft(draft.content, entry.state, draft.updatedAt, draft.pendingSend)
                 entry.state == LocalDraftState.DELETED ->
                     discarding[entry.localId]?.let { (session, _) -> localDraft(session.content(), entry.state, 0) }
                 else -> sentLocal[entry.localId]?.first
@@ -595,6 +615,8 @@ class Sending(
                 scope.launch { fetchHead(doc.draftId) }
             }
         }
+        // Whether a draft's send is scheduled here follows its doc.
+        publishLocal()
     }
 
     // Drops the kept drafts whose send went (or was canceled) elsewhere before this device saw it
@@ -1263,6 +1285,10 @@ class Sending(
     fun scheduledDoc(draftId: String?): OutboxDoc? =
         outbox.docs.value.firstOrNull { it.draftId == draftId && it.status != OutboxStatus.SENT && !isCopyId(it.id) }
 
+    /** The outbox doc [outboxId] (a send's main one), while not sent; null when none. */
+    fun scheduledDocOf(outboxId: String?): OutboxDoc? =
+        outbox.docs.value.firstOrNull { it.id == outboxId && it.status != OutboxStatus.SENT }
+
     // How many messages of Gmail thread [threadId] were sent or received; 0 when it can't be read.
     private suspend fun sentOrReceived(threadId: String): Int = try {
         gmail.getThread(threadId, full = false).messages.orEmpty().count { message -> Labels.DRAFT !in message.labelIds.orEmpty() }
@@ -1547,7 +1573,8 @@ class Sending(
             }
         }
         if (written) dropCopies(replaced) else deleteDrafts(created)
-        // The save gave the draft a new message id; until read again its row holds the old copy as a Draft.
+        refreshLocal()
+        // Gmail's push doesn't announce the save, so the thread is read again for its new copy.
         if (written && !pending.now) scheduledSaved()
         if (written && pending.now && docs.size == 1) sendWhenDue(pending.outboxId, docs.single().second, content.from.email, pending.sendAt)
         return written
@@ -1631,7 +1658,9 @@ class Sending(
         // Each save gives the draft a new message id; its thread finds Gmail's copy by it.
         val messageId = saved.message?.id ?: draft.content.messageId
         val threadId = saved.message?.threadId?.takeIf(String::isNotEmpty) ?: draft.content.draftThreadId
+        var former: String? = null
         val kept = drafts.update(localId) { current ->
+            former = current?.content?.messageId?.takeIf { it != messageId }
             when {
                 current == null -> null
                 current.deleted -> current.copy(content = current.content.copy(draftId = savedId, messageId = messageId, draftThreadId = threadId))
@@ -1641,11 +1670,13 @@ class Sending(
                 )
             }
         }
+        former?.let { id -> formerMessageIds[localId] = formerMessageIds[localId].orEmpty() + id }
         if (kept == null) {
             deleteDrafts(listOf(savedId))
         } else if (!kept.deleted) {
             composerState.value?.takeIf { it.localId == localId }?.draftId = savedId
         }
+        refreshLocal()
     }
 
     // A send whose messages can't be built without the key fails rather than going in the clear.

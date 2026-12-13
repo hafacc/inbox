@@ -28,6 +28,10 @@ data class LocalDraft(
     val bcc: List<Person> = emptyList(),
     /** subject */
     val subject: String = "",
+    /** the outbox doc its send has, or will write */
+    val outboxId: String? = null,
+    /** when its send held on this device goes (epoch milliseconds), before its doc is written */
+    val sendAt: Long? = null,
 )
 
 /** One entry of an open thread as it shows. */
@@ -54,10 +58,12 @@ sealed interface ThreadItem {
 
     /** A send the Outbox holds. */
     data class Scheduled(
-        /** Gmail message id of its draft */
-        val messageId: String,
+        /** Gmail message id of its draft; null before it reaches Gmail */
+        val messageId: String?,
         /** the body's first words */
         val snippet: String,
+        /** this device's copy of it, when it holds one */
+        val local: LocalDraft? = null,
     ) : ThreadItem
 }
 
@@ -76,10 +82,10 @@ fun threadItems(detail: ThreadDetail, local: List<LocalDraft>, outbox: Set<Strin
             is ThreadEntry.Message -> byId[entry.id]?.let { ThreadItem.Message(it) }
             is ThreadEntry.Draft -> byId[entry.id]?.let { ThreadItem.Draft(it) }
             is ThreadEntry.Local -> byLocal[entry.localId]?.let { ThreadItem.Local(it, entry.sending) }
-            is ThreadEntry.Scheduled -> ThreadItem.Scheduled(
-                entry.id,
-                byId[entry.id]?.snippet ?: mine.firstOrNull { it.draft.messageId == entry.id }?.snippet.orEmpty(),
-            )
+            is ThreadEntry.Scheduled -> {
+                val held = entry.localId?.let(byLocal::get) ?: entry.id?.let { id -> mine.firstOrNull { it.draft.messageId == id } }
+                ThreadItem.Scheduled(entry.id, entry.id?.let(byId::get)?.snippet ?: held?.snippet.orEmpty(), held)
+            }
         }
     }
 }

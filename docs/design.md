@@ -306,12 +306,18 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
   no extra Gmail call. A reply open in the thread's composer counts too, and a joined row counts each of its threads.
   The senders are cut short first, so the word always shows. A bundle's row doesn't say it; its threads do.
   With no such draft, a row whose thread has a send the Outbox holds that hasn't gone yet (an outbox doc not sent,
-  Gmail's listing of a held draft, or a send queued here names the thread) says "Scheduled" in the accent-strong
-  green the Outbox gives scheduled times; a draft and a scheduled send together say "Draft". A thread this device is
-  sending a message of says neither, so Send with undo doesn't read as scheduled. A thread with a failed send says
-  "Not sent" in the danger red, before a draft or a scheduled send (`rowDraftMark`, fixtures `rowMark`).
-  A scheduled send's last save gives its draft a new message id that Gmail's push (inbox only) never announces, so
-  the device reads mail again right after it; until then the row would hold the old copy and say Draft.
+  Gmail's listing of a held draft, a send queued here, or a draft this device scheduled names the thread) says
+  "Scheduled" in the accent-strong green the Outbox gives scheduled times; a draft and a scheduled send together say
+  "Draft". A thread this device is sending a message of says neither, so Send with undo doesn't read as scheduled. A
+  thread with a failed send says "Not sent" in the danger red, before a draft or a scheduled send (`rowDraftMark`,
+  fixtures `rowMark`).
+  The row and the open thread say Scheduled the moment Schedule is pressed, from the device's own copy: until its
+  outbox doc is sent or gone (or the send is canceled or refused), the device holds the draft as scheduled
+  (`heldDraftStates`), which is never a draft line and always a scheduled one, before Gmail has the draft, offline
+  too. Each save gives a draft a new message id that Gmail's push (inbox only) never announces, so a thread read
+  before the last save still holds an earlier copy; the device remembers the ids of a draft's earlier saves this
+  session, and Gmail's copy under one of them counts as the device's draft (`formerMessageIds`). The device still
+  reads mail again after a scheduled send's save, to show Gmail's copy.
 - **Delete:** moves the thread to Gmail's trash: adds `TRASH` and takes `INBOX` off through `threads.modify`, queued
   like any label change, and drops any snooze, with the usual undo ("Moved to trash"). A thread in the trash offers
   Move to inbox instead (takes `TRASH` off, puts `INBOX` back). From the open thread, or `#` on it or a focused
@@ -1135,7 +1141,9 @@ fixtures in `shared/testdata/outbox-draft-fixtures.json`), and canceling the sen
 Its thread shows it instead as a scheduled line at the bottom, after every message and draft (`threadEntries`
 in `shared/src/thread-drafts.ts`): the word (`scheduledWord`: Scheduled, Sending… while it goes out or is
 retried, Not sent once it failed), when it goes as the Outbox says it (`20:30`, `Tue 09:00`, `Nov 19 09:00`)
-while waiting, and its first words. Tapping a send in the Outbox opens a reply that hasn't gone (waiting,
+while waiting, and its first words. A send scheduled on this device shows its line at once, from the device's
+copy, with the time it was scheduled for until its doc is heard back; a tap on the line of one held on the device
+with no doc and no Gmail copy yet does nothing, as the Outbox offers it only Cancel. Tapping a send in the Outbox opens a reply that hasn't gone (waiting,
 retrying, blocked or failed, with a sent or received message in its thread) in its thread (`outboxOpening`);
 a new message, or one going out right now, opens in the composer as before (read only while it goes). On the
 web the thread opens in the inbox with the send already open in the thread's composer (its line hidden while it

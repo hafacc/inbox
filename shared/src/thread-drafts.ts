@@ -13,7 +13,9 @@ export type LocalDraftState =
   /** thrown away; Gmail's copy may not be deleted yet */
   | "deleted"
   /** sent from this device; Gmail hasn't shown the sent message yet */
-  | "sending";
+  | "sending"
+  /** its send scheduled from this device; Gmail may not show its last save yet */
+  | "scheduled";
 
 /** A draft of the thread this device holds. */
 export type LocalThreadDraft = {
@@ -21,6 +23,8 @@ export type LocalThreadDraft = {
   localId: string;
   /** Gmail message id of the draft as last saved there; null before it reaches Gmail */
   messageId: string | null;
+  /** Gmail message ids of its earlier saves, which a thread read before its last save still holds */
+  formerMessageIds?: readonly string[];
   /** where it stands */
   state: LocalDraftState;
   /** when it last changed, epoch milliseconds */
@@ -35,19 +39,23 @@ export type ThreadEntry =
   | { kind: "draft"; id: string }
   /** a draft (or a message being sent) as this device holds it */
   | { kind: "local"; localId: string; sending: boolean }
-  /** a send the Outbox holds, by its draft's Gmail message id */
-  | { kind: "scheduled"; id: string };
+  /**
+   * a send the Outbox holds: its draft's Gmail message id (null before it reaches Gmail) and this
+   * device's copy of it, when it holds one
+   */
+  | { kind: "scheduled"; id: string | null; localId: string | null };
 
 /**
  * The entries a thread shows, in order, from Gmail's messages and this device's drafts.
  *
  * Gmail's messages keep their order (`messages` oldest first). A Gmail draft that a local draft
- * saved (same message id) shows the local one in its place, or nothing when it was deleted. A sent
- * message Gmail has is shown as Gmail's, whatever the device holds for it. Local drafts Gmail
- * doesn't have yet (not deleted) go at the end, oldest change first. A draft in the Outbox (its
- * Gmail message id in `outbox`, see `outboxDrafts`) is a scheduled entry instead, Gmail's copy or
- * the device's, unless the device holds it as sending or threw it away; scheduled entries come
- * last, each once, in the order their drafts would have shown.
+ * saved (its message id, or one of its earlier saves') shows the local one in its place, or nothing
+ * when it was deleted. A sent message Gmail has is shown as Gmail's, whatever the device holds for
+ * it. Local drafts Gmail doesn't have yet (not deleted) go at the end, oldest change first. A draft
+ * in the Outbox (its Gmail message id in `outbox`, see `outboxDrafts`) is a scheduled entry instead,
+ * Gmail's copy or the device's, unless the device holds it as sending or threw it away; so is a
+ * draft the device holds as scheduled, before Gmail has it or shows its last save. Scheduled
+ * entries come last, each once, in the order their drafts would have shown.
  */
 export function threadEntries(
   messages: readonly GmailThreadMessage[],
@@ -56,13 +64,24 @@ export function threadEntries(
 ): ThreadEntry[] {
   const byMessage = new Map<string, LocalThreadDraft>();
   for (const draft of local) {
+    for (const id of draft.formerMessageIds ?? []) byMessage.set(id, draft);
+  }
+  for (const draft of local) {
     if (draft.messageId !== null) byMessage.set(draft.messageId, draft);
   }
   const placed = new Set<string>();
   const entries: ThreadEntry[] = [];
-  const scheduled: string[] = [];
-  const schedule = (id: string) => {
-    if (!scheduled.includes(id)) scheduled.push(id);
+  const scheduled: ThreadEntry[] = [];
+  const seen = new Set<string>();
+  const schedule = (id: string | null, held: LocalThreadDraft | null) => {
+    const key = held === null ? `message:${id}` : `local:${held.localId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    scheduled.push({
+      kind: "scheduled",
+      id: held?.messageId ?? id,
+      localId: held?.localId ?? null,
+    });
   };
   for (const message of messages) {
     const held = byMessage.get(message.id);
@@ -70,12 +89,12 @@ export function threadEntries(
     if (!message.draft) {
       entries.push({ kind: "message", id: message.id });
     } else if (held === undefined) {
-      if (outbox.has(message.id)) schedule(message.id);
+      if (outbox.has(message.id)) schedule(message.id, null);
       else entries.push({ kind: "draft", id: message.id });
     } else if (shows(held, outbox)) {
       entries.push(localEntry(held));
-    } else if (held.state === "draft") {
-      schedule(message.id);
+    } else if (held.state !== "deleted") {
+      schedule(message.id, held);
     }
   }
   const unplaced = local
@@ -92,12 +111,14 @@ export function threadEntries(
   for (const draft of unplaced) {
     if (shows(draft, outbox)) {
       entries.push(localEntry(draft));
-    } else if (draft.state === "draft" && draft.messageId !== null) {
-      schedule(draft.messageId);
+    } else if (
+      draft.state === "scheduled" ||
+      (draft.state === "draft" && draft.messageId !== null)
+    ) {
+      schedule(draft.messageId, draft);
     }
   }
-  for (const id of scheduled) entries.push({ kind: "scheduled", id });
-  return entries;
+  return [...entries, ...scheduled];
 }
 
 /**
@@ -146,7 +167,7 @@ export function rowDraftMark(
 }
 
 function shows(draft: LocalThreadDraft, outbox: ReadonlySet<string>): boolean {
-  if (draft.state === "deleted") return false;
+  if (draft.state === "deleted" || draft.state === "scheduled") return false;
   return (
     draft.state === "sending" ||
     draft.messageId === null ||
@@ -201,6 +222,8 @@ export type HeldDraftsInput = {
   thrown: readonly string[];
   /** drafts being sent from here, until Gmail shows the sent message */
   sending: readonly string[];
+  /** drafts whose send was scheduled here, until their thread shows Gmail's copy (absent: none) */
+  scheduled?: readonly string[];
 };
 
 /** A draft the device holds, as `heldDraftStates` gives it. */
@@ -215,14 +238,16 @@ export type HeldDraftState = {
 
 /**
  * The drafts this device holds and where each stands. Every kept record is one: deleted when it
- * is a delete or was thrown away here, else sending when it is being sent, else a draft. A draft
- * with no record is held only while thrown away (deleted) or sending, so it is never a draft:
- * only a draft whose record the device still keeps can be listed and opened. Kept records come
- * first in their order, then the rest, thrown away before sending, each once.
+ * is a delete or was thrown away here, else sending when it is being sent, else scheduled when its
+ * send was scheduled here, else a draft. A draft with no record is held only while thrown away
+ * (deleted), sending or scheduled, so it is never a draft: only a draft whose record the device
+ * still keeps can be listed and opened. Kept records come first in their order, then the rest,
+ * thrown away before sending before scheduled, each once.
  */
 export function heldDraftStates(input: HeldDraftsInput): HeldDraftState[] {
   const thrown = new Set(input.thrown);
   const sending = new Set(input.sending);
+  const scheduled = new Set(input.scheduled ?? []);
   const seen = new Set<string>();
   const held: HeldDraftState[] = [];
   for (const record of input.kept) {
@@ -233,13 +258,19 @@ export function heldDraftStates(input: HeldDraftsInput): HeldDraftState[] {
         ? "deleted"
         : sending.has(record.localId)
           ? "sending"
-          : "draft";
+          : scheduled.has(record.localId)
+            ? "scheduled"
+            : "draft";
     held.push({ localId: record.localId, state, kept: true });
   }
-  for (const localId of [...input.thrown, ...input.sending]) {
+  for (const localId of [...input.thrown, ...input.sending, ...scheduled]) {
     if (seen.has(localId)) continue;
     seen.add(localId);
-    const state = thrown.has(localId) ? "deleted" : "sending";
+    const state: LocalDraftState = thrown.has(localId)
+      ? "deleted"
+      : sending.has(localId)
+        ? "sending"
+        : "scheduled";
     held.push({ localId, state, kept: false });
   }
   return held;
