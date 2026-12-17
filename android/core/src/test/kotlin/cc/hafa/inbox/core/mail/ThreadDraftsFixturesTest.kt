@@ -18,6 +18,7 @@ class ThreadDraftsFixturesTest {
             draft["messageId"] as String?,
             LocalDraftState.valueOf((draft["state"] as String).uppercase()),
             (draft["updatedAt"] as Number).toLong(),
+            ids(draft["formerMessageIds"] ?: emptyList<String>()),
         )
     }
 
@@ -28,7 +29,7 @@ class ThreadDraftsFixturesTest {
         when (entry["kind"]) {
             "message" -> ThreadEntry.Message(entry["id"] as String)
             "draft" -> ThreadEntry.Draft(entry["id"] as String)
-            "scheduled" -> ThreadEntry.Scheduled(entry["id"] as String)
+            "scheduled" -> ThreadEntry.Scheduled(entry["id"] as String?, entry["localId"] as String?)
             else -> ThreadEntry.Local(entry["localId"] as String, entry["sending"] as Boolean)
         }
     }
@@ -78,7 +79,7 @@ class ThreadDraftsFixturesTest {
                 val held = entry as Map<*, *>
                 HeldDraftState(held["localId"] as String, LocalDraftState.valueOf((held["state"] as String).uppercase()), held["kept"] as Boolean)
             }
-            assertEquals(case["name"] as String, expected, heldDraftStates(kept, ids(case["thrown"]), ids(case["sending"])))
+            assertEquals(case["name"] as String, expected, heldDraftStates(kept, ids(case["thrown"]), ids(case["sending"]), ids(case["scheduled"] ?: emptyList<String>())))
         }
     }
 

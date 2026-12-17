@@ -138,6 +138,7 @@ test("a send the Outbox holds shows last, with its first words", () => {
   expect(items.at(-1)).toEqual({
     kind: "scheduled",
     messageId: "d1",
+    localId: null,
     snippet: detail.drafts[0]!.snippet,
   });
   expect(items.map((item) => item.kind)).toEqual([
@@ -145,6 +146,33 @@ test("a send the Outbox holds shows last, with its first words", () => {
     "message",
     "scheduled",
   ]);
+});
+
+test("a reply scheduled here shows as scheduled at once, before Gmail has it", () => {
+  const detail = threadDetail({ id: "t", messages: [plain("m1", 1000)] });
+  const items = threadItems(detail, [local("a", null, "scheduled")]);
+  expect(items.at(-1)).toEqual({
+    kind: "scheduled",
+    messageId: null,
+    localId: "a",
+    snippet: "local a",
+  });
+  const thread = summarizeThread({ id: "t", messages: [plain("m1", 1000)] });
+  expect(rowDraftMark(thread, ["t"], [local("a", null, "scheduled")])).toBe(
+    "scheduled",
+  );
+});
+
+test("a reply scheduled here takes the place of Gmail's copy of an earlier save", () => {
+  const messages = [plain("m1", 1000), plain("d1", 2000, true)];
+  const scheduled = {
+    ...local("a", "d2", "scheduled"),
+    formerMessageIds: ["d1"],
+  };
+  const items = threadItems(threadDetail({ id: "t", messages }), [scheduled]);
+  expect(items.map((item) => item.kind)).toEqual(["message", "scheduled"]);
+  const thread = summarizeThread({ id: "t", messages });
+  expect(rowDraftMark(thread, ["t"], [scheduled])).toBe("scheduled");
 });
 
 test("a sent message Gmail has replaces the one being sent", () => {

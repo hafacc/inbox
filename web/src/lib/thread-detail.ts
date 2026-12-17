@@ -86,8 +86,16 @@ export type ThreadItem =
   | { kind: "draft"; message: MessageView }
   /** a draft, or a message being sent, as this device holds it */
   | { kind: "local"; draft: LocalDraft; sending: boolean }
-  /** a send the Outbox holds, by its draft's Gmail message id, with its first words */
-  | { kind: "scheduled"; messageId: string; snippet: string };
+  /**
+   * a send the Outbox holds, by its draft's Gmail message id (null before Gmail has it) and this
+   * device's copy (when it holds one), with its first words
+   */
+  | {
+      kind: "scheduled";
+      messageId: string | null;
+      localId: string | null;
+      snippet: string;
+    };
 
 function dateHeader(value: string | null): number | null {
   if (value === null) return null;
@@ -357,11 +365,21 @@ export function threadItems(
       const draft = byLocal.get(entry.localId);
       return draft ? [{ kind: "local", draft, sending: entry.sending }] : [];
     } else if (entry.kind === "scheduled") {
+      const held =
+        entry.localId === null ? undefined : byLocal.get(entry.localId);
       const snippet =
-        byId.get(entry.id)?.snippet ??
+        held?.snippet ??
+        (entry.id === null ? undefined : byId.get(entry.id)?.snippet) ??
         mine.find((draft) => draft.messageId === entry.id)?.snippet ??
         "";
-      return [{ kind: "scheduled", messageId: entry.id, snippet }];
+      return [
+        {
+          kind: "scheduled",
+          messageId: entry.id,
+          localId: entry.localId,
+          snippet,
+        },
+      ];
     } else {
       const message = byId.get(entry.id);
       return message ? [{ kind: entry.kind, message }] : [];

@@ -331,6 +331,17 @@ export class ComposeHub {
   #thrown = $state.raw<ReadonlyMap<string, LocalDraft>>(new Map());
   // Drafts being sent from here, until their thread shows Gmail's copy (or the send stops).
   #sending = $state.raw<ReadonlyMap<string, LocalDraft>>(new Map());
+  // Drafts whose send was scheduled here, until their outbox doc is sent or gone (or the send
+  // stops): their threads say Scheduled before Gmail or the outbox listener has caught up.
+  #scheduling = $state.raw<ReadonlyMap<string, LocalDraft>>(new Map());
+  // Outbox docs this device wrote for a scheduled send: the composer id of its local draft and
+  // when it goes.
+  #scheduledOutbox = $state.raw<
+    ReadonlyMap<string, { localId: string; sendAt: number }>
+  >(new Map());
+  // Gmail message ids of each draft's earlier saves this session, by composer id: a thread read
+  // before the last save still holds one of them.
+  #formerIds = $state.raw<ReadonlyMap<string, readonly string[]>>(new Map());
   // The order of changes to `#kept`, and the last one of each record, so a read of every record
   // started earlier doesn't undo a change made meanwhile.
   #keptSeq = 0;
@@ -344,6 +355,8 @@ export class ComposeHub {
     const kept = this.#kept;
     const thrown = this.#thrown;
     const sending = this.#sending;
+    const scheduling = this.#scheduling;
+    const formerIds = this.#formerIds;
     const held = heldDraftStates({
       kept: [...kept.values()].map(({ draft }) => ({
         localId: draft.localId,
@@ -351,12 +364,22 @@ export class ComposeHub {
       })),
       thrown: [...thrown.keys()],
       sending: [...sending.keys()],
+      scheduled: [...scheduling.keys()],
     });
     const drafts = new Map<string, LocalDraft>();
     for (const { localId, state } of held) {
       const draft =
-        kept.get(localId)?.draft ?? thrown.get(localId) ?? sending.get(localId);
-      if (draft !== undefined) drafts.set(localId, { ...draft, state });
+        kept.get(localId)?.draft ??
+        thrown.get(localId) ??
+        sending.get(localId) ??
+        scheduling.get(localId);
+      if (draft === undefined) continue;
+      const formerMessageIds = formerIds.get(localId);
+      drafts.set(localId, {
+        ...draft,
+        state,
+        ...(formerMessageIds === undefined ? {} : { formerMessageIds }),
+      });
     }
     return drafts;
   });
@@ -704,6 +727,7 @@ export class ComposeHub {
       ),
     );
     const sending = new Map(this.#sending);
+    const scheduling = new Map(this.#scheduling);
     for (const [localId, snapshot] of kept) {
       if (changed(localId) || this.#discarded.has(localId)) continue;
       if (empty.has(localId)) {
@@ -714,15 +738,16 @@ export class ComposeHub {
         localId,
         keptDraftOf(snapshot, this.#kept.get(localId)?.draft.updatedAt ?? 0),
       );
-      if (
-        this.jobs.get(localId)?.send?.kind === "now" &&
-        !sending.has(localId)
-      ) {
+      const send = this.jobs.get(localId)?.send;
+      if (send?.kind === "now" && !sending.has(localId)) {
         sending.set(localId, localDraftOf(snapshot, "sending", 0));
+      } else if (send?.kind === "at" && !scheduling.has(localId)) {
+        scheduling.set(localId, localDraftOf(snapshot, "scheduled", 0));
       }
     }
     this.#kept = next;
     this.#sending = sending;
+    this.#scheduling = scheduling;
   }
 
   // The store kept `kept` for `localId` now, or nothing when null.
@@ -743,8 +768,18 @@ export class ComposeHub {
     );
   }
 
+  #markScheduled(snapshot: ComposeSnapshot): void {
+    this.#scheduling = withEntry(
+      this.#scheduling,
+      snapshot.localId,
+      localDraftOf(snapshot, "scheduled", Date.now()),
+    );
+  }
+
+  // The send of `localId` stops: it is sent, undone, canceled or refused.
   #stopSending(localId: string): void {
     this.#sending = withoutEntry(this.#sending, localId);
+    this.#scheduling = withoutEntry(this.#scheduling, localId);
   }
 
   #throw(draft: LocalDraft): void {
@@ -771,6 +806,13 @@ export class ComposeHub {
     if (sending) {
       this.#sending = withEntry(this.#sending, localId, {
         ...sending,
+        ...patch,
+      });
+    }
+    const scheduled = this.#scheduling.get(localId);
+    if (scheduled) {
+      this.#scheduling = withEntry(this.#scheduling, localId, {
+        ...scheduled,
         ...patch,
       });
     }
@@ -1964,6 +2006,7 @@ export class ComposeHub {
         ? errorText(error)
         : (problem ?? "Couldn't encrypt the message. Try again.");
       if (send !== null) {
+        this.#stopSending(snapshot.localId);
         this.pill = null;
         this.#notice(
           locked
@@ -2150,6 +2193,17 @@ export class ComposeHub {
     draftThreadId: string,
   ): Promise<boolean> {
     // Each save gives the draft a new message id; the thread finds Gmail's copy by it.
+    const prior = this.localDrafts.get(job.localId);
+    if (
+      prior?.messageId != null &&
+      prior.messageId !== messageId &&
+      !prior.formerMessageIds?.includes(prior.messageId)
+    ) {
+      this.#formerIds = new Map(this.#formerIds).set(job.localId, [
+        ...(prior.formerMessageIds ?? []),
+        prior.messageId,
+      ]);
+    }
     this.#patchHeld(job.localId, { messageId, draftThreadId });
     if (this.#discarded.has(job.localId)) {
       this.#dropDiscarded(job, draftId);
@@ -2220,8 +2274,7 @@ export class ComposeHub {
         await this.#forget(job.localId);
       }
     }
-    // The save gave a scheduled send's draft a new message id, and Gmail's push follows only the
-    // inbox: until read again its row holds the old copy, which the Outbox doesn't know, as a Draft.
+    // Gmail's push follows only the inbox, so a scheduled send's new copy shows once read again.
     if (
       current?.send?.kind === "at" ||
       [...this.outbox.values()].some(
@@ -2289,6 +2342,11 @@ export class ComposeHub {
 
   #unwrite(id: string): void {
     this.#wroteSeen.delete(id);
+    const scheduled = this.#scheduledOutbox.get(id);
+    if (scheduled !== undefined) {
+      this.#scheduledOutbox = withoutEntry(this.#scheduledOutbox, id);
+      this.#scheduling = withoutEntry(this.#scheduling, scheduled.localId);
+    }
     if (!this.#wrote.has(id)) return;
     const next = new Map(this.#wrote);
     next.delete(id);
@@ -2321,6 +2379,12 @@ export class ComposeHub {
     const id = send.outboxId ?? randomId();
     this.#wrote = new Map(this.#wrote).set(id, draft);
     if (send.kind === "now") this.#sendingOutbox.set(id, job.localId);
+    else {
+      this.#scheduledOutbox = new Map(this.#scheduledOutbox).set(id, {
+        localId: job.localId,
+        sendAt: send.sendAt,
+      });
+    }
     this.#docsWritten = new Map(this.#docsWritten).set(job.localId, send);
     // Undo's window runs from the press of Send, not from when the draft reached Gmail.
     const sendAt =
@@ -2550,6 +2614,9 @@ export class ComposeHub {
     }
     const entry = this.outboxOf(composer);
     this.#putAway(composer);
+    this.#markScheduled(
+      $state.snapshot(composer.snapshot()) as ComposeSnapshot,
+    );
     this.#notice(`Scheduled for ${formatWakeTime(sendAt, Date.now())}`, false);
     await this.save(composer, {
       kind: "at",
@@ -2748,6 +2815,31 @@ export class ComposeHub {
       this.#sendingOutbox.delete(entry.id);
       this.#stopSending(localId);
     }
+  }
+
+  /**
+   * A send scheduled here, by the composer id of its draft, while it is held: its outbox doc once
+   * written and heard back, and when it goes. Null when this device holds no such send.
+   */
+  scheduledHere(
+    localId: string,
+  ): { doc: OutboxDoc | null; sendAt: number } | null {
+    const send = this.jobs.get(localId)?.send;
+    if (send?.kind === "at") {
+      return {
+        doc:
+          send.outboxId === null
+            ? null
+            : (this.outbox.get(send.outboxId) ?? null),
+        sendAt: send.sendAt,
+      };
+    }
+    for (const [id, written] of this.#scheduledOutbox) {
+      if (written.localId === localId) {
+        return { doc: this.outbox.get(id) ?? null, sendAt: written.sendAt };
+      }
+    }
+    return null;
   }
 
   /** Fetch an outbox draft's recipients, subject and snippet for its row. */

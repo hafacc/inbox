@@ -27,7 +27,7 @@ class ThreadItemsTest {
             is ThreadItem.Message -> "message:${item.message.id}"
             is ThreadItem.Draft -> "draft:${item.message.id}"
             is ThreadItem.Local -> "${if (item.sending) "sending" else "local"}:${item.draft.draft.localId}"
-            is ThreadItem.Scheduled -> "scheduled:${item.messageId}"
+            is ThreadItem.Scheduled -> "scheduled:${item.messageId}:${item.local?.draft?.localId}"
         }
     }
 
@@ -77,5 +77,26 @@ class ThreadItemsTest {
         assertEquals(draft, rowDraftMark(plain, listOf("t", "split"), listOf(reply)))
         assertEquals(RowDraftMark.SCHEDULED, rowDraftMark(plain, listOf("t", "split"), emptyList(), OutboxDrafts(sendThreadIds = setOf("split"))))
         assertEquals(RowDraftMark.NOT_SENT, rowDraftMark(drafted, listOf("t", "split"), emptyList(), OutboxDrafts(failedThreadIds = setOf("split"))))
+    }
+
+    @Test
+    fun aNeverSavedReplyScheduledHereShowsScheduledAtOnce() {
+        val detail = ThreadDetail("t", "1", "Lease", messages = listOf(message("m1", 1000)))
+        val scheduled = local("a", null, LocalDraftState.SCHEDULED).copy(sendAt = 9000)
+        val items = threadItems(detail, listOf(scheduled))
+        assertEquals(listOf("message:m1", "scheduled:null:a"), shown(items))
+        assertEquals("local a", (items.last() as ThreadItem.Scheduled).snippet)
+        assertEquals(RowDraftMark.SCHEDULED, rowDraftMark(summary(GmailThreadMessage("m1", false)), listOf("t"), listOf(scheduled)))
+    }
+
+    @Test
+    fun aResavedDraftScheduledHereShowsOneScheduledLineOverGmailsStaleCopy() {
+        val detail = ThreadDetail("t", "1", "Lease", messages = listOf(message("m1", 1000)), drafts = listOf(message("d1", 2000)))
+        val resaved = LocalDraft(LocalThreadDraft("a", "d2", LocalDraftState.SCHEDULED, 1, listOf("d1")), "t", "local a")
+        val items = threadItems(detail, listOf(resaved))
+        assertEquals(listOf("message:m1", "scheduled:d2:a"), shown(items))
+        assertEquals("local a", (items.last() as ThreadItem.Scheduled).snippet)
+        val stale = summary(GmailThreadMessage("m1", false), GmailThreadMessage("d1", true))
+        assertEquals(RowDraftMark.SCHEDULED, rowDraftMark(stale, listOf("t"), listOf(resaved)))
     }
 }
