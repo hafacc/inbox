@@ -1,6 +1,5 @@
 import { logger } from "firebase-functions/v2";
 import { onMessagePublished } from "firebase-functions/v2/pubsub";
-import { onSchedule } from "firebase-functions/v2/scheduler";
 import { checkQueue, firestoreAddresses } from "./address-deps.js";
 import { GMAIL_TOPIC_NAME, GOOGLE_CLIENT_SECRET } from "./config.js";
 import { liveDeps } from "./deps.js";
@@ -50,19 +49,14 @@ export const gmailChanged = onMessagePublished(
   },
 );
 
-/** Renews every user's Gmail watch daily; a watch lapses after 7 days. */
-export const renewGmailWatch = onSchedule(
-  {
-    schedule: "every day 04:00",
-    timeZone: "UTC",
-    secrets: [GOOGLE_CLIENT_SECRET],
-    timeoutSeconds: 540,
-  },
-  async () => {
-    const renewed = await renewWatches(liveDeps());
-    logger.info("gmail watches renewed", { renewed });
-  },
-);
+/**
+ * Renews every user's Gmail watch; a watch lapses after 7 days. Run daily by `everyDay`, which
+ * declares the `GOOGLE_CLIENT_SECRET` secret.
+ */
+export async function renewGmailWatch(): Promise<void> {
+  const renewed = await renewWatches(liveDeps());
+  logger.info("gmail watches renewed", { renewed });
+}
 
 /** Start the Gmail watch right after sign-in; a failure is logged, since the daily renewal retries. */
 export async function startWatchAfterSignIn(

@@ -1,6 +1,5 @@
 import { logger } from "firebase-functions/v2";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
-import { onSchedule } from "firebase-functions/v2/scheduler";
 import { nameOf } from "../../shared/src/address-name.js";
 import { addressHolder } from "./address-deps.js";
 import { db, userDoc } from "./admin.js";
@@ -93,43 +92,34 @@ export const publishKey = onDocumentWritten(
 );
 
 /**
- * Daily full sync of published keys, for writes that were missed or made before KV was set up. It
+ * Full sync of published keys, for writes that were missed or made before KV was set up. It
  * follows the same rule as {@link publishKey}: a key is published only while its user holds the
- * address.
+ * address. Run daily by `everyDay`, which declares the `CLOUDFLARE_API_TOKEN` secret.
  */
-export const syncPublishedKeys = onSchedule(
-  {
-    schedule: "every day 05:00",
-    timeZone: "UTC",
-    secrets: [CLOUDFLARE_API_TOKEN],
-    timeoutSeconds: 540,
-  },
-  async () => {
-    const store = keyStore();
-    if (store === undefined) return;
-    const [users, claims] = await Promise.all([
-      db
-        .collection("users")
-        .where("addressSetup.status", "==", "active")
-        .select("address", "addressSetup.status", "pgp.publicKey")
-        .get(),
-      db.collection("addresses").select("uid").get(),
-    ]);
-    const holders = new Map<string, string>();
-    for (const claim of claims.docs) {
-      const uid: unknown = claim.get("uid");
-      if (typeof uid === "string") holders.set(claim.id, uid);
-    }
-    const result = await reconcileKeys(
-      store,
-      users.docs.map((doc) => ({ uid: doc.id, data: doc.data() })),
-      (uid, address) =>
-        holderOf(uid, address, async (name) => holders.get(name)),
-    );
-    logger.info("WKD keys synced", {
-      published: result.published.length,
-      unchanged: result.unchanged,
-      removed: result.removed,
-    });
-  },
-);
+export async function syncPublishedKeys(): Promise<void> {
+  const store = keyStore();
+  if (store === undefined) return;
+  const [users, claims] = await Promise.all([
+    db
+      .collection("users")
+      .where("addressSetup.status", "==", "active")
+      .select("address", "addressSetup.status", "pgp.publicKey")
+      .get(),
+    db.collection("addresses").select("uid").get(),
+  ]);
+  const holders = new Map<string, string>();
+  for (const claim of claims.docs) {
+    const uid: unknown = claim.get("uid");
+    if (typeof uid === "string") holders.set(claim.id, uid);
+  }
+  const result = await reconcileKeys(
+    store,
+    users.docs.map((doc) => ({ uid: doc.id, data: doc.data() })),
+    (uid, address) => holderOf(uid, address, async (name) => holders.get(name)),
+  );
+  logger.info("WKD keys synced", {
+    published: result.published.length,
+    unchanged: result.unchanged,
+    removed: result.removed,
+  });
+}

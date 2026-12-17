@@ -248,7 +248,7 @@ sits in the path, so nothing of ours being down can lose mail. Cloudflare's limi
 
 ### Receiving ordinary Gmail mail
 
-1. `users.watch` (renewed daily by a scheduled function; it lapses after 7 days) publishes to Pub/Sub.
+1. `users.watch` (renewed daily by the `everyDay` scheduled function; it lapses after 7 days) publishes to Pub/Sub.
 2. `gmailChanged` runs `history.list` from `private/{uid}.historyId` and sends an FCM notification
    for each new message that landed in the inbox (a filter that archives it, or spam, means no
    notification). A sign-in that finds no stored refresh token (first sign-in, or Google revoked
@@ -1056,8 +1056,8 @@ All sends go one way:
      token was deleted) or none is stored. `signIn`, after storing a fresh refresh token, resumes
      that user's sends blocked on sign-in.
    - `resend`: `RESEND_API_KEY` isn't set, or Resend's SMTP refused the login (535). Fixing either
-     means setting the secret and redeploying, so `resumeResend`, a scheduled function every 30
-     minutes, resumes them: it runs one collection-group query on `blockedOn == "resend"` (an
+     means setting the secret and redeploying, so `resumeResend`, run every 30 minutes by the
+     `everyHalfHour` scheduled function, resumes them: it runs one collection-group query on `blockedOn == "resend"` (an
      empty read while none are blocked), and only when it finds some does it log in to Resend's
      SMTP once (`verify`, no mail sent) and resume them if that works. Waiting for the next
      Resend send instead would leave them stuck when no one sends.
@@ -1104,7 +1104,7 @@ All sends go one way:
    offered (it would change the content under the same key). If filing the Sent copy fails after
    Resend accepted, the server keeps the exact message that went (server-only, until filed), deletes
    the draft, and only the filing is retried: by Cloud Tasks, then by `sweepStuck` every 30 minutes
-   and at the next sign-in. The copy is kept only while its outbox doc exists (else it is filed
+   (in `everyHalfHour`) and at the next sign-in. The copy is kept only while its outbox doc exists (else it is filed
    at once if Gmail lets us, and nothing is kept); the sweep puts off a copy it can't file (by 6
    hours while its owner has no Google access) so it never holds up the rest, and deletes it
    unfiled once the account is gone or 14 days pass without Google access. The draft's From must be one header naming one mailbox. `sweepStuck`
