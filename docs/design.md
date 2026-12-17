@@ -493,10 +493,14 @@ except where the list says.
   an icon over its name; the current view's tab sits on an accent-soft pill in the accent, and More
   is lit for a view only it reaches (Sent, Drafts, Spam, the Outbox, a label). A tap on another tab
   shows its view, so Back returns to the view before; a tap on the current one glides the list back
-  to its top (at once with reduced motion or animations off). Beside the pill, the same height, a
-  round Search button. The list fades to the page color behind them, and its end scrolls clear of
-  them and the corner buttons. The bar shows only over a list: the selection bar takes its place
-  while rows are selected, and the open thread, the composer and full pages cover it.
+  to its top (at once with reduced motion or animations off). A clearly sideways swipe along the
+  tabs (a touch on the web) shows the neighboring view: left the next, right the previous, lighting
+  it while the finger is down; it takes a third of the screen's width or a flick, and does nothing
+  past the first or last tab or while More is lit. Swipes on the list never switch views. Beside
+  the pill, the same height, a round Search button. The list fades to the page color behind them,
+  and its end scrolls clear of them and the corner buttons. The bar shows only over a list: the
+  selection bar takes its place while rows are selected, and the open thread, the composer and full
+  pages cover it.
   Screen readers read the tabs as a tab row ("Inbox", selected), More as opening a sheet.
 - **The large title.** The view's name ("Search" in search) is a large bold title at the top of the
   list that scrolls away with it, over a page-colored strip that keeps the status bar readable. On

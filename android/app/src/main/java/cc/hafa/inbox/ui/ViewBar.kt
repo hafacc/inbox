@@ -3,6 +3,9 @@ package cc.hafa.inbox.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,14 +35,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -101,6 +112,30 @@ class TopRequests {
 internal fun barViews(todosOn: Boolean): List<View> =
     listOfNotNull(View.INBOX, View.Fixed(Mailbox.SNOOZED), View.Todos.takeIf { todosOn }, View.Fixed(Mailbox.DONE))
 
+// How fast a short swipe along the bar must end, in px per second, to page anyway.
+private const val PAGE_FLING = 800f
+
+// How much faster the views page than the finger drags along the bar, which is narrower than they are.
+private const val PAGE_DRAG_SCALE = 1.5f
+
+/**
+ * The index of the view a swipe along the bar lands on, from the [current] index among [count] tabs: the
+ * next one when the finger has gone left ([offset] negative) far enough to page half of [width] at
+ * [PAGE_DRAG_SCALE] or let go moving left faster than [PAGE_FLING] ([velocity]), the previous one the
+ * other way, and [current] otherwise or past either end.
+ */
+internal fun barSwipeTarget(current: Int, count: Int, offset: Float, width: Float, velocity: Float = 0f): Int {
+    val paged = offset * PAGE_DRAG_SCALE
+    val step = when {
+        paged < -width / 2 -> 1
+        paged > width / 2 -> -1
+        velocity < -PAGE_FLING -> 1
+        velocity > PAGE_FLING -> -1
+        else -> 0
+    }
+    return (current + step).coerceIn(0, count - 1)
+}
+
 // A tab's name and icon.
 private fun tabLook(view: View): Pair<String, ImageVector> = when (view) {
     is View.Fixed -> view.box.title to mailboxIcon(view.box)
@@ -113,7 +148,9 @@ private fun tabLook(view: View): Pair<String, ImageVector> = when (view) {
  * Done, then More, and a round search button beside it. The tab of [current] is marked, or More's when
  * [current] has no tab of its own (null for a page such as the Outbox). A tap on another tab runs
  * [onPick] with its view, on the current one [onTop]; More runs [onMore] and carries the settings
- * problem dot when [settingsAlert]; the search button runs [onSearch].
+ * problem dot when [settingsAlert]; the search button runs [onSearch]. A clearly sideways swipe along
+ * the tabs runs [onPick] with the neighboring view (see [barSwipeTarget]), lighting it while the finger
+ * is down; it does nothing while [current] has no tab.
  */
 @Composable
 internal fun ViewBar(
@@ -127,40 +164,65 @@ internal fun ViewBar(
     modifier: Modifier = Modifier,
 ) {
     val views = barViews(todosOn)
+    val currentIndex = views.indexOf(current)
+    val width = LocalWindowInfo.current.containerSize.width.toFloat()
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val lit = if (dragging && currentIndex >= 0) views[barSwipeTarget(currentIndex, views.size, dragOffset, width)] else current
+    val baseSlop = LocalViewConfiguration.current
+    val barSlop = remember(baseSlop) { inflatedSlop(baseSlop) }
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().padding(horizontal = VIEW_BAR_GAP),
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(VIEW_BAR_HEIGHT)
-                .shadow(BAR_SHADOW, CircleShape)
-                .background(paper.card, CircleShape)
-                .border(1.dp, paper.separator, CircleShape)
-                .padding(4.dp)
-                .selectableGroup(),
-        ) {
-            for (view in views) {
-                val (name, icon) = tabLook(view)
-                val selected = view == current
+        // The swipe must be clearly sideways to start, so taps and slight wobbles stay taps.
+        CompositionLocalProvider(LocalViewConfiguration provides barSlop) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(VIEW_BAR_HEIGHT)
+                    .shadow(BAR_SHADOW, CircleShape)
+                    .background(paper.card, CircleShape)
+                    .border(1.dp, paper.separator, CircleShape)
+                    .padding(4.dp)
+                    .draggable(
+                        state = rememberDraggableState { delta -> dragOffset += delta },
+                        orientation = Orientation.Horizontal,
+                        enabled = currentIndex >= 0,
+                        onDragStarted = {
+                            dragOffset = 0f
+                            dragging = true
+                        },
+                        onDragStopped = { velocity ->
+                            val target = barSwipeTarget(currentIndex, views.size, dragOffset, width, velocity)
+                            dragging = false
+                            dragOffset = 0f
+                            if (currentIndex >= 0 && target != currentIndex) onPick(views[target])
+                        },
+                    )
+                    .selectableGroup(),
+            ) {
+                for (view in views) {
+                    val (name, icon) = tabLook(view)
+                    val selected = view == current
+                    BarTab(
+                        name = name,
+                        icon = icon,
+                        selected = view == lit,
+                        modifier = Modifier.selectable(selected = selected, role = Role.Tab) { if (selected) onTop() else onPick(view) },
+                    )
+                }
                 BarTab(
-                    name = name,
-                    icon = icon,
-                    selected = selected,
-                    modifier = Modifier.selectable(selected = selected, role = Role.Tab) { if (selected) onTop() else onPick(view) },
+                    name = "More",
+                    icon = Icons.Outlined.MoreHoriz,
+                    selected = current !in views,
+                    alert = settingsAlert,
+                    modifier = Modifier
+                        .semantics { selected = current !in views }
+                        .clickable(role = Role.Tab, onClickLabel = "Open more views and settings", onClick = onMore),
                 )
             }
-            BarTab(
-                name = "More",
-                icon = Icons.Outlined.MoreHoriz,
-                selected = current !in views,
-                alert = settingsAlert,
-                modifier = Modifier
-                    .semantics { selected = current !in views }
-                    .clickable(role = Role.Tab, onClickLabel = "Open more views and settings", onClick = onMore),
-            )
         }
         Box(
             contentAlignment = Alignment.Center,
