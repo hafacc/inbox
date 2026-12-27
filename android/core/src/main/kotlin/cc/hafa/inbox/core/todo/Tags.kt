@@ -1,8 +1,8 @@
 package cc.hafa.inbox.core.todo
 
 // latr's `#tags`, ported from latr's android util/Tags.kt; unlike latr, the tag being typed ends at
-// the caret whatever follows it, and suggestions put the most recently used tags first rather than
-// the most used. web's shared/src/todos/tags.ts is the same port. Both run
+// the caret whatever follows it, and suggestions put the tags the user last typed or applied first
+// rather than the most used. web's shared/src/todos/tags.ts is the same port. Both run
 // shared/testdata/tag-fixtures.json (latr's byte for byte) and tag-complete-fixtures.json.
 
 /** `#tags` in todo text; same rules as web `tags.ts`, pinned by `tag-fixtures.json`. */
@@ -155,13 +155,20 @@ object Tags {
             .filter { it.isNotEmpty() }
             .joinToString("/")
 
+    /** the most entries [record] keeps in a record of when each tag or label was last typed or applied. */
+    const val RECORD_LIMIT = 300
+
     /**
-     * Known tags starting with [prefix] (ignoring case), most recently used first, then by name.
+     * known tags starting with [prefix] (ignoring case), the ones in [recent] first, the latest
+     * there first; then the rest most recently used first, then by name.
      *
      * [ownText] is the saved text of the todo being edited: its tags are left out, being
      * there already (and so is the half-typed one it holds). A tag spelled exactly as typed
      * is left out too. [offered] adds tags no text uses yet (the user's labels as tags), after
-     * every tag in use; one that matches a tag in use or in [ownText] (by [key]) is left out.
+     * every tag in use that [recent] doesn't hold; one that matches a tag in use or in [ownText]
+     * (by [key]) is left out. [recent] holds when the user last typed or applied each tag or label,
+     * epoch milliseconds by [key] (`users/{uid}/meta/tagUses`); an empty one leaves the order to
+     * the texts alone.
      */
     fun suggest(
         uses: Map<String, Used>,
@@ -169,25 +176,67 @@ object Tags {
         prefix: String,
         limit: Int = 5,
         offered: List<String> = emptyList(),
+        recent: Map<String, Long> = emptyMap(),
     ): List<String> {
         val ownNames = names(ownText)
         val own = ownNames.map { it.lowercase() }.toSet()
         val wanted = prefix.lowercase()
         val matches = uses.entries
             .filter { (lower, _) -> lower !in own && lower.startsWith(wanted) && lower != wanted }
-            .map { Triple<String, String, Long?>(it.value.name, it.key, it.value.usedAt) }
+            .map { Match(it.value.name, it.key, recent[key(it.value.name)], it.value.usedAt) }
             .toMutableList()
         val taken = (ownNames.map(::key) + uses.values.map { key(it.name) }).toMutableSet()
         for (name in offered) {
             if (!taken.add(key(name))) continue
             val lower = name.lowercase()
-            if (lower.startsWith(wanted) && lower != wanted) matches += Triple(name, lower, null)
+            if (lower.startsWith(wanted) && lower != wanted) matches += Match(name, lower, recent[key(name)], null)
         }
         return matches
-            .sortedWith(compareByDescending<Triple<String, String, Long?>> { it.third }.thenBy { it.second })
+            .sortedWith(compareByDescending<Match> { it.recentAt }.thenByDescending { it.usedAt }.thenBy { it.lower })
             .take(limit)
-            .map { it.first }
+            .map { it.name }
     }
+
+    private data class Match(val name: String, val lower: String, val recentAt: Long?, val usedAt: Long?)
+
+    /** the tags of [after] that [before] hasn't (matched by [key]), as [after] spells them, in order. */
+    fun gained(before: String, after: String): List<String> {
+        val had = names(before).map(::key).toSet()
+        return names(after).filter { key(it) !in had }
+    }
+
+    /** what [record] changes in a record of when each tag or label was last typed or applied. */
+    data class RecordChange(
+        /** the keys to set to the time of use, each once, in the order first named */
+        val set: List<String>,
+        /** the keys to remove, oldest first, to keep the record within its limit */
+        val drop: List<String>,
+    )
+
+    /**
+     * record that the user typed or applied the tags or labels [names] just now: each one's [key]
+     * is set, a name whose key has no letter left out, and the oldest other entries of [record]
+     * (ties by key) dropped past [limit].
+     */
+    fun record(record: Map<String, Long>, names: List<String>, limit: Int = RECORD_LIMIT): RecordChange {
+        val set = names.map(::key).filter { key -> key.codePoints().anyMatch(Character::isLetter) }.distinct()
+        val fresh = set.toSet()
+        val kept = record.entries.filter { it.key !in fresh }
+        val over = kept.size + set.size - limit
+        val drop = if (over <= 0) {
+            emptyList()
+        } else {
+            kept
+                .sortedWith(compareBy<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+                .take(over)
+                .map { it.key }
+        }
+        return RecordChange(set, drop)
+    }
+
+    /** [record] with a [Tags.record] change applied, its keys set to [now]. */
+    fun withRecord(record: Map<String, Long>, change: RecordChange, now: Long): Map<String, Long> =
+        record - change.drop.toSet() + change.set.associateWith { now }
 
     /** [text] with the typed tag replaced by `#name` and a space; returns the text and the caret after the space. */
     fun complete(text: String, typed: Typed, caret: Int, name: String): Pair<String, Int> {

@@ -3,6 +3,7 @@ import {
   emailTodoEditEnded,
   emailTodosByThread,
   emailTodoToEdit,
+  gainedTags,
   heldInPlace,
   newTodo,
   type RepeatDraft,
@@ -71,6 +72,8 @@ export class TodoState {
   endedEdits = $state(0);
   /** Deletes, with undo, a saved todo whose edit ended with its text cleared out. */
   onClearedOut: ((id: string) => void) | null = null;
+  /** records the tags an edit's saved text gained, as the user typed them. */
+  onTagsTyped: ((names: string[]) => void) | null = null;
   /** At phone width, the tags offered above the keyboard for the todo being written. */
   tagOffer = $state.raw<TagOffer | null>(null);
   readonly #byId = $derived(new Map(this.todos.map((todo) => [todo.id, todo])));
@@ -211,6 +214,8 @@ export class TodoState {
         : todoEditEnded(current, startText, now);
       if (ended !== current) this.endedEdits += 1;
       if (ended !== current || this.#unsaved.has(id)) this.#write([ended]);
+      const gained = gainedTags(startText ?? "", current.text);
+      if (gained.length > 0) this.onTagsTyped?.(gained);
     }
   }
 

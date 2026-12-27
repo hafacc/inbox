@@ -1,6 +1,7 @@
 // latr's `#tags`, ported from latr's web/src/lib/utils/tags.ts with the changes
 // `noUncheckedIndexedAccess` needs; unlike latr, the tag being typed ends at the caret whatever
-// follows it, and suggestions put the most recently used tags first rather than the most used.
+// follows it, and suggestions put the tags the user last typed or applied first rather than the
+// most used.
 // shared/testdata/tag-fixtures.json is latr's byte for byte; tag-complete-fixtures.json is latr's
 // with those changes.
 
@@ -126,12 +127,23 @@ export function tagKey(name: string): string {
 }
 
 /**
- * Known tags starting with `prefix` (ignoring case), most recently used first, then by name.
+ * when the user last typed or applied each tag or label, by {@link tagKey}: epoch milliseconds.
+ * Synced across devices (`users/{uid}/meta/tagUses`) and kept to {@link TAG_RECORD_LIMIT} entries.
+ */
+export type TagRecord = Readonly<Record<string, number>>;
+
+/** the most entries {@link recordTags} keeps in a {@link TagRecord}. */
+export const TAG_RECORD_LIMIT = 300;
+
+/**
+ * known tags starting with `prefix` (ignoring case), the ones in `recent` first, the latest there
+ * first; then the rest most recently used first, then by name.
  *
  * `ownText` is the saved text of the todo being edited: its tags are left out, being there
  * already (and so is the half-typed one it holds). A tag spelled exactly as typed is left out too.
- * `offered` adds tags no text uses yet (the user's labels as tags), after every tag in use; one
- * that matches a tag in use or in `ownText` (by {@link tagKey}) is left out.
+ * `offered` adds tags no text uses yet (the user's labels as tags), after every tag in use that
+ * `recent` doesn't hold; one that matches a tag in use or in `ownText` (by {@link tagKey}) is left
+ * out. `recent` is looked up by {@link tagKey}; an empty one leaves the order to the texts alone.
  */
 export function suggestTags(
   uses: TagUses,
@@ -139,14 +151,24 @@ export function suggestTags(
   prefix: string,
   limit = 5,
   offered: readonly string[] = [],
+  recent: TagRecord = {},
 ): string[] {
   const ownNames = [...tagNames(ownText)];
   const own = new Set(ownNames.map((name) => name.toLowerCase()));
   const wanted = prefix.toLowerCase();
-  const matches: { name: string; key: string; usedAt: number | null }[] = [];
+  const matches: {
+    name: string;
+    key: string;
+    recentAt: number | null;
+    usedAt: number | null;
+  }[] = [];
+  const recentAt = (name: string): number | null => {
+    const key = tagKey(name);
+    return Object.hasOwn(recent, key) ? (recent[key] ?? null) : null;
+  };
   for (const [key, { name, usedAt }] of uses) {
     if (!own.has(key) && key.startsWith(wanted) && key !== wanted) {
-      matches.push({ name, key, usedAt });
+      matches.push({ name, key, recentAt: recentAt(name), usedAt });
     }
   }
   const taken = new Set([
@@ -159,11 +181,12 @@ export function suggestTags(
     if (taken.has(matchKey)) continue;
     taken.add(matchKey);
     if (key.startsWith(wanted) && key !== wanted) {
-      matches.push({ name, key, usedAt: null });
+      matches.push({ name, key, recentAt: recentAt(name), usedAt: null });
     }
   }
   matches.sort(
     (left, right) =>
+      compareUse(right.recentAt, left.recentAt) ||
       compareUse(right.usedAt, left.usedAt) ||
       (left.key < right.key ? -1 : left.key > right.key ? 1 : 0),
   );
@@ -176,6 +199,62 @@ function compareUse(left: number | null, right: number | null): number {
   if (left === null) return -1;
   if (right === null) return 1;
   return left < right ? -1 : 1;
+}
+
+/** the tags of `after` that `before` hasn't (matched by {@link tagKey}), as `after` spells them, in order. */
+export function gainedTags(before: string, after: string): string[] {
+  const had = new Set([...tagNames(before)].map(tagKey));
+  return [...tagNames(after)].filter((name) => !had.has(tagKey(name)));
+}
+
+/** what {@link recordTags} changes in a {@link TagRecord}. */
+export type TagRecordChange = {
+  /** the keys to set to the time of use, each once, in the order first named */
+  set: string[];
+  /** the keys to remove, oldest first, to keep the record within its limit */
+  drop: string[];
+};
+
+/**
+ * record that the user typed or applied the tags or labels `names` just now: each one's
+ * {@link tagKey} is set, a name whose key has no letter left out, and the oldest other entries
+ * (ties by key) dropped past `limit`.
+ */
+export function recordTags(
+  record: TagRecord,
+  names: readonly string[],
+  limit = TAG_RECORD_LIMIT,
+): TagRecordChange {
+  const set = [...new Set(names.map(tagKey).filter((key) => LETTER.test(key)))];
+  const fresh = new Set(set);
+  const kept = Object.entries(record).filter(([key]) => !fresh.has(key));
+  const over = kept.length + set.length - limit;
+  if (over <= 0) {
+    return { set, drop: [] };
+  } else {
+    kept.sort(([leftKey, leftAt], [rightKey, rightAt]) =>
+      leftAt !== rightAt
+        ? leftAt - rightAt
+        : leftKey < rightKey
+          ? -1
+          : leftKey > rightKey
+            ? 1
+            : 0,
+    );
+    return { set, drop: kept.slice(0, over).map(([key]) => key) };
+  }
+}
+
+/** `record` with a {@link recordTags} change applied, its keys set to `now`. */
+export function withTagRecord(
+  record: TagRecord,
+  change: TagRecordChange,
+  now: number,
+): TagRecord {
+  const next: Record<string, number> = { ...record };
+  for (const key of change.drop) delete next[key];
+  for (const key of change.set) next[key] = now;
+  return next;
 }
 
 /** `text` with the typed tag replaced by `#name` and a space, caret after the space. */

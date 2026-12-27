@@ -15,7 +15,13 @@ import {
   todoLabelIds,
   unlabeledTags,
 } from "./label-tags";
-import { suggestTags, type TaggedText, tagKey, tagUses } from "./tags";
+import {
+  suggestTags,
+  type TaggedText,
+  type TagRecord,
+  tagKey,
+  tagUses,
+} from "./tags";
 
 type Fixtures = {
   labels: TagLabel[];
@@ -28,6 +34,7 @@ type Fixtures = {
     own: string;
     prefix: string;
     limit?: number;
+    recent?: TagRecord;
     out: string[];
   }[];
   rename: { name: string; in: string; from: string; to: string; out: string }[];
@@ -98,6 +105,7 @@ describe("label tag fixtures", () => {
           fixtureCase.prefix,
           fixtureCase.limit,
           labelTagNames(index),
+          fixtureCase.recent,
         ),
       ).toEqual(fixtureCase.out);
     });

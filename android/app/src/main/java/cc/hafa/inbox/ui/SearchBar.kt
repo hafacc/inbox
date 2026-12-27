@@ -168,6 +168,7 @@ fun SearchBar(
 ) {
     val tagChips = tagUses != null
     val labelTags = LocalLabelTags.current
+    val tagRecord = LocalTagRecord.current
     val tagColors = tagColors()
     // Kept as chips, free text and cursor, so a turn of the phone keeps what was typed.
     val inputSaver = remember(tagChips) {
@@ -243,6 +244,7 @@ fun SearchBar(
     fun complete(candidate: Candidate) {
         if (typed != null) {
             val (text, caret) = Tags.complete(input.free, typed, cursor, candidate.value)
+            tagRecord.use(listOf(candidate.value))
             input = SearchInput.parse(input.chips, text, caret, tagChips, input.spot)
             return
         }
@@ -258,9 +260,9 @@ fun SearchBar(
     }
 
     val options = remember(now, labels, contacts) { CompletionOptions(now, ZoneId.systemDefault().id, labels, contacts) }
-    val candidates = remember(input.context, options, typed, tagUses, labelTags) {
+    val candidates = remember(input.context, options, typed, tagUses, labelTags, tagRecord.record) {
         if (typed != null) {
-            Tags.suggest(tagUses, "", typed.prefix, offered = labelTags.names).map { Candidate("#$it", it, null) }
+            Tags.suggest(tagUses, "", typed.prefix, offered = labelTags.names, recent = tagRecord.record).map { Candidate("#$it", it, null) }
         } else {
             input.context?.let { completions(it, options) }.orEmpty()
         }

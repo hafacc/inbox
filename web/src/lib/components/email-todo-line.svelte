@@ -1,6 +1,6 @@
 <!-- @component An email's todo as one line: its text, which screen readers hear as a todo. Under the snippet of the email's row it has no actions of its own, as the row's are the email's, and a click falls through to the row. At the top of the open email (`editable`) its text opens to edit on a click, its web addresses links that open instead; cleared out, the todo is deleted with undo, and a new one never saved just goes. -->
 <script lang="ts">
-  import { type EmailTodo, suggestTags } from "@inbox/shared/todos";
+  import type { EmailTodo } from "@inbox/shared/todos";
   import { onDestroy, untrack } from "svelte";
   import type { ClassValue } from "svelte/elements";
   import { getMailState } from "../mail-state.svelte";
@@ -71,14 +71,8 @@
       }}
       onBlur={finishEditing}
       onEnter={(view) => view.contentDOM.blur()}
-      tagSuggestions={(prefix) =>
-        suggestTags(
-          mail.todos.tagUses,
-          todo.text,
-          prefix,
-          undefined,
-          mail.labelTagNames,
-        )}
+      tagSuggestions={(prefix) => mail.tagSuggestions(todo.text, prefix)}
+      onTagPick={(name) => mail.tagRecord.use([name])}
       tagColor={mail.tagColor}
       onTagOffer={(offer) => (mail.todos.tagOffer = offer)}
       multiline

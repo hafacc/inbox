@@ -138,12 +138,13 @@ export function completeTagAt(view: EditorView, name: string): void {
 }
 
 /**
- * A dropdown of known tags while a `#tag` is typed; picking one finishes it and adds a space. A tag
- * naming a label shows in `tagColor`'s color.
+ * a dropdown of known tags while a `#tag` is typed; picking one finishes it, adds a space and calls
+ * `onPick` with its name. A tag naming a label shows in `tagColor`'s color.
  */
 export function tagCompletion(
   suggest: (prefix: string) => string[],
   tagColor: TagColor = () => null,
+  onPick: (name: string) => void = () => {},
 ): Extension {
   return autocompletion({
     override: [
@@ -179,6 +180,7 @@ export function tagCompletion(
                   annotations: pickedCompletion.of(completion),
                   userEvent: "input.complete",
                 });
+                onPick(name);
               },
             }),
           ),

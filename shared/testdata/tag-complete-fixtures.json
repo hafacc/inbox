@@ -1,7 +1,9 @@
 {
   "_doc": {
     "typing": "The tag the caret ends: [start of its '#', name typed so far up to the caret, whatever follows it], or null. caret is a UTF-16 offset.",
-    "suggest": "Known tags from todos (each todo counts a tag once, first spelling kept; a tag's last use is the newest modifiedAt of the todos holding it), leaving out every tag own already has, filtered by prefix ignoring case, the exact name left out, most recently used first then by lowercased name, at most limit.",
+    "suggest": "Known tags from todos (each todo counts a tag once, first spelling kept; a tag's last use is the newest modifiedAt of the todos holding it), leaving out every tag own already has, filtered by prefix ignoring case, the exact name left out, the tags in recent (a record of when the user last typed or applied each, by tagKey; empty when missing) first, the latest there first, then the rest most recently used first, then by lowercased name, at most limit.",
+    "gained": "gainedTags(before, after): the tags of after that before hasn't, matched by tagKey, as after spells them, each once, in order.",
+    "record": "recordTags(record, names, limit ?? 300): set, the tagKey of each name (each once, in order; a key with no letter left out), and drop, the oldest other entries (ties by key) past limit, oldest first.",
     "complete": "The text after picking name, and the caret: the typed tag becomes '#name' plus one space (an existing space after the caret is reused)."
   },
   "typing": [
@@ -122,7 +124,76 @@
       "prefix": "",
       "limit": 5,
       "out": ["a", "b", "c", "d", "e"]
+    },
+    {
+      "name": "recently typed first, the latest first, then by use",
+      "todos": [
+        { "text": "#work a", "modifiedAt": 1 },
+        { "text": "#weekend c", "modifiedAt": 3 },
+        { "text": "#home d", "modifiedAt": 4 }
+      ],
+      "recent": { "work": 10, "home": 5 },
+      "own": "",
+      "prefix": "",
+      "out": ["work", "home", "weekend"]
+    },
+    {
+      "name": "recent matched by key",
+      "todos": [
+        { "text": "#Read-Later", "modifiedAt": 1 },
+        { "text": "#b", "modifiedAt": 2 }
+      ],
+      "recent": { "read-later": 3 },
+      "own": "",
+      "prefix": "",
+      "out": ["Read-Later", "b"]
+    },
+    {
+      "name": "recent ties by use",
+      "todos": [
+        { "text": "#a", "modifiedAt": 1 },
+        { "text": "#b", "modifiedAt": 2 }
+      ],
+      "recent": { "a": 5, "b": 5 },
+      "own": "",
+      "prefix": "",
+      "out": ["b", "a"]
+    },
+    {
+      "name": "recent tags no todo uses aren't offered",
+      "todos": [{ "text": "#a", "modifiedAt": 1 }],
+      "recent": { "gone": 9 },
+      "own": "",
+      "prefix": "",
+      "out": ["a"]
+    },
+    {
+      "name": "recent still filtered by prefix and own",
+      "todos": [
+        { "text": "#work", "modifiedAt": 1 },
+        { "text": "#walk", "modifiedAt": 1 },
+        { "text": "#home", "modifiedAt": 1 }
+      ],
+      "recent": { "home": 9, "walk": 8, "work": 7 },
+      "own": "#walk",
+      "prefix": "w",
+      "out": ["work"]
     }
+  ],
+  "gained": [
+    { "name": "a new todo", "before": "", "after": "buy #milk #Home", "out": ["milk", "Home"] },
+    { "name": "kept tags left out", "before": "#work a", "after": "#work a #home", "out": ["home"] },
+    { "name": "matched by key", "before": "#read-later", "after": "#Read--Later #x", "out": ["x"] },
+    { "name": "each once", "before": "", "after": "#a and #A", "out": ["a"] },
+    { "name": "a removed tag isn't gained", "before": "#a #b", "after": "#a", "out": [] }
+  ],
+  "record": [
+    { "name": "keys set", "record": {}, "names": ["Work", "Read Later"], "set": ["work", "read-later"], "drop": [] },
+    { "name": "a key with no letter left out", "record": {}, "names": ["2024", "Café"], "set": ["café"], "drop": [] },
+    { "name": "each once", "record": {}, "names": ["Work", "work"], "set": ["work"], "drop": [] },
+    { "name": "the oldest dropped past the limit", "record": { "a": 1, "b": 3, "c": 2 }, "names": ["d"], "limit": 3, "set": ["d"], "drop": ["a"] },
+    { "name": "ties dropped by key", "record": { "b": 1, "a": 1, "c": 5 }, "names": ["d", "e"], "limit": 3, "set": ["d", "e"], "drop": ["a", "b"] },
+    { "name": "using one again drops nothing", "record": { "a": 1, "b": 2 }, "names": ["A"], "limit": 2, "set": ["a"], "drop": [] }
   ],
   "complete": [
     { "name": "at the end", "in": "buy #wo", "caret": 7, "pick": "work", "out": "buy #work ", "outCaret": 10 },

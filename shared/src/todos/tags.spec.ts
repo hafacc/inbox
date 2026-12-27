@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   completeTag,
+  gainedTags,
   parseTags,
+  recordTags,
   suggestTags,
   type TaggedText,
+  type TagRecord,
   tagUses,
   typingTag,
 } from "./tags";
@@ -32,7 +35,17 @@ const completion = fixture<{
     own: string;
     prefix: string;
     limit?: number;
+    recent?: TagRecord;
     out: string[];
+  }[];
+  gained: { name: string; before: string; after: string; out: string[] }[];
+  record: {
+    name: string;
+    record: TagRecord;
+    names: string[];
+    limit?: number;
+    set: string[];
+    drop: string[];
   }[];
   complete: {
     name: string;
@@ -69,8 +82,24 @@ describe("tag completion fixtures", () => {
           fixtureCase.own,
           fixtureCase.prefix,
           fixtureCase.limit,
+          [],
+          fixtureCase.recent,
         ),
       ).toEqual(fixtureCase.out);
+    });
+  }
+  for (const fixtureCase of completion.gained) {
+    test(`gained: ${fixtureCase.name}`, () => {
+      expect(gainedTags(fixtureCase.before, fixtureCase.after)).toEqual(
+        fixtureCase.out,
+      );
+    });
+  }
+  for (const fixtureCase of completion.record) {
+    test(`record: ${fixtureCase.name}`, () => {
+      expect(
+        recordTags(fixtureCase.record, fixtureCase.names, fixtureCase.limit),
+      ).toEqual({ set: fixtureCase.set, drop: fixtureCase.drop });
     });
   }
   for (const fixtureCase of completion.complete) {

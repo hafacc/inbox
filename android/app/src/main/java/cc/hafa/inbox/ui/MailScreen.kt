@@ -246,6 +246,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     val undo by state.undo.collectAsStateWithLifecycle()
     val stats by state.snoozeStats.stats.collectAsStateWithLifecycle()
     val todos by state.todos.snapshot.collectAsStateWithLifecycle()
+    val tagRecord by state.tagRecord.record.collectAsStateWithLifecycle()
     val sending = state.sending
     val localOnly by state.localOnly.collectAsStateWithLifecycle()
     val deviceDrafts by sending.localDrafts.collectAsStateWithLifecycle()
@@ -550,6 +551,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
         LocalBackFollower provides pageBack,
         LocalTagOffers provides tagOffers,
         LocalLabelTags provides model.labelTags,
+        LocalTagRecord provides TagRecordAccess(tagRecord, state.tagRecord::use),
         LocalCornerPlacement provides cornerPlacement,
     ) {
         // The view bar, the round buttons over it and search show over the mail lists and the Outbox, not over an

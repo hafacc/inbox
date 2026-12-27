@@ -32,7 +32,30 @@ class TagFixturesTest {
         for (case in Fixtures.cases(completion, "suggest")) {
             val uses = Tags.uses(Fixtures.taggedTexts(case["todos"]))
             val limit = (case["limit"] as Number?)?.toInt() ?: 5
-            assertEquals(case["name"] as String, case["out"], Tags.suggest(uses, case["own"] as String, case["prefix"] as String, limit))
+            val recent = Fixtures.tagRecord(case["recent"])
+            assertEquals(
+                case["name"] as String,
+                case["out"],
+                Tags.suggest(uses, case["own"] as String, case["prefix"] as String, limit, recent = recent),
+            )
+        }
+    }
+
+    @Test
+    fun gained() {
+        for (case in Fixtures.cases(completion, "gained")) {
+            assertEquals(case["name"] as String, case["out"], Tags.gained(case["before"] as String, case["after"] as String))
+        }
+    }
+
+    @Test
+    fun record() {
+        for (case in Fixtures.cases(completion, "record")) {
+            @Suppress("UNCHECKED_CAST")
+            val names = case["names"] as List<String>
+            val limit = (case["limit"] as Number?)?.toInt() ?: Tags.RECORD_LIMIT
+            val change = Tags.record(Fixtures.tagRecord(case["record"]), names, limit)
+            assertEquals(case["name"] as String, listOf(case["set"], case["drop"]), listOf(change.set, change.drop))
         }
     }
 

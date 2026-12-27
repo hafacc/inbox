@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,6 +112,17 @@ data class TagColors(
 
 /** The labels a todo's `#tag` may name, for coloring it; the screen showing todos provides them. */
 internal val LocalLabelTags = staticCompositionLocalOf { LabelTags(emptyList()) }
+
+/** when the user last typed or applied each tag or label, and how to record a use. */
+internal data class TagRecordAccess(
+    /** epoch milliseconds by tag key, for [Tags.suggest]'s `recent` */
+    val record: Map<String, Long> = emptyMap(),
+    /** records that the user typed or applied these tags or labels now */
+    val use: (List<String>) -> Unit = {},
+)
+
+/** the tag record ranking suggestions and recording picks; the screen showing todos provides it. */
+internal val LocalTagRecord = compositionLocalOf { TagRecordAccess() }
 
 /** The tag colors for the current theme and [LocalLabelTags]. */
 @Composable
@@ -490,6 +502,7 @@ internal fun TodoEditor(
     )
     val typed = if (focused && value.selection.collapsed) Tags.typing(value.text, value.selection.end) else null
     val suggestions = typed?.let { suggest(value.text, it.prefix) }.orEmpty()
+    val tagRecord = LocalTagRecord.current
     // Offered afresh as the caret moves, from one tag to another.
     DisposableEffect(typed, suggestions) {
         val offer = if (suggestions.isEmpty()) {
@@ -502,6 +515,7 @@ internal fun TodoEditor(
                     value = TextFieldValue(text, TextRange(caret))
                     onChange(text)
                 }
+                tagRecord.use(listOf(name))
             }
         }
         if (offer != null) offers.current = offer

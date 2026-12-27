@@ -67,7 +67,7 @@ class LabelTagFixturesTest {
             assertEquals(
                 case["name"] as String,
                 case["out"],
-                Tags.suggest(uses, case["own"] as String, case["prefix"] as String, limit, index.names),
+                Tags.suggest(uses, case["own"] as String, case["prefix"] as String, limit, index.names, Fixtures.tagRecord(case["recent"])),
             )
         }
     }

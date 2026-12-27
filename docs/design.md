@@ -150,6 +150,8 @@ users/{uid}
   meta/sendStats: { setCounts, tod, lastCustom } // learned send-time suggestions, same format, kept apart
   meta/snoozeWaits: { waits: { [fcmToken]: { itemId?, snoozeUntil?, updatedAt } } }
                                                  // the snooze each phone waits on (Notifications)
+  meta/tagUses: { uses: { [tagKey]: epoch ms } } // when the user last typed or applied each tag or label,
+                                                 // ranking tag suggestions (Tags and labels); at most 300
 
 snoozePickLog/global: { "1".."20" | "none": n, key }   // latr's opt-in tally of picked menu rows;
                                                  // admins read, a write moves one field by 1
@@ -782,8 +784,17 @@ code), `repeat-fixtures.json` and `position-fixtures.json` (latr's).
   `#work-projects`, which Gmail's own `label:work-projects` would suggest; tags already take `/`). A
   label whose name has no letter (`2024`) has no tag. Labels sharing a key are all named, and the
   color is the first's by name (a label with no color of its own is gray, as its dot is). `#` in a
-  todo, and in the search field, offers the user's labels as tags (in that form) after the tags in
-  use, each drawn in its label's color. A `#name` that names no label is only a tag: typing it never
+  todo, and in the search field, offers the user's labels as tags (in that form) along with the tags
+  in use, each drawn in its label's color. Tags and labels are offered together, the one the user
+  last typed or applied first: `users/{uid}/meta/tagUses` records, per key (`tagKey`), when the user
+  last saved a todo whose text gained the tag (when its edit ends, so a half-typed tag never counts),
+  picked it from the suggestions (in a todo or in search), or applied the label to mail or todos
+  from the label picker (a filter made in the app doesn't count). Each use is merged into the doc at once,
+  so devices don't overwrite each other, and the oldest entries go past 300 (the rules allow 1,000,
+  for devices pruning apart). Those never so used follow in the order they had before the record:
+  the tags in use, the one a todo or email todo changed last holding it first, then the labels no
+  todo uses, by key; so before anything is recorded the order is that one alone (`recordTags`,
+  `gainedTags`, the `gained` and `record` cases of `tag-complete-fixtures.json`). A `#name` that names no label is only a tag: typing it never
   creates a label. Settings › Labels (web and Android) lists, under "Tags without a label", the tags
   of the todos a label could bundle (todos of their own, not done; not email todos) that name none,
   one per key (the spelling most todos use, ignoring case, as first written), each with "Make
@@ -858,9 +869,11 @@ On the web, with Show todos on:
   `emailTodoEditEnded` (`linked.ts`, `Linked.kt`), fixtures `todo-typing-fixtures.json` and
   `linked-todo-fixtures.json`. Tag
   completion works anywhere in the line, the start included, and adds a space after the tag. It
-  offers the tags starting with what was typed, the most recently used first (a tag's last use is
-  the newest change to a todo or email todo holding it), ties by name, then the labels no todo uses
-  (`shared/src/todos/tags.ts` `suggestTags`, fixtures `shared/testdata/tag-complete-fixtures.json`).
+  offers the tags starting with what was typed, and the labels as tags, ranked by when the user
+  last typed or applied each (Tags and labels, above); the ones never so used follow, the tags in
+  use by their newest change to a todo or email todo holding them, ties by name, then the labels no
+  todo uses (`shared/src/todos/tags.ts` `suggestTags`, fixtures
+  `shared/testdata/tag-complete-fixtures.json`).
 - **New todo** (`n`, or the button) puts a real, empty todo at the top of the inbox's list (or the
   Todos view's), open to edit and scrolled into view. It is saved once it has text and gone if left
   empty; until then it is a row like any other. Enter in a todo with text starts the next one just
