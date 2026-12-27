@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   draftSnippet,
+  draftsListShows,
   draftsOpening,
   type GmailThreadMessage,
   type HeldDraftState,
@@ -34,6 +35,13 @@ type Fixtures = {
   }[];
   held: (HeldDraftsInput & { name: string; expect: HeldDraftState[] })[];
   hasDraft: {
+    name: string;
+    messages: GmailThreadMessage[];
+    local: LocalThreadDraft[];
+    outbox?: string[];
+    expect: boolean;
+  }[];
+  draftsList: {
     name: string;
     messages: GmailThreadMessage[];
     local: LocalThreadDraft[];
@@ -108,6 +116,20 @@ describe("hasDraft (must match Android)", () => {
     test(fixture.name, () => {
       expect(
         hasDraft(
+          fixture.messages,
+          fixture.local,
+          new Set(fixture.outbox ?? []),
+        ),
+      ).toBe(fixture.expect);
+    });
+  }
+});
+
+describe("draftsListShows (must match Android)", () => {
+  for (const fixture of fixtures.draftsList) {
+    test(fixture.name, () => {
+      expect(
+        draftsListShows(
           fixture.messages,
           fixture.local,
           new Set(fixture.outbox ?? []),

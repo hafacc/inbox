@@ -44,6 +44,8 @@ data class OfflineLocalDraft(
     val messageId: String?,
     /** where it stands */
     val state: LocalDraftState,
+    /** gmail message ids of its earlier saves, which a saved copy synced before its last save still holds */
+    val formerMessageIds: List<String> = emptyList(),
 )
 
 /** What Drafts is built from. */
@@ -116,14 +118,16 @@ fun sentDrafts(
 fun offlineHiddenDrafts(input: OfflineDraftsInput): Set<String> =
     outboxDrafts(input.refs, input.docs, input.sending).messageIds + input.sent.map { it.messageId }
 
-// Saved draft messages the device's own drafts replace: thrown away or being sent here.
+// saved draft messages the device's own drafts replace: thrown away, being sent, sent or
+// scheduled here, by their last save or an earlier one.
 private fun replacedHere(local: List<OfflineLocalDraft>): Set<String> =
-    local.filter { it.state != LocalDraftState.DRAFT }.mapNotNull { it.messageId }.toSet()
+    local.filter { it.state != LocalDraftState.DRAFT }.flatMap { listOfNotNull(it.messageId) + it.formerMessageIds }.toSet()
 
 /**
  * The threads Drafts shows offline, sorted: each saved thread with a draft message that isn't
- * hidden ([offlineHiddenDrafts]) or thrown away or sent here, and each thread a draft of this
- * device's is kept in.
+ * hidden ([offlineHiddenDrafts]) or one of this device's drafts that isn't a draft any more
+ * (thrown away, being sent, sent or scheduled here), by its last save or an earlier one; and each
+ * thread a draft of this device's is kept in.
  */
 fun offlineDraftThreads(input: OfflineDraftsInput): List<String> {
     val hidden = offlineHiddenDrafts(input)

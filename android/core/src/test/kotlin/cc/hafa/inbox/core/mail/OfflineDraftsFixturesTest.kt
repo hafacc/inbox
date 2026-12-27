@@ -53,6 +53,7 @@ class OfflineDraftsFixturesTest {
                 draft["threadId"] as String?,
                 draft["messageId"] as String?,
                 LocalDraftState.valueOf((draft["state"] as String).uppercase()),
+                (draft["formerMessageIds"] as List<*>?).orEmpty().map { id -> id as String },
             )
         },
     )

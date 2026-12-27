@@ -24,6 +24,9 @@ enum class LocalDraftState {
 
     /** its send scheduled from this device; Gmail may not show its last save yet */
     SCHEDULED,
+
+    /** sent from this device and gone; a thread or listing read before may still hold its draft */
+    SENT,
 }
 
 /** A draft of the thread this device holds. */
@@ -76,12 +79,13 @@ sealed interface ThreadEntry {
  *
  * Gmail's messages keep their order ([messages] oldest first). A Gmail draft that a local draft
  * saved (its message id, or one of its earlier saves') shows the local one in its place, or nothing
- * when it was deleted. A sent message Gmail has is shown as Gmail's, whatever the device holds for
- * it. Local drafts Gmail doesn't have yet (not deleted) go at the end, oldest change first. A draft
- * in the Outbox (its Gmail message id in [outbox]) is a scheduled entry instead, Gmail's copy or the
- * device's, unless the device holds it as sending or threw it away; so is a draft the device holds
- * as scheduled, before Gmail has it or shows its last save. Scheduled entries come last, each once,
- * in the order their drafts would have shown. Matches web's `shared/src/thread-drafts.ts`.
+ * when it was deleted or sent. A sent message Gmail has is shown as Gmail's, whatever the device
+ * holds for it. Local drafts Gmail doesn't have yet (not deleted or sent) go at the end, oldest
+ * change first. A draft in the Outbox (its Gmail message id in [outbox]) is a scheduled entry
+ * instead, Gmail's copy or the device's, unless the device holds it as sending, threw it away or
+ * sent it; so is a draft the device holds as scheduled, before Gmail has it or shows its last save.
+ * Scheduled entries come last, each once, in the order their drafts would have shown. Matches
+ * web's `shared/src/thread-drafts.ts`.
  */
 fun threadEntries(messages: List<GmailThreadMessage>, local: List<LocalThreadDraft>, outbox: Set<String> = emptySet()): List<ThreadEntry> {
     val byMessage = mutableMapOf<String, LocalThreadDraft>()
@@ -102,7 +106,7 @@ fun threadEntries(messages: List<GmailThreadMessage>, local: List<LocalThreadDra
             !message.draft -> entries += ThreadEntry.Message(message.id)
             held == null -> if (message.id in outbox) schedule(message.id, null) else entries += ThreadEntry.Draft(message.id)
             shows(held, outbox) -> entries += localEntry(held)
-            held.state != LocalDraftState.DELETED -> schedule(message.id, held)
+            held.state != LocalDraftState.DELETED && held.state != LocalDraftState.SENT -> schedule(message.id, held)
         }
     }
     local
@@ -124,6 +128,16 @@ fun threadEntries(messages: List<GmailThreadMessage>, local: List<LocalThreadDra
  */
 fun hasDraft(messages: List<GmailThreadMessage>, local: List<LocalThreadDraft>, outbox: Set<String> = emptySet()): Boolean =
     threadEntries(messages, local, outbox).any { it is ThreadEntry.Draft || (it is ThreadEntry.Local && !it.sending) }
+
+/**
+ * whether a thread Gmail's listing puts in Drafts shows there: it holds a draft its open thread
+ * would show as one ([hasDraft]), so not one whose every draft is being sent, sent, scheduled or
+ * thrown away here, or held by the Outbox. A thread whose messages hold no draft at all (read
+ * before the draft Gmail listed it for) shows, as nothing says otherwise. Matches web's
+ * `draftsListShows`.
+ */
+fun draftsListShows(messages: List<GmailThreadMessage>, local: List<LocalThreadDraft>, outbox: Set<String> = emptySet()): Boolean =
+    messages.none { it.draft } || hasDraft(messages, local, outbox)
 
 /** What a thread's row says of its mail not sent yet. */
 enum class RowDraftMark {
@@ -161,7 +175,7 @@ fun rowDraftMark(
 }
 
 private fun shows(draft: LocalThreadDraft, outbox: Set<String>): Boolean = when (draft.state) {
-    LocalDraftState.DELETED, LocalDraftState.SCHEDULED -> false
+    LocalDraftState.DELETED, LocalDraftState.SCHEDULED, LocalDraftState.SENT -> false
     LocalDraftState.SENDING -> true
     LocalDraftState.DRAFT -> draft.messageId == null || draft.messageId !in outbox
 }
@@ -217,19 +231,22 @@ data class HeldDraftState(
 /**
  * The drafts this device holds and where each stands (shared rule, see web `heldDraftStates`).
  * Every [kept] record is one: deleted when it is a delete or was [thrown] away here, else sending
- * when it is [sending], else scheduled when its send was [scheduled] here, else a draft. A draft
- * with no record is held only while thrown away (deleted), sending or scheduled, so it is never a
- * draft: only a draft whose record the device still keeps can be listed and opened. Kept records
- * come first in their order, then the rest, thrown away before sending before scheduled, each once.
+ * when it is [sending], else sent when its send from here went ([sent]), else scheduled when its
+ * send was [scheduled] here, else a draft. A draft with no record is held only while thrown away
+ * (deleted), sending, sent or scheduled, so it is never a draft: only a draft whose record the
+ * device still keeps can be listed and opened. Kept records come first in their order, then the
+ * rest, thrown away before sending before sent before scheduled, each once.
  */
 fun heldDraftStates(
     kept: List<KeptDraftRecord>,
     thrown: List<String>,
     sending: List<String>,
     scheduled: List<String> = emptyList(),
+    sent: List<String> = emptyList(),
 ): List<HeldDraftState> {
     val thrownSet = thrown.toSet()
     val sendingSet = sending.toSet()
+    val sentSet = sent.toSet()
     val scheduledSet = scheduled.toSet()
     val seen = mutableSetOf<String>()
     val held = mutableListOf<HeldDraftState>()
@@ -238,16 +255,18 @@ fun heldDraftStates(
         val state = when {
             record.deleted || record.localId in thrownSet -> LocalDraftState.DELETED
             record.localId in sendingSet -> LocalDraftState.SENDING
+            record.localId in sentSet -> LocalDraftState.SENT
             record.localId in scheduledSet -> LocalDraftState.SCHEDULED
             else -> LocalDraftState.DRAFT
         }
         held += HeldDraftState(record.localId, state, kept = true)
     }
-    for (localId in thrown + sending + scheduled) {
+    for (localId in thrown + sending + sent + scheduled) {
         if (!seen.add(localId)) continue
         val state = when (localId) {
             in thrownSet -> LocalDraftState.DELETED
             in sendingSet -> LocalDraftState.SENDING
+            in sentSet -> LocalDraftState.SENT
             else -> LocalDraftState.SCHEDULED
         }
         held += HeldDraftState(localId, state, kept = false)

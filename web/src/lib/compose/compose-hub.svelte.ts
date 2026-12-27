@@ -95,7 +95,6 @@ import {
   answerFields,
   blankSnapshot,
   buildProblem,
-  type ComposeImage,
   type ComposeMode,
   type ComposeSnapshot,
   composeInput,
@@ -120,6 +119,7 @@ import {
   type Protection,
 } from "./composer-store";
 import { sendDirectly } from "./direct-send";
+import { withDraftClaim } from "./draft-claim";
 import {
   afterSave,
   type CopyDraft,
@@ -334,6 +334,9 @@ export class ComposeHub {
   // Drafts whose send was scheduled here, until their outbox doc is sent or gone (or the send
   // stops): their threads say Scheduled before Gmail or the outbox listener has caught up.
   #scheduling = $state.raw<ReadonlyMap<string, LocalDraft>>(new Map());
+  // drafts whose send from here went, this session: a thread, row or Drafts read before still
+  // holds Gmail's copy of the draft, which shows nowhere.
+  #sent = $state.raw<ReadonlyMap<string, LocalDraft>>(new Map());
   // Outbox docs this device wrote for a scheduled send: the composer id of its local draft and
   // when it goes.
   #scheduledOutbox = $state.raw<
@@ -356,6 +359,7 @@ export class ComposeHub {
     const thrown = this.#thrown;
     const sending = this.#sending;
     const scheduling = this.#scheduling;
+    const sent = this.#sent;
     const formerIds = this.#formerIds;
     const held = heldDraftStates({
       kept: [...kept.values()].map(({ draft }) => ({
@@ -365,6 +369,7 @@ export class ComposeHub {
       thrown: [...thrown.keys()],
       sending: [...sending.keys()],
       scheduled: [...scheduling.keys()],
+      sent: [...sent.keys()],
     });
     const drafts = new Map<string, LocalDraft>();
     for (const { localId, state } of held) {
@@ -372,7 +377,8 @@ export class ComposeHub {
         kept.get(localId)?.draft ??
         thrown.get(localId) ??
         sending.get(localId) ??
-        scheduling.get(localId);
+        scheduling.get(localId) ??
+        sent.get(localId);
       if (draft === undefined) continue;
       const formerMessageIds = formerIds.get(localId);
       drafts.set(localId, {
@@ -434,6 +440,8 @@ export class ComposeHub {
   #lookingUp = new Set<string>();
   // Each composer's saves run one at a time, so a slow encryption can't overtake a newer save.
   #saveChains = new Map<string, Promise<void>>();
+  // how to read again the files of a reopened draft that didn't load, by composer.
+  #fileRetries = new WeakMap<Composer, () => Promise<void>>();
   // Bcc copies' recipients (lower-cased) by draft id, so an edit updates each copy in place.
   #copyOwnerCache = new Map<string, string>();
   // Composers whose queued saves finished or were dropped this session, so a late read of the
@@ -561,6 +569,9 @@ export class ComposeHub {
         localId: draft.localId,
         threadId: draft.draftThreadId ?? draft.threadId,
         messageId: draft.messageId,
+        ...(draft.formerMessageIds === undefined
+          ? {}
+          : { formerMessageIds: draft.formerMessageIds }),
         state: draft.state,
       })),
     );
@@ -782,6 +793,14 @@ export class ComposeHub {
     this.#scheduling = withoutEntry(this.#scheduling, localId);
   }
 
+  // the send of `localId` went: from now on its draft shows nowhere, Gmail's copy included.
+  #markSent(localId: string): void {
+    const draft = this.localDrafts.get(localId);
+    this.#stopSending(localId);
+    if (draft === undefined) return;
+    this.#sent = withEntry(this.#sent, localId, { ...draft, state: "sent" });
+  }
+
   #throw(draft: LocalDraft): void {
     this.#thrown = withEntry(this.#thrown, draft.localId, {
       ...draft,
@@ -843,7 +862,7 @@ export class ComposeHub {
           detail.drafts.some((message) => message.id === draft.messageId));
       if (!stillSending) {
         this.#sentLocal.delete(localId);
-        this.#stopSending(localId);
+        this.#markSent(localId);
       }
     }
   }
@@ -1144,6 +1163,14 @@ export class ComposeHub {
       this.unpark();
       return;
     }
+    // open here already: what it holds may be newer than Gmail's copy, so it stays as it is.
+    if (
+      [this.floating, this.inline].some(
+        (open) => open !== null && this.#draftIdOf(open) === draftId,
+      )
+    ) {
+      return;
+    }
     let message: GmailMessage;
     try {
       message = await this.#draftMessage(draftId);
@@ -1206,6 +1233,26 @@ export class ComposeHub {
       this.floating = composer;
     }
     void this.contacts.ensure();
+    await this.#loadDraftFiles(
+      composer,
+      messageId,
+      files.inline.map((part, index) => ({ part, index })),
+      files.attachments,
+    );
+    if (replied !== null) void this.#quoteImages(composer, replied);
+  }
+
+  /**
+   * read a reopened draft's files into its composer, each on its own. Saves wait while any is
+   * loading; one that fails is named in `missingFiles`, and saves and sends stay off until
+   * `retryFiles` brings it in, so Gmail's draft never loses it.
+   */
+  async #loadDraftFiles(
+    composer: Composer,
+    messageId: string,
+    inline: readonly { part: DraftFiles["inline"][number]; index: number }[],
+    attachments: DraftFiles["attachments"],
+  ): Promise<void> {
     const fetchBytes = async (part: {
       partId: string;
       data: string | null;
@@ -1220,34 +1267,88 @@ export class ComposeHub {
               part.attachmentId,
             )
           : new Uint8Array();
-    composer.loadingFiles = files.attachments.length + files.inline.length;
-    const images: ComposeImage[] = [];
-    for (const [index, part] of files.inline.entries()) {
-      images.push({
-        id: randomId(),
-        contentId: part.contentId,
-        filename: `image-${index + 1}.${extensionOf(part.mimeType)}`,
-        mimeType: part.mimeType,
-        data: await fetchBytes(part),
-      });
-      composer.loadingFiles--;
+    const failedInline: {
+      part: DraftFiles["inline"][number];
+      index: number;
+    }[] = [];
+    const failedAttachments: DraftFiles["attachments"] = [];
+    const failedNames: string[] = [];
+    const failed = (name: string, error: unknown) => {
+      console.error("draft file load failed", error);
+      failedNames.push(name);
+    };
+    let loading = inline.length + attachments.length;
+    composer.loadingFiles += loading;
+    try {
+      for (const entry of inline) {
+        const { part, index } = entry;
+        const filename = `image-${index + 1}.${extensionOf(part.mimeType)}`;
+        try {
+          const data = await fetchBytes(part);
+          composer.inlineImages = [
+            ...composer.inlineImages,
+            {
+              id: randomId(),
+              contentId: part.contentId,
+              filename,
+              mimeType: part.mimeType,
+              data,
+            },
+          ];
+        } catch (error) {
+          failedInline.push(entry);
+          failed(filename, error);
+        }
+        loading--;
+        composer.loadingFiles--;
+      }
+      for (const part of attachments) {
+        try {
+          const data = await fetchBytes(part);
+          composer.attachments = [
+            ...composer.attachments,
+            {
+              id: randomId(),
+              filename: part.filename,
+              mimeType: part.mimeType,
+              data,
+            },
+          ];
+        } catch (error) {
+          failedAttachments.push(part);
+          failed(part.filename, error);
+        }
+        loading--;
+        composer.loadingFiles--;
+      }
+    } finally {
+      // set before a save waiting on the files resumes, so it sees what is missing.
+      composer.missingFiles = failedNames;
+      composer.loadingFiles -= loading;
     }
-    composer.inlineImages = images;
-    if (replied !== null) void this.#quoteImages(composer, replied);
-    for (const part of files.attachments) {
-      const data = await fetchBytes(part);
-      composer.attachments = [
-        ...composer.attachments,
-        {
-          id: randomId(),
-          filename: part.filename,
-          mimeType: part.mimeType,
-          data,
-        },
-      ];
-      composer.loadingFiles--;
+    if (failedNames.length > 0) {
+      this.#fileRetries.set(composer, () =>
+        this.#loadDraftFiles(
+          composer,
+          messageId,
+          failedInline,
+          failedAttachments,
+        ),
+      );
     }
   }
+
+  /** try again to read the files of a reopened draft that didn't load. */
+  retryFiles = async (composer: Composer): Promise<void> => {
+    const retry = this.#fileRetries.get(composer);
+    if (retry === undefined || composer.loadingFiles > 0) return;
+    this.#fileRetries.delete(composer);
+    await retry();
+    // edits made while the files were missing weren't saved; they save now.
+    if (composer.missingFiles.length === 0 && !composer.inGmail) {
+      composer.changed();
+    }
+  };
 
   /**
    * Open a draft while Gmail can't be reached: this device's own copy when it has one, else the
@@ -1403,9 +1504,23 @@ export class ComposeHub {
     if (this.floating === composer) this.floating = null;
     if (this.inline === composer) this.inline = null;
     if (this.parked === composer) this.parked = null;
-    if (closeThrowsAway(composer.snapshot(), this.#draftIdOf(composer))) {
+    // whether a file of its Gmail draft failed to load decides what closing may do.
+    await composer.filesLoaded();
+    // missing a file it couldn't read, it may only look empty: its Gmail draft stays.
+    if (
+      composer.missingFiles.length === 0 &&
+      closeThrowsAway(composer.snapshot(), this.#draftIdOf(composer))
+    ) {
       composer.cancelAutosave();
       await this.#finishDiscard(composer);
+      return;
+    }
+    if (composer.missingFiles.length > 0) {
+      composer.cancelAutosave();
+      this.#notice(
+        `Not saved: ${composer.missingFiles.join(", ")} didn't load, so the draft stays as it was.`,
+        true,
+      );
       return;
     }
     if (composer.pendingAutosave || composer.saveStatus !== "saved") {
@@ -1644,7 +1759,12 @@ export class ComposeHub {
       .catch((error) => console.error("draft queue write failed", error));
   }
 
-  #dropJob(localId: string): void {
+  // let go of a queued save; with `settled`, one Gmail now holds, so a newer one another tab kept
+  // in its place stays on the device.
+  #dropJob(
+    localId: string,
+    settled?: { saved: DraftJob; draftId: string },
+  ): void {
     this.#settled.add(localId);
     if (this.#docsWritten.has(localId)) {
       const written = new Map(this.#docsWritten);
@@ -1655,7 +1775,11 @@ export class ComposeHub {
     const next = new Map(this.jobs);
     next.delete(localId);
     this.jobs = next;
-    void this.#store.deleteJob(localId).catch(() => {});
+    void (
+      settled === undefined
+        ? this.#store.deleteJob(localId)
+        : this.#store.settleJob(settled.saved, settled.draftId)
+    ).catch(() => {});
   }
 
   #mailboxFor(email: string): Mailbox {
@@ -1970,6 +2094,10 @@ export class ComposeHub {
 
   async #saveNow(composer: Composer, send: PendingSend | null): Promise<void> {
     composer.cancelAutosave();
+    // saved before its files are in, Gmail's draft would lose them (a reopened draft's included).
+    await composer.filesLoaded();
+    // nor is one saved while a file of its Gmail draft couldn't be read.
+    if (composer.missingFiles.length > 0) return;
     // The send under way covers the draft as it is; changing it now could change what goes.
     const entry = this.outboxOf(composer);
     if (isLocked(entry)) return;
@@ -2082,66 +2210,120 @@ export class ComposeHub {
     try {
       // After dispose no new save starts; one under way still records its Gmail draft.
       while (!this.#disposed) {
-        const job = this.jobs.values().next().value as DraftJob | undefined;
-        if (!job) break;
-        const op = opFor(job);
-        let saved: GmailDraft;
-        try {
-          if (op.kind === "create") {
-            saved = await this.#mail.gmail.createDraft(job.raw, job.threadId);
-          } else {
-            try {
-              saved = await this.#mail.gmail.updateDraft(
-                op.draftId,
-                job.raw,
-                job.threadId,
-              );
-            } catch (error) {
-              if (!(error instanceof GmailError && draftGone(error.status))) {
-                throw error;
-              }
-              // Thrown away meanwhile: the draft is meant to be gone.
-              if (this.#discarded.has(job.localId)) {
-                this.#dropJob(job.localId);
-                continue;
-              }
-              saved = await this.#mail.gmail.createDraft(job.raw, job.threadId);
-            }
-          }
-        } catch (error) {
-          // Anything but a Gmail answer (a lost sign-in, a token call that failed) waits too.
-          if (isRetryable(error) || !(error instanceof GmailError)) {
-            const composer = this.#composerFor(job.localId);
-            if (composer) composer.saveStatus = "queued";
-            break;
-          }
-          console.error("draft save refused", error);
-          this.#dropJob(job.localId);
-          const composer = this.#composerFor(job.localId);
-          // A send that can't even be saved isn't sending any more: it is its kept draft again.
-          this.#stopSending(job.localId);
-          if (composer) {
-            composer.saveStatus = "failed";
-            composer.error = `Couldn't save the draft. ${errorText(error)}`;
-          } else {
-            this.#notice(`Couldn't save a draft. ${errorText(error)}`, true);
-          }
-          continue;
-        }
-        const carryOn = await this.#saved(
-          job,
-          op.kind === "update" ? op.draftId : null,
-          saved.id,
-          saved.message.id,
-          saved.message.threadId,
+        const first = this.jobs.values().next().value as DraftJob | undefined;
+        if (!first) break;
+        // another tab may hold the same save (a send stored before it opened): only one sends it.
+        const claimed = await withDraftClaim(
+          {
+            locks: globalThis.navigator?.locks,
+            name: `inbox-draft-save:${this.#mail.uid}:${first.localId}`,
+            stored: () => this.#store.job(first.localId),
+          },
+          first,
+          (job) => this.#flushJob(job),
         );
-        if (!carryOn) break;
+        if (claimed === null) {
+          await this.#finishedElsewhere(first);
+        } else if (claimed.result === "stop") {
+          break;
+        }
       }
       await this.#runDeletes();
     } finally {
       this.#flushing = false;
     }
   };
+
+  // save one queued draft to Gmail; whether to go on to the next or stop for now.
+  async #flushJob(job: DraftJob): Promise<"next" | "stop"> {
+    // a save another tab moved on is the one to go on from.
+    if (this.jobs.get(job.localId) !== job) {
+      this.jobs = new Map(this.jobs).set(job.localId, job);
+    }
+    const op = opFor(job);
+    let saved: GmailDraft;
+    try {
+      if (op.kind === "create") {
+        saved = await this.#mail.gmail.createDraft(job.raw, job.threadId);
+      } else {
+        try {
+          saved = await this.#mail.gmail.updateDraft(
+            op.draftId,
+            job.raw,
+            job.threadId,
+          );
+        } catch (error) {
+          if (!(error instanceof GmailError && draftGone(error.status))) {
+            throw error;
+          }
+          // thrown away meanwhile: the draft is meant to be gone.
+          if (this.#discarded.has(job.localId)) {
+            this.#dropJob(job.localId);
+            return "next";
+          }
+          saved = await this.#mail.gmail.createDraft(job.raw, job.threadId);
+        }
+      }
+    } catch (error) {
+      // anything but a Gmail answer (a lost sign-in, a token call that failed) waits too.
+      if (isRetryable(error) || !(error instanceof GmailError)) {
+        const composer = this.#composerFor(job.localId);
+        if (composer) composer.saveStatus = "queued";
+        return "stop";
+      }
+      console.error("draft save refused", error);
+      this.#dropJob(job.localId);
+      const composer = this.#composerFor(job.localId);
+      // a send that can't even be saved isn't sending any more: it is its kept draft again.
+      this.#stopSending(job.localId);
+      if (composer) {
+        composer.saveStatus = "failed";
+        composer.error = `Couldn't save the draft. ${errorText(error)}`;
+      } else {
+        this.#notice(`Couldn't save a draft. ${errorText(error)}`, true);
+      }
+      return "next";
+    }
+    const carryOn = await this.#saved(
+      job,
+      op.kind === "update" ? op.draftId : null,
+      saved.id,
+      saved.message.id,
+      saved.message.threadId,
+    );
+    return carryOn ? "next" : "stop";
+  }
+
+  // another tab finished this save: let go of it here without touching what the device keeps, and
+  // take on what it did: the Gmail draft it saved to, so the next save here updates that one, and a
+  // send it made, which stops showing as sending here.
+  async #finishedElsewhere(job: DraftJob): Promise<void> {
+    const { localId } = job;
+    this.#settled.add(localId);
+    if (this.jobs.has(localId)) {
+      const next = new Map(this.jobs);
+      next.delete(localId);
+      this.jobs = next;
+    }
+    const kept = await this.#store.composer(localId).catch(() => undefined);
+    if (this.#disposed) return;
+    if (kept?.draftId != null) {
+      for (const composer of this.#composersOf(localId)) {
+        composer.draftId = kept.draftId;
+        composer.messageId = kept.messageId ?? null;
+        composer.draftThreadId = kept.draftThreadId ?? null;
+        if (composer.saveStatus !== "failed") composer.saveStatus = "saved";
+      }
+      this.#keptChanged(localId, kept);
+    }
+    // a send leaves no record behind once its outbox doc is written; the outbox shows it from then.
+    if (job.send !== null && kept === undefined) {
+      this.#stopSending(localId);
+      this.#keptChanged(localId, null);
+      const pill = this.pill;
+      if (pill?.kind === "undo" && pill.localId === localId) this.pill = null;
+    }
+  }
 
   // A copy's draft: the one it had, updated in place, else a new one.
   async #saveCopy(copy: CopyDraft, threadId: string | null): Promise<string> {
@@ -2233,7 +2415,8 @@ export class ComposeHub {
       previews.delete(draftId);
       this.previews = previews;
     }
-    void this.#store
+    // waited for, so another tab waiting on this save reads Gmail's ids once it is let go.
+    await this.#store
       .updateComposer(job.localId, (kept) => ({
         ...kept,
         draftId,
@@ -2286,7 +2469,7 @@ export class ComposeHub {
     const after = this.jobs.get(job.localId);
     if (after === undefined) return true;
     const next = afterSave(after, job.version, draftId);
-    if (next === null) this.#dropJob(job.localId);
+    if (next === null) this.#dropJob(job.localId, { saved: job, draftId });
     else this.#setJob(next);
     return true;
   }
@@ -2549,6 +2732,14 @@ export class ComposeHub {
    * ours, ask to unlock; it goes encrypted once unlocked, unencrypted only when the user chose so.
    */
   async #readyToGo(composer: Composer): Promise<boolean> {
+    if (composer.loadingFiles > 0) {
+      composer.error = "Wait for the files to finish adding.";
+      return false;
+    }
+    if (composer.missingFiles.length > 0) {
+      composer.error = `${composer.missingFiles.join(", ")} didn't load. Try again first.`;
+      return false;
+    }
     const encryption = this.#mail.encryption;
     if (
       composer.sendPlain ||
@@ -2730,6 +2921,10 @@ export class ComposeHub {
     for (const id of this.#wrote.keys()) {
       const entry = docs.get(id);
       if (entry === undefined ? this.#wroteSeen.has(id) : !isPending(entry)) {
+        const scheduled = this.#scheduledOutbox.get(id);
+        if (entry?.status === "sent" && scheduled !== undefined) {
+          this.#markSent(scheduled.localId);
+        }
         this.#unwrite(id);
       } else if (entry !== undefined) {
         this.#wroteSeen.add(id);

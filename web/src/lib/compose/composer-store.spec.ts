@@ -239,4 +239,29 @@ describe("ComposerStore", () => {
     expect(await store.holds("c2")).toBe(false);
     expect(await store.holds("c3")).toBe(false);
   });
+
+  it("keeps a save another tab queued after the one Gmail now holds, giving it the draft id", async () => {
+    const stores = memoryStores();
+    const store = new ComposerStore(stores, async () => ({ kind: "plain" }));
+    await store.putJob(job);
+    await store.settleJob(job, "d1");
+    expect(await store.job("c1")).toBeUndefined();
+    await store.putJob(job);
+    const newer: DraftJob = { ...job, raw: "newer raw", version: 2 };
+    await stores.put("drafts", "c1", newer);
+    await store.settleJob(job, "d1");
+    expect(await store.job("c1")).toEqual({ ...newer, draftId: "d1" });
+  });
+
+  it("keeps the draft id a queued save already has", async () => {
+    const stores = memoryStores();
+    const store = new ComposerStore(stores, async () => ({ kind: "plain" }));
+    await store.putJob({ ...job, draftId: "d1" });
+    await store.putJob({ ...job, version: 2 });
+    expect(await store.job("c1")).toEqual({
+      ...job,
+      version: 2,
+      draftId: "d1",
+    });
+  });
 });

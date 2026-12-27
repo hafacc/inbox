@@ -15,7 +15,9 @@ export type LocalDraftState =
   /** sent from this device; Gmail hasn't shown the sent message yet */
   | "sending"
   /** its send scheduled from this device; Gmail may not show its last save yet */
-  | "scheduled";
+  | "scheduled"
+  /** sent from this device and gone; a thread or listing read before may still hold its draft */
+  | "sent";
 
 /** A draft of the thread this device holds. */
 export type LocalThreadDraft = {
@@ -50,12 +52,13 @@ export type ThreadEntry =
  *
  * Gmail's messages keep their order (`messages` oldest first). A Gmail draft that a local draft
  * saved (its message id, or one of its earlier saves') shows the local one in its place, or nothing
- * when it was deleted. A sent message Gmail has is shown as Gmail's, whatever the device holds for
- * it. Local drafts Gmail doesn't have yet (not deleted) go at the end, oldest change first. A draft
- * in the Outbox (its Gmail message id in `outbox`, see `outboxDrafts`) is a scheduled entry instead,
- * Gmail's copy or the device's, unless the device holds it as sending or threw it away; so is a
- * draft the device holds as scheduled, before Gmail has it or shows its last save. Scheduled
- * entries come last, each once, in the order their drafts would have shown.
+ * when it was deleted or sent. A sent message Gmail has is shown as Gmail's, whatever the device
+ * holds for it. Local drafts Gmail doesn't have yet (not deleted or sent) go at the end, oldest
+ * change first. A draft in the Outbox (its Gmail message id in `outbox`, see `outboxDrafts`) is a
+ * scheduled entry instead, Gmail's copy or the device's, unless the device holds it as sending,
+ * threw it away or sent it; so is a draft the device holds as scheduled, before Gmail has it or
+ * shows its last save. Scheduled entries come last, each once, in the order their drafts would
+ * have shown.
  */
 export function threadEntries(
   messages: readonly GmailThreadMessage[],
@@ -93,7 +96,7 @@ export function threadEntries(
       else entries.push({ kind: "draft", id: message.id });
     } else if (shows(held, outbox)) {
       entries.push(localEntry(held));
-    } else if (held.state !== "deleted") {
+    } else if (held.state !== "deleted" && held.state !== "sent") {
       schedule(message.id, held);
     }
   }
@@ -136,6 +139,23 @@ export function hasDraft(
   );
 }
 
+/**
+ * whether a thread Gmail's listing puts in Drafts shows there: it holds a draft its open thread
+ * would show as one (`hasDraft`), so not one whose every draft is being sent, sent, scheduled or
+ * thrown away here, or held by the Outbox. A thread whose messages hold no draft at all (read
+ * before the draft Gmail listed it for) shows, as nothing says otherwise.
+ */
+export function draftsListShows(
+  messages: readonly GmailThreadMessage[],
+  local: readonly LocalThreadDraft[],
+  outbox: ReadonlySet<string> = new Set(),
+): boolean {
+  return (
+    !messages.some((message) => message.draft) ||
+    hasDraft(messages, local, outbox)
+  );
+}
+
 /** What a thread's row says of its mail not sent yet: Not sent, Draft, Scheduled, or nothing. */
 export type RowDraftMark = "notSent" | "draft" | "scheduled" | null;
 
@@ -167,12 +187,19 @@ export function rowDraftMark(
 }
 
 function shows(draft: LocalThreadDraft, outbox: ReadonlySet<string>): boolean {
-  if (draft.state === "deleted" || draft.state === "scheduled") return false;
-  return (
-    draft.state === "sending" ||
-    draft.messageId === null ||
-    !outbox.has(draft.messageId)
-  );
+  if (
+    draft.state === "deleted" ||
+    draft.state === "scheduled" ||
+    draft.state === "sent"
+  ) {
+    return false;
+  } else {
+    return (
+      draft.state === "sending" ||
+      draft.messageId === null ||
+      !outbox.has(draft.messageId)
+    );
+  }
 }
 
 function localEntry(draft: LocalThreadDraft): ThreadEntry {
@@ -224,6 +251,8 @@ export type HeldDraftsInput = {
   sending: readonly string[];
   /** drafts whose send was scheduled here, until their thread shows Gmail's copy (absent: none) */
   scheduled?: readonly string[];
+  /** drafts sent from here whose send went, for the rest of the session (absent: none) */
+  sent?: readonly string[];
 };
 
 /** A draft the device holds, as `heldDraftStates` gives it. */
@@ -238,16 +267,17 @@ export type HeldDraftState = {
 
 /**
  * The drafts this device holds and where each stands. Every kept record is one: deleted when it
- * is a delete or was thrown away here, else sending when it is being sent, else scheduled when its
- * send was scheduled here, else a draft. A draft with no record is held only while thrown away
- * (deleted), sending or scheduled, so it is never a draft: only a draft whose record the device
- * still keeps can be listed and opened. Kept records come first in their order, then the rest,
- * thrown away before sending before scheduled, each once.
+ * is a delete or was thrown away here, else sending when it is being sent, else sent when its send
+ * went, else scheduled when its send was scheduled here, else a draft. A draft with no record is
+ * held only while thrown away (deleted), sending, sent or scheduled, so it is never a draft: only a
+ * draft whose record the device still keeps can be listed and opened. Kept records come first in
+ * their order, then the rest, thrown away before sending before sent before scheduled, each once.
  */
 export function heldDraftStates(input: HeldDraftsInput): HeldDraftState[] {
   const thrown = new Set(input.thrown);
   const sending = new Set(input.sending);
   const scheduled = new Set(input.scheduled ?? []);
+  const sent = new Set(input.sent ?? []);
   const seen = new Set<string>();
   const held: HeldDraftState[] = [];
   for (const record of input.kept) {
@@ -258,19 +288,28 @@ export function heldDraftStates(input: HeldDraftsInput): HeldDraftState[] {
         ? "deleted"
         : sending.has(record.localId)
           ? "sending"
-          : scheduled.has(record.localId)
-            ? "scheduled"
-            : "draft";
+          : sent.has(record.localId)
+            ? "sent"
+            : scheduled.has(record.localId)
+              ? "scheduled"
+              : "draft";
     held.push({ localId: record.localId, state, kept: true });
   }
-  for (const localId of [...input.thrown, ...input.sending, ...scheduled]) {
+  for (const localId of [
+    ...input.thrown,
+    ...input.sending,
+    ...sent,
+    ...scheduled,
+  ]) {
     if (seen.has(localId)) continue;
     seen.add(localId);
     const state: LocalDraftState = thrown.has(localId)
       ? "deleted"
       : sending.has(localId)
         ? "sending"
-        : "scheduled";
+        : sent.has(localId)
+          ? "sent"
+          : "scheduled";
     held.push({ localId, state, kept: false });
   }
   return held;

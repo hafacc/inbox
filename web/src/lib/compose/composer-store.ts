@@ -204,11 +204,14 @@ export class ComposerStore {
     const held = (this.#memory[name] as Map<string, Kept<Name>>).get(key);
     if (held !== undefined) return held;
     const stored = await this.#stores.get(name, key);
-    if (stored === undefined) return undefined;
-    return (
-      (await this.#open(name, key, stored, await this.#protection())) ??
-      undefined
-    );
+    if (stored === undefined) {
+      return undefined;
+    } else {
+      return (
+        (await this.#open(name, key, stored, await this.#protection())) ??
+        undefined
+      );
+    }
   }
 
   async #all<Name extends "composers" | "drafts">(
@@ -302,11 +305,54 @@ export class ComposerStore {
     return this.#all("drafts");
   }
 
-  /** Keep a queued draft save. */
+  /**
+   * read a queued draft save as the device keeps it, once this tab's earlier changes to it are written:
+   * undefined when none is kept, null when one is kept that can't be opened here.
+   */
+  job(localId: string): Promise<DraftJob | null | undefined> {
+    return this.#queued("drafts", localId, async () => {
+      if (!this.#memory.drafts.has(localId)) {
+        const stored = await this.#stores.get("drafts", localId);
+        if (stored === undefined) return undefined;
+      }
+      return (await this.#read("drafts", localId)) ?? null;
+    });
+  }
+
+  /**
+   * keep a queued draft save. One with no draft id takes the kept one's, as another tab may have
+   * saved the draft meanwhile; a second Gmail draft would be made otherwise.
+   */
   putJob(job: DraftJob): Promise<void> {
-    return this.#queued("drafts", job.localId, () =>
-      this.#write("drafts", job.localId, job),
-    );
+    return this.#queued("drafts", job.localId, async () => {
+      const draftId =
+        job.draftId ??
+        (await this.#read("drafts", job.localId).catch(() => undefined))
+          ?.draftId ??
+        null;
+      await this.#write("drafts", job.localId, { ...job, draftId });
+    });
+  }
+
+  /**
+   * forget a queued draft save once Gmail holds `saved` as `draftId`. A different one kept in its
+   * place, queued by another tab meanwhile, stays, and learns the draft id.
+   */
+  settleJob(saved: DraftJob, draftId: string): Promise<void> {
+    return this.#queued("drafts", saved.localId, async () => {
+      const kept = await this.#read("drafts", saved.localId).catch(
+        () => undefined,
+      );
+      if (
+        kept === undefined ||
+        (kept.version === saved.version && kept.raw === saved.raw)
+      ) {
+        this.#memory.drafts.delete(saved.localId);
+        await this.#stores.delete("drafts", saved.localId);
+      } else if (kept.draftId === null) {
+        await this.#write("drafts", saved.localId, { ...kept, draftId });
+      }
+    });
   }
 
   /** Forget a queued draft save. */

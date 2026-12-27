@@ -106,7 +106,9 @@ import java.io.FileNotFoundException
 import java.io.InputStream
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -119,6 +121,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -202,6 +205,16 @@ private const val OUTBOX_FAILED = 0
 private const val OUTBOX_BLOCKED = 1
 private const val OUTBOX_UNDER_WAY = 2
 private const val OUTBOX_SCHEDULED = 3
+
+/** what the composer says while files of its reopened draft couldn't be fetched. */
+fun missingFilesText(names: List<String>): String {
+    val one = names.size == 1
+    return "Couldn't load ${names.joinToString(", ")}. It can't change until ${if (one) "it loads" else "they load"}, " +
+        "so the draft keeps ${if (one) "it" else "them"}."
+}
+
+/** what closing a composer whose reopened draft's files couldn't be fetched says: nothing was saved. */
+fun missingClosedText(names: List<String>): String = "Not saved: ${names.joinToString(", ")} didn't load, so the draft stays as it was."
 
 /** Whether a failed Gmail call waits to be tried again: a usage limit, a Google error, or no Gmail answer at all. */
 fun retryLater(error: Throwable): Boolean = error !is GmailException || isRetryable(error)
@@ -349,6 +362,12 @@ class Sending(
     private var sendingSeeded = false
     // Sends that went, kept showing until the open thread has Gmail's copy, with that thread's history id when they went.
     private val sentLocal = mutableMapOf<String, Pair<LocalDraft, String?>>()
+    // drafts whose send from here went, this run: a thread, row or Drafts read before still holds
+    // Gmail's copy of the draft, which shows nowhere.
+    private val sentHere = mutableMapOf<String, LocalDraft>()
+    // sends pressed here whose draft the device hasn't written down yet, by draft id: their threads
+    // and Drafts show them as sending or scheduled at once, as the composer goes.
+    private val pressed = mutableMapOf<String, Pair<DraftContent, PendingSend>>()
     private var storedLocal = emptyList<StoredDraft>()
     // Each draft's earlier Gmail message ids this run, by draft id on this device: a thread read before
     // its last save still holds one of them.
@@ -488,8 +507,10 @@ class Sending(
         }
     }
 
-    private suspend fun refreshLocal() {
+    // reads the device's drafts again; a send pressed and [written] down gives way to its record in the same step.
+    private suspend fun refreshLocal(written: Pair<String, PendingSend>? = null) {
         val all = runSuspendCatching { drafts.all() }.getOrDefault(emptyList())
+        written?.let { (localId, pending) -> dropPressed(localId, pending) }
         localByOutbox.value = all.mapNotNull { stored ->
             val id = stored.content.outboxId ?: stored.pendingSend?.outboxId
             id?.let { it to stored.content }
@@ -530,22 +551,34 @@ class Sending(
     }
 
     // A discard waiting out its undo window already takes the draft out of its thread; only a stored
-    // draft is ever a draft ([heldDraftStates]).
+    // draft is ever a draft ([heldDraftStates]). A send just pressed shows as its composer left it.
     private fun publishLocal() {
         val stored = storedLocal.associateBy { it.content.localId }
         val held = heldDraftStates(
             kept = storedLocal.map { KeptDraftRecord(it.content.localId, it.deleted) },
             thrown = discarding.keys.toList(),
             sending = sendingLocal.toList() + sentLocal.keys,
-            scheduled = storedLocal.filter(::scheduledHere).map { it.content.localId },
+            scheduled = storedLocal.filter(::scheduledHere).map { it.content.localId } +
+                pressed.filterValues { (_, pending) -> !pending.now }.keys,
+            sent = sentHere.keys.toList(),
         )
         localState.value = held.mapNotNull { entry ->
             val draft = stored[entry.localId]
+            val press = pressed[entry.localId]
             when {
+                // gmail's ids are the store's, as the write keeps them ([DraftStore.save]).
+                press != null -> {
+                    val (content, pending) = press
+                    val saved = content.copy(
+                        draftId = draft?.content?.draftId ?: content.draftId,
+                        messageId = draft?.content?.messageId ?: content.messageId,
+                    )
+                    localDraft(saved, entry.state, draft?.updatedAt ?: System.currentTimeMillis(), pending)
+                }
                 draft != null -> localDraft(draft.content, entry.state, draft.updatedAt, draft.pendingSend)
                 entry.state == LocalDraftState.DELETED ->
                     discarding[entry.localId]?.let { (session, _) -> localDraft(session.content(), entry.state, 0) }
-                else -> sentLocal[entry.localId]?.first
+                else -> sentLocal[entry.localId]?.first ?: sentHere[entry.localId]
             }
         }
     }
@@ -556,15 +589,18 @@ class Sending(
      */
     fun settleSent(detail: ThreadDetail?) {
         openDetail = detail
-        val before = sentLocal.size
-        sentLocal.entries.removeAll { (_, entry) ->
-            val (local, historyId) = entry
+        val settled = sentLocal.filterValues { (local, historyId) ->
             val messageId = local.draft.messageId
             val waiting = detail != null && local.threadId in detail.threadIds && detail.messages.none { it.id == messageId } &&
                 (detail.historyId == historyId || detail.drafts.any { it.id == messageId })
             !waiting
         }
-        if (sentLocal.size != before) publishLocal()
+        for ((localId, entry) in settled) {
+            sentLocal.remove(localId)
+            val local = entry.first
+            sentHere[localId] = local.copy(draft = local.draft.copy(state = LocalDraftState.SENT))
+        }
+        if (settled.isNotEmpty()) publishLocal()
     }
 
     private fun onOutbox(docs: List<OutboxDoc>) {
@@ -583,11 +619,14 @@ class Sending(
                     // An encrypted send's draft stays until its Bcc copies have gone too.
                     val local = localByOutbox.value[sendId]?.takeIf { sendFinished(docs, sendId) }
                     if (local != null) {
+                        val stored = storedLocal.firstOrNull { it.content.localId == local.localId }?.content ?: local
                         if (sendingLocal.remove(local.localId)) {
-                            val stored = storedLocal.firstOrNull { it.content.localId == local.localId }?.content ?: local
                             sentLocal[local.localId] =
                                 localDraft(stored, LocalDraftState.SENDING, System.currentTimeMillis()) to openDetail?.historyId
                             settleSent(openDetail)
+                        } else if (local.localId !in sentLocal) {
+                            // a scheduled send that went: its draft shows nowhere from now on.
+                            sentHere[local.localId] = localDraft(stored, LocalDraftState.SENT, System.currentTimeMillis())
                         }
                         scope.launch {
                             drafts.remove(local.localId)
@@ -769,22 +808,51 @@ class Sending(
 
     private suspend fun decoded(base64Url: String): ByteArray = withContext(Dispatchers.Default) { decodeBase64Url(base64Url) }
 
-    private fun fetchFile(session: ComposeSession, file: DraftFile, bytes: suspend () -> ByteArray): Job {
+    // fetches [file] into [session]. One of a reopened draft's own files ([ofDraft]) that fails is kept
+    // in missingFiles, which holds off saves until it comes, so Gmail's draft never loses it.
+    private fun fetchFile(session: ComposeSession, file: DraftFile, ofDraft: Boolean = false, bytes: suspend () -> ByteArray): Job {
         session.fetching++
-        return scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val data = bytes()
                 drafts.writeFile(session.localId, file.id, data)
                 session.fetched += file.id
                 session.files += file.copy(size = data.size.toLong())
+                session.missingFiles.removeAll { it.file.id == file.id }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                noticeState.value = SendNotice.Info("Couldn't get ${file.filename}.")
+                if (ofDraft) {
+                    if (session.missingFiles.none { it.file.id == file.id }) session.missingFiles += MissingFile(file, bytes)
+                } else {
+                    noticeState.value = SendNotice.Info("Couldn't get ${file.filename}.")
+                }
             } finally {
                 session.fetching--
             }
         }
+        val fetches = fetchesOf.getOrPut(session.localId) { ConcurrentHashMap.newKeySet() }
+        fetches += job
+        job.invokeOnCompletion { fetches -= job }
+        job.start()
+        return job
+    }
+
+    // [content] once the files still being fetched for [session] are in: saved before them, Gmail's
+    // draft would lose them. A file that can't be fetched stays out.
+    private suspend fun withFetchedFiles(session: ComposeSession, content: DraftContent): DraftContent {
+        fetchesOf[session.localId]?.toList()?.joinAll()
+        val have = content.files.map { it.id }.toSet()
+        val arrived = session.files.filter { it.id in session.fetched && it.id !in have }
+        return if (arrived.isEmpty()) content else content.copy(files = content.files + arrived)
+    }
+
+    // fetches still under way, by draft.
+    private val fetchesOf = ConcurrentHashMap<String, MutableSet<Job>>()
+
+    /** fetch again the files of a reopened draft that couldn't be fetched. */
+    fun retryFiles(session: ComposeSession) {
+        for (entry in session.missingFiles.toList()) fetchFile(session, entry.file, ofDraft = true, entry.bytes)
     }
 
     // A reply or forward in one of [threadIds] (a row's) already started on this device and not on its way, the newest.
@@ -848,7 +916,7 @@ class Sending(
                 val session = ComposeSession(content.copy(outboxId = outboxDoc?.id), if (content.threadId == null) ComposeKind.NEW else ComposeKind.REPLY)
                 show(session)
                 for (remote in remoteFiles) {
-                    fetchFile(session, remote.file) {
+                    fetchFile(session, remote.file, ofDraft = true) {
                         remote.data?.let { decoded(it) } ?: attachmentBytes(message.id, remote.partId, remote.attachmentId ?: error("no data"))
                     }
                 }
@@ -906,7 +974,7 @@ class Sending(
         session.fromSavedCopy = true
         show(session)
         for (remote in remoteFiles) {
-            fetchFile(session, remote.file) { decoded(remote.data ?: error("no data")) }
+            fetchFile(session, remote.file, ofDraft = true) { decoded(remote.data ?: error("no data")) }
         }
     }
 
@@ -1044,7 +1112,9 @@ class Sending(
         if (isLocked(session.outboxId) || untouchedSchedule(session)) return
         if (content.isEmpty() && content.draftId == null) return
         scope.launch {
-            drafts.save(content)
+            val withFiles = withFetchedFiles(session, content)
+            if (session.missingFiles.isNotEmpty()) return@launch
+            drafts.save(withFiles)
             requestFlush()
         }
     }
@@ -1124,8 +1194,13 @@ class Sending(
     fun close(session: ComposeSession) {
         takeDown(session)
         if (isLocked(session.outboxId) || untouchedSchedule(session)) return
-        val content = session.content()
+        val typed = session.content()
         scope.launch {
+            val content = withFetchedFiles(session, typed)
+            if (session.missingFiles.isNotEmpty()) {
+                noticeState.value = SendNotice.Info(missingClosedText(session.missingFiles.map { it.file.filename }))
+                return@launch
+            }
             if (content.isEmpty() && content.draftId == null) {
                 // A save still queued goes with it; one that reached Gmail meanwhile is deleted there.
                 drafts.replace(content.localId) { thrownAway(it, content) }
@@ -1187,6 +1262,7 @@ class Sending(
      * to Gmail first; the outbox doc follows once Gmail has given it an id.
      */
     fun send(session: ComposeSession, sendAt: Long, chosenAt: Long?, undoable: Boolean) {
+        if (session.missingFiles.isNotEmpty()) return
         takeDown(session)
         val existing = session.outboxId?.let { id -> outbox.docs.value.firstOrNull { it.id == id } }
         val reuse = existing != null && existing.status in setOf(OutboxStatus.WAITING, OutboxStatus.FAILED, OutboxStatus.BLOCKED)
@@ -1205,19 +1281,34 @@ class Sending(
         // Untouched since it opened from Gmail, its Gmail draft already holds it, unless a save is
         // still owed. Offline it waits on the device like any send, so the Outbox says so.
         val inGmail = !session.edited && !session.fromSavedCopy && content.draftId != null && online()
+        val pending = PendingSend(outboxId, sendAt, chosenAt, unencrypted = session.sendUnencrypted, now = undoable)
+        // its draft line becomes the send's in the same step the composer goes, before the write.
+        pressed[content.localId] = content to pending
+        publishLocal()
         scope.launch {
-            saveSend(content, PendingSend(outboxId, sendAt, chosenAt, unencrypted = session.sendUnencrypted, now = undoable), inGmail)
+            saveSend(content, pending, inGmail)
             requestFlush()
         }
     }
 
     // Saves a send's draft on the device with its send waiting, for the next flush; one [inGmail] isn't uploaded again.
     private suspend fun saveSend(content: DraftContent, pending: PendingSend, inGmail: Boolean = false) {
-        val owed = drafts.get(content.localId)?.dirty == true
-        drafts.save(content)
-        drafts.pruneFiles(content)
-        drafts.update(content.localId) { it?.copy(pendingSend = pending, dirty = it.dirty && (owed || !inGmail)) }
-        refreshLocal()
+        var written = false
+        try {
+            val owed = drafts.get(content.localId)?.dirty == true
+            drafts.save(content)
+            drafts.pruneFiles(content)
+            drafts.update(content.localId) { it?.copy(pendingSend = pending, dirty = it.dirty && (owed || !inGmail)) }
+            written = true
+        } finally {
+            if (!written) dropPressed(content.localId, pending)
+        }
+        refreshLocal(written = content.localId to pending)
+    }
+
+    // the send pressed for [localId] no longer stands in for its record, unless pressed again since.
+    private fun dropPressed(localId: String, pending: PendingSend) {
+        if (pressed[localId]?.second == pending) pressed.remove(localId)
     }
 
     /**
@@ -1248,6 +1339,7 @@ class Sending(
     /** Take back a send: cancel its outbox doc (or the write still waiting) and reopen the draft. */
     fun undoSend(outboxId: String, localId: String) {
         sendingLocal -= localId
+        pressed.remove(localId)
         noticeState.value = null
         scope.launch {
             // Saved again whole, so an encrypted send's main draft gets its Bcc list back.
@@ -1323,6 +1415,7 @@ class Sending(
     /** Take a send held on this device out of the outbox before it has a doc: the message stays a draft. */
     fun cancelHeld(localId: String) {
         sendingLocal -= localId
+        pressed.remove(localId)
         scope.launch {
             val pending = drafts.get(localId)?.pendingSend ?: return@launch
             // Saved again whole, so an encrypted send's main draft gets its Bcc list back.

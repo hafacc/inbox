@@ -131,6 +131,7 @@ import cc.hafa.inbox.mail.ComposeSession
 import cc.hafa.inbox.mail.RecipientField
 import cc.hafa.inbox.mail.SendNotice
 import cc.hafa.inbox.mail.describeFile
+import cc.hafa.inbox.mail.missingFilesText
 import cc.hafa.inbox.mail.Sending
 import cc.hafa.inbox.pgp.EncryptionStatus
 import cc.hafa.inbox.ui.theme.paper
@@ -291,7 +292,9 @@ fun ComposeScreen(
     }
     // While its send is going out or being retried, the draft is shown read-only (docs/compose-contract.md).
     val lockedBy = outboxDocs.firstOrNull { it.id == session.outboxId }?.takeIf { it.inFlight }
-    val locked = lockedBy != null
+    // a file of its reopened draft that didn't load keeps it read-only too, so no save drops the file.
+    val missing = session.missingFiles.map { it.file.filename }
+    val locked = lockedBy != null || missing.isNotEmpty()
     val typed = session.typedAddresses
     var scheduling by rememberSaveable { mutableStateOf(false) }
 
@@ -338,6 +341,7 @@ fun ComposeScreen(
 
     fun ready(): Boolean {
         val message = when {
+            missing.isNotEmpty() -> missingFilesText(missing)
             locked -> "This message is on its way. Cancel the send to change it."
             !commitTyped() -> "Check the addresses: one isn't valid."
             session.to.isEmpty() && session.cc.isEmpty() && session.bcc.isEmpty() -> "Add someone to send it to."
@@ -433,6 +437,10 @@ fun ComposeScreen(
             Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (lockedBy != null) {
                     LockedNote(lockedBy) { sending.cancelScheduled(lockedBy) }
+                } else if (missing.isNotEmpty()) {
+                    MissingNote(missing, loading = session.fetching > 0, onDiscard = { sending.discard(session) }) {
+                        sending.retryFiles(session)
+                    }
                 } else if (session.scheduledAt != null) {
                     Text(
                         "Scheduled. Send again to change the time; closing keeps it as scheduled.",
@@ -608,6 +616,28 @@ private fun LockedNote(doc: OutboxDoc, onCancel: () -> Unit) {
             )
         }
         TextButton(onClick = onCancel) { Text("Cancel send", color = paper.accent) }
+    }
+}
+
+// says which files of a reopened draft didn't load, with a way to try again or throw the draft away.
+@Composable
+private fun MissingNote(names: List<String>, loading: Boolean, onDiscard: () -> Unit, onRetry: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .background(paper.muted, RoundedCornerShape(10.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        Text(
+            missingFilesText(names),
+            style = MaterialTheme.typography.bodySmall,
+            color = paper.danger,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onRetry, enabled = !loading) { Text("Try again", color = paper.accent) }
+        TextButton(onClick = onDiscard) { Text("Discard", color = paper.accent) }
     }
 }
 
