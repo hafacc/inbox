@@ -1,4 +1,4 @@
-<!-- @component One todo in a list: its select dot (a tap selects the row, as a thread's avatar does; a hold opens a round menu with its own Pin and Delete around the finger, a right click around the dot), its text (edited in place on a click or Enter; its web addresses are links, a click on one opening it and a long touch giving the browser's link menu), its repeat and snooze, and actions on hover or focus. On touch, a swipe right snoozes (or makes it active again) and left marks it done (or deletes a done one); a long press anywhere on it opens the same round menu around the finger. While anything is selected, a click selects or unselects it, shift-click selects a range, and a swipe still acts on this todo alone. -->
+<!-- @component One todo in a list: its select dot (a tap selects the row, as a thread's avatar does; a hold opens a round menu with its own Pin and Delete around the finger, a right click around the dot), its text (edited in place on a click or Enter; its web addresses are links, a click on one opening it and a long touch giving the browser's link menu), its repeat and snooze, and actions on hover or focus. On touch, a swipe right snoozes (or makes it active again) and left marks it done (or makes a done one active again); a long press anywhere on it opens the same round menu around the finger. While anything is selected, a click selects or unselects it, shift-click selects a range, and a swipe still acts on this todo alone. -->
 <script lang="ts" module>
   import { MediaQuery } from "svelte/reactivity";
 
@@ -89,12 +89,6 @@
       label: "Done",
       icon: Check,
     },
-    delete: {
-      soft: "bg-danger-soft text-danger",
-      strong: "bg-danger text-on-danger",
-      label: "Delete",
-      icon: Trash2,
-    },
   };
 
   const mail = getMailState();
@@ -136,7 +130,7 @@
   const startAction = $derived(todoSwipeAction("start", swipeRow));
   const endAction = $derived(todoSwipeAction("end", swipeRow));
   // Under a slid-off row stays the move it was let go with until it snaps back: the action
-  // changes the todo at once (Done would turn the move under it into Delete). A long press
+  // changes the todo at once (Done would turn the move under it into Restore). A long press
   // anywhere on it, but in the open editor (the browser's text selection there), opens the dot's
   // menu, the finger sliding to a wedge from where it is.
   const swipe = new RowSwipe<TodoSwipeAction>(
@@ -325,9 +319,6 @@
         break;
       case "done":
         mail.toggleTodoDone(todo.id);
-        break;
-      case "delete":
-        mail.deleteTodos([todo.id]);
         break;
     }
   }

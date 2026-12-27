@@ -1,5 +1,5 @@
 {
-  "_doc": "Row swipes (shared/src/swipe.ts, Android :core Swipe.kt). `threads`: threadSwipeAction for each side of `row` {status, inInbox, spamOrTrash, inSnoozedView}; `expect` {start (rightward), end (leftward)} is the action or null where that direction doesn't move. A pin doesn't change a swipe. `todos`: todoSwipeAction for each side of `row` {done, snoozed}; a pin doesn't change it. Neither looks at a selection: while rows are selected, a swipe acts on its own row only. `commit`: committedSide(dx, width, velocity), velocity in dp (CSS px) per second, rightward positive. `progress`: swipeProgress(dx, width). `bundles`: bundleSwipeAction for each side of a bundle's row that is `open` or closed, and bundleSwipeLabel for each action with `threads`, its thread count as bundleCounts writes it.",
+  "_doc": "Row swipes (shared/src/swipe.ts, Android :core Swipe.kt). `threads`: threadSwipeAction for each side of `row` {status, inInbox, spamOrTrash, inSnoozedView}; `expect` {start (rightward), end (leftward)} is the action or null where that direction doesn't move. A pin doesn't change a swipe. `todos`: todoSwipeAction for each side of `row` {done, snoozed}, by the todo's own state wherever it is listed (search lists every state); a pin doesn't change it. Neither looks at a selection: while rows are selected, a swipe acts on its own row only. `commit`: committedSide(dx, width, velocity), velocity in dp (CSS px) per second, rightward positive. `progress`: swipeProgress(dx, width). `bundles`: bundleSwipeAction for each side of a bundle's row that is `open` or closed, and bundleSwipeLabel for each action with `threads`, its thread count as bundleCounts writes it.",
   "threads": [
     {
       "name": "inbox thread",
@@ -64,14 +64,14 @@
       "expect": { "start": "reactivate", "end": "done" }
     },
     {
-      "name": "done todo",
+      "name": "done todo (in Done or in search) goes back to active either way, as a done thread goes back to the inbox; no swipe deletes",
       "row": { "done": true, "snoozed": false },
-      "expect": { "start": "reactivate", "end": "delete" }
+      "expect": { "start": "reactivate", "end": "reactivate" }
     },
     {
       "name": "done todo with a snooze still ahead",
       "row": { "done": true, "snoozed": true },
-      "expect": { "start": "reactivate", "end": "delete" }
+      "expect": { "start": "reactivate", "end": "reactivate" }
     }
   ],
   "commit": [

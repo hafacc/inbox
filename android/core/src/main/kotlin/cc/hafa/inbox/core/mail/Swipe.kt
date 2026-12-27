@@ -92,20 +92,19 @@ enum class TodoSwipeAction {
 
     /** mark it done */
     DONE,
-
-    /** delete a done todo */
-    DELETE,
 }
 
 /**
- * What a swipe toward [side] on a todo does.
+ * what a swipe toward [side] on a todo does, by the todo's own state wherever it is listed (search
+ * lists every state together), as [threadSwipeAction] goes by a thread's.
  *
- * Rightward snoozes, or makes a done or snoozed todo active; leftward marks it done, or deletes a
- * done one. While rows are selected it acts on this todo alone, as it does otherwise.
+ * Rightward snoozes, or makes a done or snoozed todo active; leftward marks it done, or makes a
+ * done one active again, as a done thread's moves it back to the inbox. No swipe deletes. While
+ * rows are selected it acts on this todo alone, as it does otherwise.
  */
 fun todoSwipeAction(side: SwipeSide, done: Boolean, snoozed: Boolean): TodoSwipeAction = when {
     side == SwipeSide.START -> if (done || snoozed) TodoSwipeAction.REACTIVATE else TodoSwipeAction.SNOOZE
-    else -> if (done) TodoSwipeAction.DELETE else TodoSwipeAction.DONE
+    else -> if (done) TodoSwipeAction.REACTIVATE else TodoSwipeAction.DONE
 }
 
 /** What a swipe on a bundle's row does. */

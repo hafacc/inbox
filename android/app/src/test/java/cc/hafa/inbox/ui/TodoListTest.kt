@@ -252,6 +252,22 @@ class TodoListTest {
     }
 
     @Test
+    fun aDoneTodoInSearchSwipesBackToActiveNeverDeleted() {
+        val todos = listOf(todo("a", "Pay rent", state = TodoState.DONE), todo("b", "Water plants", minutesAgo = 5))
+        val search = View.Search("rent")
+        val sections = listOf(SectionModel("results", "Results", listOf(TodoEntry(todos[0]), TodoEntry(todos[1])), canDoneAll = false))
+        val model = MailModel(email = "me@example.com", now = now, view = search, todosOn = true, todos = todos, lists = mapOf(search.key to LoadedList(loaded = true)))
+        compose.setContent {
+            ThreadList(model.listing(sections), rowActions, PaddingValues(), todos = TodoSnapshot(enabled = true, loaded = true, todos = todos, placed = todos), todoActions = todoActions)
+        }
+        compose.onNodeWithText("Pay rent").performTouchInput { swipeLeft(startX = right - 10f, endX = left) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Water plants").performTouchInput { swipeLeft(startX = right - 10f, endX = left) }
+        compose.waitForIdle()
+        assertEquals(listOf("done:a", "done:b"), calls)
+    }
+
+    @Test
     fun aTodoBeingEditedCanBeSwipedDone() {
         editing("a", listOf(todo("a", "Pay rent")))
         compose.onNodeWithContentDescription("Todo").performTouchInput { swipeLeft(startX = right - 10f, endX = left) }

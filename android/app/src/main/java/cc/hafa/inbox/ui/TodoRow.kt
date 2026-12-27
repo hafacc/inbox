@@ -30,7 +30,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -159,7 +158,6 @@ private enum class TodoSwipe(val label: String, val icon: ImageVector) {
     SNOOZE("Snooze", Icons.Rounded.Schedule),
     RESTORE("Restore", Icons.AutoMirrored.Rounded.Undo),
     DONE("Done", Icons.Rounded.Check),
-    DELETE("Delete", Icons.Rounded.Delete),
 }
 
 @Composable
@@ -169,7 +167,6 @@ private fun todoSwipeLook(swipe: TodoSwipe): SwipeLook {
         TodoSwipe.SNOOZE -> SwipeLook(colors.tertiaryContainer, colors.onTertiaryContainer, colors.tertiary, colors.onTertiary, swipe.icon, swipe.label)
         TodoSwipe.RESTORE -> SwipeLook(colors.primaryContainer, colors.onPrimaryContainer, colors.primary, colors.onPrimary, swipe.icon, swipe.label)
         TodoSwipe.DONE -> SwipeLook(paper.doneSoft, paper.done, paper.done, colors.onSecondary, swipe.icon, swipe.label)
-        TodoSwipe.DELETE -> SwipeLook(colors.errorContainer, colors.onErrorContainer, colors.error, colors.onError, swipe.icon, swipe.label)
     }
 }
 
@@ -177,14 +174,13 @@ private fun todoSwipe(action: TodoSwipeAction): TodoSwipe = when (action) {
     TodoSwipeAction.SNOOZE -> TodoSwipe.SNOOZE
     TodoSwipeAction.REACTIVATE -> TodoSwipe.RESTORE
     TodoSwipeAction.DONE -> TodoSwipe.DONE
-    TodoSwipeAction.DELETE -> TodoSwipe.DELETE
 }
 
 /**
  * One todo in a list: its select dot (which selects it when given a [selection], or else marks it
  * done; held, it offers Pin and Delete for this todo alone), its styled text (edited in place on a
  * tap), its repeat and its snooze. A swipe right snoozes (or makes a done or snoozed one active),
- * left marks it done (or deletes a done one), on this todo alone even while rows are selected. A
+ * left marks it done (or makes a done one active again), on this todo alone even while rows are selected. A
  * long press anywhere on the row opens the dot's hold menu, as holding the dot does; [selection]'s
  * select, run by the dot, joins the list's selection, and a selected row is tinted, with a bar down
  * its left edge.
@@ -215,11 +211,10 @@ internal fun TodoRow(
             TodoSwipe.SNOOZE -> acting.snooze(todo.id)
             TodoSwipe.RESTORE -> if (done) acting.toggleDone(todo.id) else acting.wake(todo.id)
             TodoSwipe.DONE -> acting.toggleDone(todo.id)
-            TodoSwipe.DELETE -> acting.delete(todo.id)
         }
     }
     // The moves a swipe let go with stay under the row until it settles: the action changes the todo at once (Done would
-    // turn the move under it into Delete).
+    // turn the move under it into Restore).
     SwipeFrame(
         under = right to left,
         startEnabled = true,
@@ -344,7 +339,7 @@ private fun TodoRowBody(
                     CustomAccessibilityAction("Delete") {
                         actions.delete(todo.id)
                         true
-                    }.takeIf { !done },
+                    },
                 ) + linkActions
             }
             .padding(start = 14.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
