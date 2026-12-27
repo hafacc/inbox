@@ -113,9 +113,8 @@
     const names = (people: readonly Person[]) =>
       people.map((person) => displayName(person, mail.email)).join(", ");
     const bcc = message.headers?.bcc ?? [];
-    const sentTo =
-      names([...message.to, ...(message.headers?.cc ?? [])]) ||
-      "undisclosed recipients";
+    // `message.to` already holds To and Cc together.
+    const sentTo = names(message.to) || "undisclosed recipients";
     return bcc.length > 0 ? `to ${sentTo}, bcc: ${names(bcc)}` : `to ${sentTo}`;
   });
 </script>

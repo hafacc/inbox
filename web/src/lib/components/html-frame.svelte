@@ -119,6 +119,57 @@
     }
   }
 
+  /**
+   * on a phone, scale mail still wider than the frame after `fitWidth` (widths only a style sheet
+   * sets, wide images in fixed cells) down to fit it, as a phone browser opens a wide page; a pinch
+   * zooms it back in. Elsewhere the mail keeps its size and scrolls sideways.
+   */
+  function fitScale(document: Document, phone: boolean): void {
+    const body = document.body;
+    if (!body) return;
+    body.style.removeProperty("zoom");
+    const width = document.documentElement.clientWidth;
+    if (!phone || width === 0 || body.scrollWidth <= width) return;
+    body.style.setProperty("zoom", String(width / body.scrollWidth));
+  }
+
+  /** size the frame to its document's body, scaled by the body's own zoom. */
+  function measure(): void {
+    const document = frame?.contentDocument;
+    const body = document?.body;
+    const view = document?.defaultView;
+    if (!body || !view) return;
+    // the box is in the frame's pixels; the scroll height and margin are the body's own, before
+    // `fitScale`'s zoom. The box alone won't do: the root's scroll height never drops below the
+    // frame's, so the frame could grow but not shrink.
+    const zoom = Number(body.style.zoom) || 1;
+    const box = body.getBoundingClientRect();
+    const margin = Number.parseFloat(view.getComputedStyle(body).marginBottom);
+    height = Math.ceil(
+      Math.max(
+        box.bottom + (margin || 0) * zoom,
+        box.top + body.scrollHeight * zoom,
+      ),
+    );
+    if (!measured) requestAnimationFrame(() => (measured = true));
+  }
+
+  /**
+   * fit the document set up last to the frame again, then size the frame: its content can grow
+   * wider after it opened (an image or font that loads late) and the frame narrower or wider (a turn
+   * of the phone, a resized window).
+   */
+  function refit(): void {
+    const document = frame?.contentDocument;
+    if (document && document === prepared) {
+      // measured at its own size: widths read under the last zoom would come out shrunk.
+      document.body?.style.removeProperty("zoom");
+      fitWidth(document);
+      fitScale(document, phoneWidth.current);
+    }
+    measure();
+  }
+
   // Each srcdoc's document is set up once, as soon as it is parsed: its load waits for every image,
   // so each frame until then looks for it, and the load event sets it up at the latest.
   $effect(() => {
@@ -126,22 +177,6 @@
     void srcdoc;
     if (!element) return;
     let observer: ResizeObserver | null = null;
-    const measure = () => {
-      const document = element.contentDocument;
-      const body = document?.body;
-      const view = document?.defaultView;
-      if (!body || !view) return;
-      // The body's own box, not the root's scroll height: that never drops below the frame's
-      // height, so the frame could grow but not shrink.
-      const box = body.getBoundingClientRect();
-      const margin = Number.parseFloat(
-        view.getComputedStyle(body).marginBottom,
-      );
-      height = Math.ceil(
-        Math.max(box.bottom + (margin || 0), box.top + body.scrollHeight),
-      );
-      if (!measured) requestAnimationFrame(() => (measured = true));
-    };
     // Keys pressed in the frame go to the app's shortcuts, as if pressed on the frame itself.
     const forwardKey = (event: KeyboardEvent) => {
       if (isEditableTarget(event.target)) return;
@@ -171,15 +206,20 @@
       openMark("frame parsed");
       const preparing = performance.now();
       fitWidth(document);
+      document.documentElement.toggleAttribute(
+        "data-phone",
+        phoneWidth.current,
+      );
+      fitScale(document, phoneWidth.current);
       designed = hasOwnBackground(document);
       if (designed) delete document.documentElement.dataset.plain;
       else document.documentElement.dataset.plain = "";
       measure();
       openMark("frame fitted and sized", performance.now() - preparing);
       observer?.disconnect();
-      document.addEventListener("error", measure, true);
-      // Late images and fonts change the height without resizing the body's box first.
-      document.addEventListener("load", measure, true);
+      document.addEventListener("error", refit, true);
+      // late images and fonts change the size without resizing the body's box first.
+      document.addEventListener("load", refit, true);
       document.addEventListener("keydown", forwardKey);
       // Touches in the frame never reach the page, so the open thread hears them from here.
       if (threadTouches) {
@@ -192,8 +232,8 @@
         document.addEventListener("touchend", threadTouches.end);
         document.addEventListener("touchcancel", threadTouches.end);
       }
-      void document.fonts?.ready.then(measure);
-      observer = new ResizeObserver(measure);
+      void document.fonts?.ready.then(refit);
+      observer = new ResizeObserver(refit);
       observer.observe(document.documentElement);
       if (document.body) observer.observe(document.body);
     };
@@ -224,9 +264,13 @@
     };
   });
 
-  // On a phone designed mail drops its side padding, which needs no new document.
+  // on a phone designed mail drops its side padding and wide mail is scaled to fit, which need no
+  // new document.
   $effect(() => {
-    prepared?.documentElement.toggleAttribute("data-phone", phoneWidth.current);
+    const phone = phoneWidth.current;
+    if (!prepared) return;
+    prepared.documentElement.toggleAttribute("data-phone", phone);
+    refit();
   });
 </script>
 
