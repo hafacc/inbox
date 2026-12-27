@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
@@ -205,6 +206,15 @@ private enum class Page(val depth: Int, val view: String?) {
     FILTER_EDITOR(3, "settings:filters"),
     ENCRYPTION(2, "settings:encryption"),
     LABELS(2, "settings:labels"),
+    ;
+
+    /** what the page does while the More sheet grows into Settings. */
+    val growthPart: GrowthPart?
+        get() = when (this) {
+            SETTINGS -> GrowthPart.PAGE
+            MAIL -> GrowthPart.UNDER
+            else -> null
+        }
 }
 
 /** The views shown, oldest first, by key, as last drawn (see [viewsAfter]). */
@@ -219,8 +229,12 @@ private class ViewTrail(var views: List<String> = emptyList()) {
 private fun pageFor(view: String?): Page = Page.entries.firstOrNull { it.view != null && it.view == view } ?: Page.MAIL
 
 // Deeper pages slide in from the right and back out to it; pages side by side (mail and Outbox) fade,
-// rising a little. The system's animation scale shortens or skips both.
-private fun pageTransition(from: Page, to: Page): ContentTransform = when {
+// rising a little; Settings picked in the More sheet grows out of it ([growing]). The system's animation scale
+// shortens or skips each.
+private fun pageTransition(from: Page, to: Page, growing: Boolean): ContentTransform = when {
+    to == Page.SETTINGS && from == Page.MAIL && growing ->
+        // settings grows out of the More sheet (growFromSheet) over the list, which stays until it is covered.
+        EnterTransition.None togetherWith fadeOut(tween(durationMillis = 1, delayMillis = GROW_MS))
     to.depth > from.depth ->
         slideInHorizontally(tween(SCREEN_IN_MS, easing = OpenEasing)) { it } togetherWith
             (slideOutHorizontally(tween(SCREEN_IN_MS, easing = OpenEasing)) { -it / 4 } + fadeOut(tween(SCREEN_IN_MS)))
@@ -265,6 +279,8 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     val failedPhotos by sending.contacts.failedPhotos.collectAsStateWithLifecycle()
     val photos = remember(photoUrls, failedPhotos) { ContactPhotos(photoUrls, failedPhotos, sending.contacts::photoFailed) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
+    // the More sheet growing into Settings, until it has.
+    var settingsGrowth by remember { mutableStateOf<SheetGrowth?>(null) }
     // Each view keeps its own scroll position while a thread is open and across rotation.
     val listStates = rememberSaveableStateHolder()
     // A tap on the current view's tab scrolls the list shown back to its top.
@@ -565,13 +581,24 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                 val threadPadding = PaddingValues(top = 4.dp, bottom = navigationBottom + THREAD_END_CLEAR)
                 // Lists scroll clear of the view bar and the round buttons over it: Compose alone, or New todo stacked over it.
                 val buttonsPadding = PaddingValues(bottom = navigationBottom + LIST_END_CLEAR + if (todos.enabled) SMALL_CORNER_BUTTON else 0.dp)
-                Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                    LaunchedEffect(page) { pages.animateTo(page) }
-                    rememberTransition(pages, label = "page").AnimatedContent(
-                        transitionSpec = { pageTransition(initialState, targetState) },
+                val pageMotion = rememberTransition(pages, label = "page")
+                val growthMotion = rememberGrowthMotion(pageMotion, Page.SETTINGS)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // the scrim over the status bar lifts with the one over the list.
+                        .sheetGrowth(settingsGrowth.takeIf { pages.currentState == Page.MAIL }, GrowthPart.STATUS_BAR, growthMotion)
+                        .statusBarsPadding(),
+                ) {
+                    LaunchedEffect(page) {
+                        pages.animateTo(page)
+                        settingsGrowth = null
+                    }
+                    pageMotion.AnimatedContent(
+                        transitionSpec = { pageTransition(initialState, targetState, settingsGrowth != null) },
                         modifier = Modifier.fillMaxSize(),
                     ) { shown ->
-                        Column(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize().sheetGrowth(settingsGrowth, shown.growthPart, growthMotion)) {
                             when (shown) {
                                 Page.SETTINGS -> SettingsScreen(
                                     sending = sending,
@@ -900,7 +927,11 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                 onFocus = focusStore::set,
                 onView = { view -> showView(view.key) },
                 onOutbox = { showView(OUTBOX_VIEW) },
-                onSettings = { page = Page.SETTINGS },
+                onSettings = { grown ->
+                    settingsGrowth = grown
+                    moreOpen = false
+                    page = Page.SETTINGS
+                },
                 onSignOut = ::askSignOut,
                 onDismiss = { moreOpen = false },
             )

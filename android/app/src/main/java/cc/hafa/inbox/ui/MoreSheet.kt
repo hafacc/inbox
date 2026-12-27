@@ -30,11 +30,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -45,11 +58,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.hafa.inbox.core.mail.MailModel
+import cc.hafa.inbox.core.runSuspendCatching
 import cc.hafa.inbox.core.mail.Mailbox
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.View
 import cc.hafa.inbox.ui.theme.paper
 import cc.hafa.inbox.ui.theme.rowHighlight
+import kotlinx.coroutines.launch
 
 /** The Outbox's place in the More sheet: how many sends wait, and how many of them failed. */
 internal data class OutboxCount(
@@ -66,9 +81,10 @@ internal const val OUTBOX_VIEW = "outbox"
  * The views and settings the view bar has no tab for, opened by its More tab: Sent, Drafts, the
  * Outbox ([outbox], while it is listed) and Spam, then the labels shown in the menu, the Focus
  * switch, Settings (with the problem dot when [settingsAlert]) and the account with Sign out. The
- * view shown, by key ([shownView]), is marked. Picking a view, Settings or Sign out slides the
- * sheet away and runs [onView], [onOutbox], [onSettings] or [onSignOut]; the Focus switch flips
- * in place.
+ * view shown, by key ([shownView]), is marked. Picking a view or Sign out slides the sheet away
+ * and runs [onView], [onOutbox] or [onSignOut]; the Focus switch flips in place. Settings instead
+ * hands [onSettings] where the sheet sits and pictures of it, for the sheet to grow into the
+ * Settings page ([growFromSheet]); that takes the sheet away at once, without sliding.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,25 +97,51 @@ internal fun MoreSheet(
     onFocus: (Boolean) -> Unit,
     onView: (View) -> Unit,
     onOutbox: () -> Unit,
-    onSettings: () -> Unit,
+    onSettings: (SheetGrowth) -> Unit,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val close = rememberSheetCloser(sheetState, onDismiss)
+    val handle = remember { SheetPart() }
+    val content = remember { SheetPart() }
+    // rows do nothing once Settings is picked and the sheet is about to grow into it.
     val pick: (() -> Unit) -> Unit = { action ->
-        if (!close.closing) {
+        if (!close.closing && !content.growing) {
             close()
             action()
         }
     }
+    val scope = rememberCoroutineScope()
+    // back, a scrim tap or a drag while the pictures for the growth are taken calls off Settings.
+    var dismissed by remember { mutableStateOf(false) }
+    val dismiss = {
+        dismissed = true
+        onDismiss()
+    }
+    handle.layer = rememberGraphicsLayer()
+    content.layer = rememberGraphicsLayer()
+    val growIntoSettings: () -> Unit = {
+        if (!close.closing && !content.growing) {
+            content.growing = true
+            scope.launch {
+                // the handle is the first thing on the surface, so its top is the surface's.
+                val bounds = Rect(content.topLeft.x, handle.topLeft.y, content.topLeft.x + content.width, content.topLeft.y + content.height)
+                // without a picture the surface still grows, only with nothing on it to fade.
+                val pieces = listOf(handle, content).mapNotNull { part ->
+                    part.layer?.let { layer -> runSuspendCatching { SheetPiece(part.topLeft, layer.toImageBitmap()) }.getOrNull() }
+                }
+                if (!dismissed) onSettings(SheetGrowth(bounds, pieces))
+            }
+        }
+    }
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         sheetState = sheetState,
         containerColor = paper.card,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = { Box(modifier = Modifier.recordInto(handle)) { BottomSheetDefaults.DragHandle() } },
     ) {
-        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().recordInto(content).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             SheetHeading("More views")
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 for (box in listOf(Mailbox.SENT, Mailbox.DRAFTS)) {
@@ -155,7 +197,7 @@ internal fun MoreSheet(
             SwitchRow(
                 title = "Focus",
                 checked = focusOn,
-                onChange = onFocus,
+                onChange = { if (!content.growing) onFocus(it) },
                 detail = "Only pinned mail and todos in the inbox",
                 icon = Icons.Outlined.CenterFocusStrong,
                 minHeight = 56.dp,
@@ -175,7 +217,7 @@ internal fun MoreSheet(
                         )
                     }
                 },
-                onClick = { pick(onSettings) },
+                onClick = growIntoSettings,
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -197,6 +239,33 @@ internal fun MoreSheet(
         }
     }
 }
+
+/** where a part of the sheet sits on the screen, in pixels, and the layer its drawing is kept in. */
+private class SheetPart {
+    var topLeft = Offset.Zero
+    var width = 0f
+    var height = 0f
+    var layer: GraphicsLayer? = null
+    // whether Settings was picked, so a second tap does nothing.
+    var growing = false
+}
+
+// keeps where the part sits and what it draws, so the sheet can grow from that picture.
+private fun Modifier.recordInto(part: SheetPart): Modifier = this
+    .onGloballyPositioned { coordinates ->
+        part.topLeft = coordinates.positionOnScreen()
+        part.width = coordinates.size.width.toFloat()
+        part.height = coordinates.size.height.toFloat()
+    }
+    .drawWithContent {
+        val layer = part.layer
+        if (layer == null) {
+            drawContent()
+        } else {
+            layer.record { this@drawWithContent.drawContent() }
+            drawLayer(layer)
+        }
+    }
 
 /** A group's small heading in the sheet. */
 @Composable
