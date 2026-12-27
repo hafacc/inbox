@@ -76,7 +76,7 @@ class ComposeSession(
     var subject by mutableStateOf(initial.subject)
 
     /** body, rich text held as markdown; the caret starts at its top, above a forward's quote */
-    val body = RichBody(initial.markdown)
+    val body = RichBody(initial.markdown, images = true)
 
     /** attachments and inline images */
     val files = mutableStateListOf<DraftFile>().apply { addAll(initial.files) }

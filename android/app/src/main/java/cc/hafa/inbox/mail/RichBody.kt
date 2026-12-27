@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import cc.hafa.inbox.core.compose.ImagePiece
 import cc.hafa.inbox.core.compose.LinkMode
 import cc.hafa.inbox.core.compose.LinkRequest
 import cc.hafa.inbox.core.compose.RichBlock
@@ -30,6 +31,7 @@ import cc.hafa.inbox.core.compose.saveLink
 import cc.hafa.inbox.core.mail.finishedWebLink
 import cc.hafa.inbox.core.compose.SPACE
 import cc.hafa.inbox.core.compose.markdownToRich
+import cc.hafa.inbox.core.compose.imagePieces
 import cc.hafa.inbox.core.compose.normalizeRuns
 import cc.hafa.inbox.core.compose.richToHtml
 import cc.hafa.inbox.core.compose.richToMarkdown
@@ -133,8 +135,32 @@ private fun RichTextSpanMark.isInlineCode() =
 @OptIn(ExperimentalRichTextApi::class)
 private fun RichTextBlock.isPlain() = type == RichTextBlockType.Paragraph && textIndent == null && headingLevel == 0
 
+// an inline image is one character of the editor's document (and another of its text), drawn as the image.
+private const val IMAGE_CHARACTER = '\uFFFC'
+private const val IMAGE_IN_TEXT = '\uFFFD'
+
+// the size an image takes until its bytes are read; the editor then sizes it as the image, no wider than the field.
+private val IMAGE_WIDTH = 120.sp
+private val IMAGE_HEIGHT = 90.sp
+
 @OptIn(ExperimentalRichTextApi::class)
-private fun runsOf(block: RichTextBlock): List<RichRun> {
+private fun imageMark(at: Int, alt: String, contentId: String) =
+    RichTextSpanMark.Image(at..at, "cid:$contentId", IMAGE_WIDTH, IMAGE_HEIGHT, alt)
+
+// an image as markdown: only a `cid:` image (this message's own part) is kept; one pasted from the web is left out.
+@OptIn(ExperimentalRichTextApi::class)
+private fun imageMarkdownOf(image: RichTextSpanMark.Image): String =
+    if (image.url.startsWith("cid:", ignoreCase = true)) {
+        val alt = image.description.orEmpty().filterNot { it == '[' || it == ']' || it == '\\' || it == '\n' }
+        "![$alt](cid:${image.url.substring("cid:".length)})"
+    } else {
+        ""
+    }
+
+// a line's runs: with [images], an image as its markdown, as the message holds it; without, as
+// its one character, so offsets match the editor's.
+@OptIn(ExperimentalRichTextApi::class)
+private fun runsOf(block: RichTextBlock, images: Boolean = true): List<RichRun> {
     val cuts = sortedSetOf(0, block.text.length)
     for (mark in block.spans) {
         cuts += mark.range.first
@@ -144,6 +170,7 @@ private fun runsOf(block: RichTextBlock): List<RichRun> {
     return normalizeRuns(
         bounds.zipWithNext { start, end ->
             val covering = block.spans.filter { start >= it.range.first && end - 1 <= it.range.last }
+            val image = covering.firstNotNullOfOrNull { it as? RichTextSpanMark.Image }
             val marks = covering.mapNotNull { mark ->
                 when (mark) {
                     is RichTextSpanMark.Bold -> RichMark.BOLD
@@ -155,7 +182,7 @@ private fun runsOf(block: RichTextBlock): List<RichRun> {
                 }
             }
             val href = covering.firstNotNullOfOrNull { (it as? RichTextSpanMark.Link)?.url }
-            RichRun(block.text.substring(start, end), marks, href)
+            RichRun(if (images && image != null) imageMarkdownOf(image) else block.text.substring(start, end), marks, href)
         },
     )
 }
@@ -218,6 +245,45 @@ private fun marksOf(runs: List<RichRun>): List<RichTextSpanMark> {
     return marks
 }
 
+// a line's text and marks with each inline image in its runs (outside code) as an image.
+@OptIn(ExperimentalRichTextApi::class)
+private fun lineWithImages(runs: List<RichRun>): Pair<String, List<RichTextSpanMark>> {
+    val shown = mutableListOf<RichRun>()
+    val images = mutableListOf<RichTextSpanMark>()
+    for (run in runs) {
+        if (RichMark.CODE in run.marks) {
+            shown += run
+        } else {
+            for (piece in imagePieces(run.text)) {
+                when (piece) {
+                    is ImagePiece.Words -> shown += run.copy(text = piece.text)
+                    is ImagePiece.Image -> {
+                        images += imageMark(shown.sumOf { it.text.length }, piece.alt, piece.contentId)
+                        shown += run.copy(text = IMAGE_CHARACTER.toString())
+                    }
+                }
+            }
+        }
+    }
+    return shown.joinToString("") { it.text } to marksOf(shown) + images
+}
+
+// [block] with its text and marks from [runs] (whose image characters take [images], in order).
+@OptIn(ExperimentalRichTextApi::class)
+private fun withRuns(block: RichTextBlock, runs: List<RichRun>, images: List<RichTextSpanMark.Image>): RichTextBlock {
+    val text = runs.joinToString("") { it.text }
+    return if (block.isCode()) {
+        codeLine(text)
+    } else {
+        val spots = text.indices.filter { text[it] == IMAGE_CHARACTER }
+        block.copy(text = text, spans = marksOf(runs) + spots.zip(images) { at, image -> image.copy(range = at..at) })
+    }
+}
+
+@OptIn(ExperimentalRichTextApi::class)
+private fun RichTextBlock.images(): List<RichTextSpanMark.Image> =
+    spans.filterIsInstance<RichTextSpanMark.Image>().sortedBy { it.range.first }
+
 @OptIn(ExperimentalRichTextApi::class)
 private fun codeLine(text: String) = RichTextBlock(
     text = text,
@@ -225,14 +291,16 @@ private fun codeLine(text: String) = RichTextBlock(
     textIndent = CODE_INDENT,
 )
 
-/** Rich text as the editor's document: a code block is a line apiece. */
+/**
+ * rich text as the editor's document: a code block is a line apiece, and with [images] an inline
+ * image (`![alt](cid:id)` outside code) is the image rather than its markdown.
+ */
 @OptIn(ExperimentalRichTextApi::class)
-fun richToDocument(blocks: List<RichBlock>): RichTextDocument {
+fun richToDocument(blocks: List<RichBlock>, images: Boolean = false): RichTextDocument {
     val out = mutableListOf<RichTextBlock>()
     var expected = 1
     for (block in blocks) {
-        val text = block.runs.joinToString("") { it.text }
-        val marks = marksOf(block.runs)
+        val (text, marks) = if (images) lineWithImages(block.runs) else block.runs.joinToString("") { it.text } to marksOf(block.runs)
         out += when (block) {
             is RichBlock.Paragraph -> listOf(RichTextBlock(text, spans = marks))
             is RichBlock.Heading -> listOf(RichTextBlock(text, spans = marks, headingLevel = block.level))
@@ -263,10 +331,11 @@ fun htmlToMarkdown(html: String): String =
  *
  * The library turns `- `, `* ` and `1. ` into lists itself; the rest of the web composer's
  * shortcuts run here as each change lands (see [watch]). It starts from [markdown], read as
- * [load] reads it with [bareLinks].
+ * [load] reads it with [bareLinks]. With [images], an inline image (`![alt](cid:id)`) shows as
+ * the image, which the field's image loader draws from the draft's files.
  */
 @OptIn(ExperimentalRichTextApi::class)
-class RichBody(markdown: String, bareLinks: Boolean = false) {
+class RichBody(markdown: String, bareLinks: Boolean = false, private val images: Boolean = false) {
     /** the editor's state */
     val state = RichTextState()
 
@@ -310,7 +379,7 @@ class RichBody(markdown: String, bareLinks: Boolean = false) {
      * are links too.
      */
     fun load(markdown: String, bareLinks: Boolean = false) {
-        state.setRichTextDocument(richToDocument(markdownToRich(markdown, bareLinks)), TextRange(0))
+        state.setRichTextDocument(richToDocument(markdownToRich(markdown, bareLinks), images), TextRange(0))
         record()
     }
 
@@ -342,7 +411,7 @@ class RichBody(markdown: String, bareLinks: Boolean = false) {
     val links: List<BodyLink> by derivedStateOf {
         state.annotatedString
         currentDocument().blocks.flatMapIndexed { index, block ->
-            if (block.isCode()) emptyList() else runLinks(runsOf(block)).map { BodyLink(index, it) }
+            if (block.isCode()) emptyList() else runLinks(runsOf(block, images = false)).map { BodyLink(index, it) }
         }
     }
 
@@ -353,7 +422,7 @@ class RichBody(markdown: String, bareLinks: Boolean = false) {
     fun linkAt(offset: Int, letter: Boolean = false): BodyLink? {
         val (index, inLine) = lineAt(offset)
         val block = currentDocument().blocks.getOrNull(index)?.takeUnless { it.isCode() } ?: return null
-        val runs = runsOf(block)
+        val runs = runsOf(block, images = false)
         val link = if (letter) runLinks(runs).firstOrNull { inLine >= it.start && inLine < it.end } else runLinkAround(runs, inLine)
         return link?.let { BodyLink(index, it, offset - inLine) }
     }
@@ -367,7 +436,7 @@ class RichBody(markdown: String, bareLinks: Boolean = false) {
         val (index, start) = lineAt(selection.min)
         val block = currentDocument().blocks.getOrNull(index)?.takeUnless { it.isCode() } ?: return
         val end = minOf(start + selection.length, block.text.length)
-        linkDialog = BodyLinkRequest(index, linkRequest(runsOf(block), start, end), selection.min - start)
+        linkDialog = BodyLinkRequest(index, linkRequest(runsOf(block, images = false), start, end), selection.min - start)
     }
 
     /** Open the link dialog to edit [link]. */
@@ -394,9 +463,9 @@ class RichBody(markdown: String, bareLinks: Boolean = false) {
     private fun changeLine(index: Int, caret: Int?, change: (List<RichRun>) -> List<RichRun>) {
         val document = currentDocument()
         val block = document.blocks.getOrNull(index)?.takeUnless { it.isCode() } ?: return
-        val runs = change(runsOf(block))
+        val runs = change(runsOf(block, images = false))
         val blocks = document.blocks.toMutableList()
-        blocks[index] = block.copy(text = runs.joinToString("") { it.text }, spans = marksOf(runs))
+        blocks[index] = withRuns(block, runs, block.images())
         val at = (caret ?: state.selection.min).coerceAtLeast(0)
         state.setRichTextDocument(RichTextDocument(blocks), TextRange(at))
         record()
@@ -419,31 +488,53 @@ class RichBody(markdown: String, bareLinks: Boolean = false) {
     /** Toggle italic on the selection, or for what is typed next. */
     fun toggleItalic() = state.toggleSpanStyle(ITALIC)
 
-    /** Insert [line] of markdown text, such as an image reference, as a line of its own at the caret. */
-    fun insertLine(line: String) {
-        val lead = if (caretLine().second.isEmpty()) "" else "\n"
-        state.addTextAfterSelection("$lead$line\n")
+    /**
+     * put inline images in at the caret, a line apiece, given as each one's alt text and
+     * Content-ID: the caret's line is split there, and the caret goes to the start of what
+     * followed it.
+     */
+    fun insertImages(added: List<Pair<String, String>>) {
+        if (added.isEmpty()) return
+        val text = state.annotatedString.text
+        val caret = state.selection.min.coerceIn(0, text.length)
+        val imagesBefore = text.substring(0, caret).count { it == IMAGE_IN_TEXT }
+        val document = currentDocument()
+        val (index, inLine) = lineAt(caret)
+        val blocks = document.blocks.toMutableList()
+        val lines = added.map { (alt, contentId) -> RichTextBlock(IMAGE_CHARACTER.toString(), spans = listOf(imageMark(0, alt, contentId))) }
+        val block = blocks.getOrNull(index)
+        if (block == null) {
+            blocks += lines
+            blocks += RichTextBlock("")
+        } else {
+            val runs = runsOf(block, images = false)
+            val split = inLine.coerceIn(0, block.text.length)
+            val images = block.images()
+            val headCount = block.text.substring(0, split).count { it == IMAGE_CHARACTER }
+            val head = withRuns(block, cut(runs, 0, split), images.take(headCount))
+            // nothing after the caret leaves a plain line, not an empty list item or heading.
+            val tail = if (split < block.text.length) withRuns(block, cut(runs, split, block.text.length), images.drop(headCount)) else RichTextBlock("")
+            blocks.removeAt(index)
+            blocks.addAll(index, listOfNotNull(head.takeIf { split > 0 }) + lines + tail)
+        }
+        state.setRichTextDocument(RichTextDocument(blocks), TextRange(caret))
+        val shown = state.annotatedString.text
+        val last = shown.indices.filter { shown[it] == IMAGE_IN_TEXT }.getOrNull(imagesBefore + added.size - 1)
+        state.selection = TextRange(((last ?: (shown.length - 2)) + 2).coerceAtMost(shown.length))
+        record()
     }
 
-    /** Remove every match of [text], and lines left empty by it. */
-    fun removeText(text: Regex) {
-        val blocks = blocks()
-        val kept = blocks.mapNotNull { block ->
-            when (block) {
-                is RichBlock.Code -> block.copy(text = block.text.replace(text, "")).takeIf { it.text.isNotEmpty() || block.text.isEmpty() }
-                else -> {
-                    val runs = block.runs.map { it.copy(text = it.text.replace(text, "")) }
-                    val before = block.runs.sumOf { it.text.length }
-                    val after = runs.sumOf { it.text.length }
-                    if (after == 0 && before > 0) null else block.withRuns(normalizeRuns(runs))
-                }
-            }
+    // the runs between [start] and [end] of a line's text.
+    private fun cut(runs: List<RichRun>, start: Int, end: Int): List<RichRun> {
+        val out = mutableListOf<RichRun>()
+        var offset = 0
+        for (run in runs) {
+            val from = maxOf(start, offset) - offset
+            val to = minOf(end, offset + run.text.length) - offset
+            if (from < to) out += run.copy(text = run.text.substring(from, to))
+            offset += run.text.length
         }
-        if (kept != blocks) {
-            val caret = state.selection.min
-            state.setRichTextDocument(richToDocument(kept), TextRange(caret))
-            record()
-        }
+        return out
     }
 
     /** Run the markdown shortcuts on each change, while the field shows. */
@@ -510,7 +601,7 @@ class RichBody(markdown: String, bareLinks: Boolean = false) {
     private fun linkFinished(index: Int, before: String): Boolean {
         val block = currentDocument().blocks.getOrNull(index)?.takeUnless { it.isCode() } ?: return false
         val found = finishedWebLink(before) ?: return false
-        val runs = runsOf(block)
+        val runs = runsOf(block, images = false)
         var offset = 0
         val taken = runs.any { run ->
             val at = offset
@@ -693,12 +784,3 @@ data class BodyLinkRequest(
     /** where the line starts in the text, to put the caret after the link; null to leave it */
     val lineStart: Int?,
 )
-
-private fun RichBlock.withRuns(runs: List<RichRun>): RichBlock = when (this) {
-    is RichBlock.Paragraph -> copy(runs = runs)
-    is RichBlock.Heading -> copy(runs = runs)
-    is RichBlock.Bullet -> copy(runs = runs)
-    is RichBlock.Ordered -> copy(runs = runs)
-    is RichBlock.Quote -> copy(runs = runs)
-    is RichBlock.Code -> this
-}

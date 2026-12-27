@@ -35,16 +35,11 @@
   import {
     type ComposeImage,
     randomId,
-    referencedImages,
     sendProblem,
   } from "../compose/compose-model";
   import type { Composer } from "../compose/composer.svelte";
   import { encryptionNote, isEncryptingAddress } from "../compose/encrypt-send";
-  import {
-    type FormatCommand,
-    imageMarkdown,
-    withoutImage,
-  } from "../compose/markdown-edit";
+  import { type FormatCommand, imageMarkdown } from "../compose/markdown-edit";
   import {
     blockedText,
     failureView,
@@ -59,6 +54,14 @@
   import FromPicker from "./from-picker.svelte";
   import HtmlFrame from "./html-frame.svelte";
   import { iconButton } from "./icon-button";
+  import {
+    menuIcon,
+    menuItem,
+    menuPanel,
+    menuSide,
+    moveMenuFocus,
+  } from "./menu";
+  import MenuSheet from "./menu-sheet.svelte";
   import { phoneWidth } from "./phone";
   import QuoteToggle from "./quote-toggle.svelte";
   import RecipientField from "./recipient-field.svelte";
@@ -85,6 +88,10 @@
   let imagePicker = $state<HTMLInputElement>();
   let filePicker = $state<HTMLInputElement>();
   let menuOpen = $state(false);
+  let photoMenuOpen = $state(false);
+  let photoMenu = $state<HTMLElement>();
+  // whether the photos being picked go in the message (else they're attached).
+  let photosInline = true;
   let minimized = $state(false);
   // A new message takes the whole screen at phone width, where Back closes it.
   const fullScreen = $derived(variant === "floating" && phoneWidth.current);
@@ -153,9 +160,6 @@
   );
   // Object URLs of the inline images, made and freed with the images they show.
   let imageUrls = $state.raw<ReadonlyMap<string, string>>(new Map());
-  const shownImages = $derived(
-    referencedImages(composer.markdown, composer.inlineImages),
-  );
   const quotedHtml = $derived(
     composer.quote !== null && quoteOpen
       ? cleanMessageHtml(quoteHtml(composer.quote), imageUrls).html
@@ -400,15 +404,6 @@
   function removeAttachment(id: string) {
     composer.attachments = composer.attachments.filter(
       (file) => file.id !== id,
-    );
-    changed();
-  }
-
-  function removeImage(image: ComposeImage) {
-    composer.markdown = withoutImage(composer.markdown, image.contentId);
-    composer.html = null;
-    composer.inlineImages = composer.inlineImages.filter(
-      (entry) => entry.id !== image.id,
     );
     changed();
   }
@@ -756,6 +751,7 @@
         bind:this={editor}
         bind:value={composer.markdown}
         bind:rendered={composer.html}
+        images={imageUrls}
         readonly={readOnly}
         oninput={changed}
         onkeydown={onEditorKeydown}
@@ -795,31 +791,11 @@
       {/if}
     </div>
 
-    {#if composer.attachments.length > 0 || shownImages.length > 0}
+    {#if composer.attachments.length > 0}
       <fieldset
         disabled={readOnly}
         class="flex-none min-w-0 px-4 py-2 flex flex-wrap gap-2"
       >
-        {#each shownImages as image (image.id)}
-          <span
-            class="h-10 flex items-center gap-2 pl-1 pr-1 rounded-full border border-border text-[13px]"
-          >
-            <img
-              src={imageUrls.get(image.contentId)}
-              alt=""
-              class="w-8 h-8 rounded-full object-cover"
-            >
-            <span class="max-w-40 truncate font-medium">{image.filename}</span>
-            <button
-              type="button"
-              aria-label={`Remove ${image.filename}`}
-              onclick={() => removeImage(image)}
-              class={toolButton}
-            >
-              <X class="w-3.5 h-3.5" />
-            </button>
-          </span>
-        {/each}
         {#each composer.attachments as file (file.id)}
           <span
             class="h-10 flex items-center gap-2 pl-3 pr-1 rounded-full border border-border text-[13px]"
@@ -1064,15 +1040,61 @@
         >
           <LinkIcon class="w-4 h-4" />
         </button>
-        <button
-          type="button"
-          aria-label="Insert image"
-          title="Insert image"
-          onclick={() => imagePicker?.click()}
-          class={toolButton}
-        >
-          <ImageIcon class="w-4 h-4" />
-        </button>
+        <div class="relative">
+          <button
+            type="button"
+            aria-label="Add photos"
+            title="Add photos"
+            aria-haspopup="menu"
+            aria-expanded={photoMenuOpen}
+            onclick={() => {
+              photoMenuOpen = !photoMenuOpen;
+            }}
+            class={toolButton}
+          >
+            <ImageIcon class="w-4 h-4" />
+          </button>
+          {#if photoMenuOpen}
+            <MenuSheet
+              label="Add photos"
+              role="menu"
+              padded
+              prefer="above"
+              onClose={() => {
+                photoMenuOpen = false;
+              }}
+              onKey={(event) => {
+                if (photoMenu) moveMenuFocus(event, photoMenu);
+              }}
+              anchored={(above) => [
+                menuPanel,
+                "absolute z-40 left-0 w-[232px]",
+                menuSide(above),
+              ]}
+            >
+              <div bind:this={photoMenu} class="contents">
+                {#each [
+                  { label: "Insert in message", icon: ImageIcon, inline: true },
+                  { label: "Attach", icon: Paperclip, inline: false },
+                ] as choice (choice.label)}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onclick={() => {
+                      photoMenuOpen = false;
+                      photosInline = choice.inline;
+                      imagePicker?.click();
+                    }}
+                    class={menuItem}
+                  >
+                    <choice.icon class={menuIcon} aria-hidden="true" />
+                    {choice.label}
+                  </button>
+                {/each}
+              </div>
+            </MenuSheet>
+          {/if}
+        </div>
         <button
           type="button"
           aria-label="Attach file"
@@ -1090,7 +1112,7 @@
           hidden
           onchange={(event) => {
             const input = event.currentTarget;
-            void addFiles([...(input.files ?? [])], true);
+            void addFiles([...(input.files ?? [])], photosInline);
             input.value = "";
           }}
         >

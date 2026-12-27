@@ -378,6 +378,21 @@ html.theme-fade *::after {
   max-width: 100%;
   border-radius: 8px;
 }
+/* an inline image in the composer: no wider than the field, a gray box until its bytes are in, ringed while selected. */
+.rich-editor img.inline-image {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  min-width: 48px;
+  min-height: 36px;
+  vertical-align: bottom;
+  border-radius: 8px;
+  background-color: var(--color-surface-muted);
+}
+.rich-editor img.inline-image.ProseMirror-selectednode {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
 
 /* A todo's text, at rest and while edited: latr's markers kept but dimmed, its #tags as chips. */
 /* A todo's first line weighs as a new email's subject does (font-semibold); bold stands out above it. */

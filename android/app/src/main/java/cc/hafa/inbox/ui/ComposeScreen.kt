@@ -109,10 +109,9 @@ import cc.hafa.inbox.core.compose.SIGNATURE_SEPARATOR
 import cc.hafa.inbox.core.compose.addressKey
 import cc.hafa.inbox.core.compose.addressProblem
 import cc.hafa.inbox.core.compose.encodedSize
-import cc.hafa.inbox.core.compose.imageMarkdown
+import cc.hafa.inbox.core.compose.imageAlt
 import cc.hafa.inbox.core.compose.isEmailAddress
 import cc.hafa.inbox.core.compose.quoteText
-import cc.hafa.inbox.core.compose.quotedContentIds
 import cc.hafa.inbox.core.contacts.Contact
 import cc.hafa.inbox.core.contacts.suggestContacts
 import cc.hafa.inbox.core.mail.Person
@@ -361,14 +360,21 @@ fun ComposeScreen(
             }
         }
     }
-    val insertImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    // whether the photos being picked go in the message (else they're attached).
+    var photosInline by rememberSaveable { mutableStateOf(true) }
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val inline = photosInline
         scope.launch {
-            val (name, type) = withContext(Dispatchers.IO) { describeFile(context, uri) }
-            val contentId = sending.newContentId()
-            if (sending.addFile(session, name, type, contentId) { context.contentResolver.openInputStream(uri) } != null) {
-                session.body.insertLine(imageMarkdown(name, contentId))
+            // one at a time, so they go into the message in the order picked.
+            val added = mutableListOf<Pair<String, String>>()
+            for (uri in uris) {
+                val (name, type) = withContext(Dispatchers.IO) { describeFile(context, uri) }
+                val contentId = if (inline) sending.newContentId() else null
+                val file = sending.addFile(session, name, type, contentId) { context.contentResolver.openInputStream(uri) }
+                if (file != null && contentId != null) added += imageAlt(name) to contentId
             }
+            session.body.insertImages(added)
         }
     }
 
@@ -424,9 +430,6 @@ fun ComposeScreen(
                     Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Minimize", tint = paper.text)
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { attach.launch(arrayOf("*/*")) }, enabled = !locked) {
-                    Icon(Icons.Outlined.AttachFile, contentDescription = "Attach file", tint = if (locked) paper.faint else paper.text)
-                }
                 SendButton(
                     onSend = { if (ready()) whenReady("Unlock and send", ::sendNow) },
                     onSchedule = { if (ready()) whenReady("Unlock and schedule") { scheduling = true } },
@@ -509,7 +512,7 @@ fun ComposeScreen(
                             .semantics { contentDescription = "Subject" },
                     )
                 }
-                BodyField(session, locked, focusers.getValue(ComposeField.BODY))
+                BodyField(session, sending, locked, focusers.getValue(ComposeField.BODY))
                 session.signature?.let { signature ->
                     Text(
                         "$SIGNATURE_SEPARATOR\n$signature",
@@ -524,7 +527,15 @@ fun ComposeScreen(
                 FileList(session, sending, locked)
             }
             if (!locked) {
-                FormatRow(session, sending) { insertImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                FormatRow(
+                    session,
+                    sending,
+                    onPhotos = { inline ->
+                        photosInline = inline
+                        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onAttach = { attach.launch(arrayOf("*/*")) },
+                )
             }
         }
         // The app's pill sits under the composer, so what it says while the composer is open shows here.
@@ -572,8 +583,9 @@ fun ComposeScreen(
     }
 }
 
+// the toolbar under the message: formatting, photos (into the message or attached), files, and Discard.
 @Composable
-private fun FormatRow(session: ComposeSession, sending: Sending, onInsertImage: () -> Unit) {
+private fun FormatRow(session: ComposeSession, sending: Sending, onPhotos: (inline: Boolean) -> Unit, onAttach: () -> Unit) {
     Column {
         HorizontalDivider(color = paper.separator)
         Row(
@@ -583,9 +595,39 @@ private fun FormatRow(session: ComposeSession, sending: Sending, onInsertImage: 
             FormatButton(Icons.Outlined.FormatBold, "Bold") { session.body.toggleBold() }
             FormatButton(Icons.Outlined.FormatItalic, "Italic") { session.body.toggleItalic() }
             FormatButton(Icons.Outlined.Link, "Link") { session.body.requestLink() }
-            FormatButton(Icons.Outlined.Image, "Insert image", onInsertImage)
+            PhotoButton(onPhotos)
+            FormatButton(Icons.Outlined.AttachFile, "Attach file", onAttach)
             Spacer(Modifier.weight(1f))
             FormatButton(Icons.Outlined.Delete, "Discard draft") { sending.discard(session) }
+        }
+    }
+}
+
+// the photo button: a small menu asks whether the photos go in the message or are attached.
+@Composable
+private fun PhotoButton(onPhotos: (inline: Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FormatButton(Icons.Outlined.Image, "Add photos") { open = true }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = paper.raised,
+            shape = RoundedCornerShape(22.dp),
+        ) {
+            for ((label, icon, inline) in listOf(
+                Triple("Insert in message", Icons.Outlined.Image, true),
+                Triple("Attach", Icons.Outlined.AttachFile, false),
+            )) {
+                DropdownMenuItem(
+                    leadingIcon = { Icon(icon, contentDescription = null, tint = paper.textSecondary, modifier = Modifier.size(20.dp)) },
+                    text = { Text(label, color = paper.text) },
+                    onClick = {
+                        open = false
+                        onPhotos(inline)
+                    },
+                )
+            }
         }
     }
 }
@@ -721,36 +763,28 @@ private fun LineButton(label: String, onClick: () -> Unit) {
     }
 }
 
-/** The body; on its own so typing redraws only this field. */
+/** the body, its inline images drawn from the draft's files; on its own so typing redraws only this field. */
 @Composable
-private fun BodyField(session: ComposeSession, locked: Boolean, focusRequester: FocusRequester) {
+private fun BodyField(session: ComposeSession, sending: Sending, locked: Boolean, focusRequester: FocusRequester) {
+    val images = remember(session, sending) { DraftImageLoader({ session.files }) { sending.drafts.read(session.localId, it) } }
     RichBodyField(
         session.body,
         readOnly = locked,
         focusRequester = focusRequester,
+        images = images,
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .onFocusChanged { if (it.hasFocus) session.cursorField = ComposeField.BODY },
     )
 }
 
-/** The files the user added, and a note while attachments are still being fetched. */
+/** the attachments, and a note while they are still being fetched; inline images show in the message itself. */
 @Composable
 private fun FileList(session: ComposeSession, sending: Sending, locked: Boolean) {
-    val quotedImages = remember(session.quote) { quotedContentIds(session.quote?.html).toSet() }
-    // The quote's own images go with it unseen; only what the user added is listed.
-    val shown by remember(session, quotedImages) {
-        derivedStateOf {
-            session.files.filter { it.contentId == null || it.contentId !in quotedImages || session.body.markdown.contains("cid:${it.contentId}") }
-        }
-    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
-        for (file in shown) {
+        for (file in session.files.filter { it.contentId == null }) {
             FileCard(file, { sending.drafts.read(session.localId, file) }, removable = !locked) {
                 session.files.remove(file)
-                file.contentId?.let { id ->
-                    session.body.removeText(Regex("""!\[[^\]]*]\(cid:${Regex.escape(id)}\)"""))
-                }
             }
         }
         if (session.fetching > 0) {
@@ -1067,8 +1101,7 @@ private fun FileCard(file: DraftFile, read: () -> ByteArray, removable: Boolean,
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(file.filename, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = paper.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val kind = if (file.contentId != null) "In the message" else file.mimeType.substringAfter('/').uppercase()
-            Text("${formatSize(file.size)} · $kind", style = MaterialTheme.typography.bodySmall, color = paper.textSecondary, maxLines = 1)
+            Text("${formatSize(file.size)} · ${file.mimeType.substringAfter('/').uppercase()}", style = MaterialTheme.typography.bodySmall, color = paper.textSecondary, maxLines = 1)
         }
         IconButton(onClick = onRemove, enabled = removable) {
             Icon(

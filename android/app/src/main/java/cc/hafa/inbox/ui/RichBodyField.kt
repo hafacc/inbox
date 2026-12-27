@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,8 @@ import cc.hafa.inbox.mail.CODE_INDENT
 import cc.hafa.inbox.mail.QUOTE_INDENT
 import cc.hafa.inbox.mail.RichBody
 import cc.hafa.inbox.ui.theme.paper
+import com.mohamedrejeb.richeditor.model.ImageLoader
+import com.mohamedrejeb.richeditor.model.LocalImageLoader
 import com.mohamedrejeb.richeditor.model.TextPaddingValues
 import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 
@@ -63,7 +66,8 @@ private val CODE_CHIP_PADDING = TextPaddingValues(horizontal = 2.sp, vertical = 
  * The composer's body field (and the signature's, named by [label]): rich text, with the quote bar and code background drawn behind its
  * lines. A hold on a link opens a popup menu at the finger with Open, Edit and Remove link (TalkBack lists them
  * among the field's actions), and a tap on one still puts the caret there; Edit and the toolbar's
- * Link button open the link dialog ([RichBody.linkDialog]).
+ * Link button open the link dialog ([RichBody.linkDialog]). Inline images are drawn by [images],
+ * when given.
  */
 @Composable
 fun RichBodyField(
@@ -73,6 +77,25 @@ fun RichBodyField(
     focusRequester: FocusRequester? = null,
     label: String = "Message",
     placeholder: String = label,
+    images: ImageLoader? = null,
+) {
+    if (images == null) {
+        RichBodyEditor(body, readOnly, modifier, focusRequester, label, placeholder)
+    } else {
+        CompositionLocalProvider(LocalImageLoader provides images) {
+            RichBodyEditor(body, readOnly, modifier, focusRequester, label, placeholder)
+        }
+    }
+}
+
+@Composable
+private fun RichBodyEditor(
+    body: RichBody,
+    readOnly: Boolean,
+    modifier: Modifier,
+    focusRequester: FocusRequester?,
+    label: String,
+    placeholder: String,
 ) {
     val colors = paper
     val focus = focusRequester ?: remember { FocusRequester() }

@@ -7,15 +7,24 @@ export function imageMarkdown(filename: string, contentId: string): string {
   return `![${alt}](cid:${contentId})`;
 }
 
-/** The body without its reference to image `contentId`; a line left blank by it goes too. */
-export function withoutImage(markdown: string, contentId: string): string {
-  const escaped = contentId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const reference = new RegExp(`!\\[[^\\]]*\\]\\(cid:${escaped}\\)`, "g");
-  return markdown
-    .split("\n")
-    .flatMap((line) => {
-      const rest = line.replace(reference, "");
-      return rest === line || rest.trim() !== "" ? [rest] : [];
-    })
-    .join("\n");
+const IMAGE_REFERENCE = /!\[([^\]\n]*)\]\(cid:([^\s()]+)\)/gi;
+
+/** a piece of a line of the body: words, or an inline image the editor shows as the image. */
+export type ImagePiece =
+  | { kind: "words"; text: string }
+  | { kind: "image"; alt: string; contentId: string };
+
+/** cut `text` into words and the inline images (`![alt](cid:id)`) among them, in order. */
+export function imagePieces(text: string): ImagePiece[] {
+  const pieces: ImagePiece[] = [];
+  let at = 0;
+  for (const match of text.matchAll(IMAGE_REFERENCE)) {
+    if (match.index > at) {
+      pieces.push({ kind: "words", text: text.slice(at, match.index) });
+    }
+    pieces.push({ kind: "image", alt: match[1]!, contentId: match[2]! });
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) pieces.push({ kind: "words", text: text.slice(at) });
+  return pieces;
 }

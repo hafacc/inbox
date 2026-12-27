@@ -309,6 +309,13 @@
       "text": "[x](javascript:alert(1))",
       "reread": [{"kind": "paragraph", "runs": [{"text": "[x](javascript:alert(1))"}]}],
       "html": "x"
+    },
+    {
+      "name": "an inline image is an image in HTML whatever its marks or link, but its markdown in code",
+      "blocks": [{"kind": "paragraph", "runs": [{"text": "![b](cid:1@inbox)", "marks": ["bold"]}, {"text": " "}, {"text": "![a](cid:2@inbox)", "href": "https://x.test/"}, {"text": " "}, {"text": "![c](cid:3@inbox)", "marks": ["code"]}]}],
+      "text": "*![b](cid:1@inbox)* [![a](cid:2@inbox)](https://x.test/) `![c](cid:3@inbox)`",
+      "reread": [{"kind": "paragraph", "runs": [{"text": "![b](cid:1@inbox)", "marks": ["bold"]}, {"text": " [![a](cid:2@inbox)](https://x.test/) "}, {"text": "![c](cid:3@inbox)", "marks": ["code"]}]}],
+      "html": "<b><img src=\"cid:1@inbox\" alt=\"b\"></b> <a href=\"https://x.test/\"><img src=\"cid:2@inbox\" alt=\"a\"></a> <code>![c](cid:3@inbox)</code>"
     }
   ],
   "typing": [

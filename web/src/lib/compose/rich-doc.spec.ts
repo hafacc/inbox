@@ -183,3 +183,45 @@ test("Backspace right after a web address became a link puts it back as typed", 
     { kind: "paragraph", runs: [{ text: "see example.com " }] },
   ]);
 });
+
+describe("inline images", () => {
+  test("show as image nodes and read back as their markdown", async () => {
+    const { markdownToRich } = await import("@inbox/shared/compose");
+    const markdown =
+      "see ![beach](cid:1@inbox) here\n*![b](cid:2@inbox)*\n`![x](cid:3@inbox)`";
+    const blocks = markdownToRich(markdown);
+    const doc = rich.richToDoc(blocks);
+    const first = doc.content?.[0]?.content ?? [];
+    expect(first.map((node) => node.type)).toEqual([
+      "text",
+      rich.INLINE_IMAGE,
+      "text",
+    ]);
+    expect(first[1]?.attrs).toEqual({ contentId: "1@inbox", alt: "beach" });
+    const editor = newEditor();
+    editor.commands.setContent(doc);
+    const read = rich.docToRich(editor.getJSON());
+    expect(read).toEqual(blocks);
+    expect(richToMarkdown(read)).toBe(markdown);
+    const image = editor.view.dom.querySelector("img.inline-image");
+    expect(image?.getAttribute("data-cid")).toBe("1@inbox");
+    editor.destroy();
+  });
+
+  test("an image draws from the address given for its Content-ID", () => {
+    const element = window.document.createElement("div");
+    window.document.body.append(element);
+    const editor = new editorClass({
+      element,
+      extensions: rich.richExtensions("", (contentId) =>
+        contentId === "1@inbox" ? "blob:picture" : undefined,
+      ),
+      content: rich.richToDoc([
+        { kind: "paragraph", runs: [{ text: "![a](cid:1@inbox)" }] },
+      ]),
+    });
+    const image = editor.view.dom.querySelector("img.inline-image");
+    expect(image?.getAttribute("src")).toBe("blob:picture");
+    editor.destroy();
+  });
+});

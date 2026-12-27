@@ -14,6 +14,7 @@ import {
   type JSONContent,
   markInputRule,
   markPasteRule,
+  Node,
 } from "@tiptap/core";
 import BoldBase from "@tiptap/extension-bold";
 import ItalicBase from "@tiptap/extension-italic";
@@ -21,6 +22,7 @@ import { Placeholder } from "@tiptap/extensions";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
+import { imagePieces } from "./markdown-edit";
 
 // This app's markers: one star for bold (Tiptap's own takes two), underscores alone for italic
 // (Tiptap's takes one star too), by latr's rules as markdownToRich reads them: no letter, digit,
@@ -35,8 +37,14 @@ const UNDERSCORE_PASTE =
   /(?<![\p{L}\p{Nd}\p{M}_`])(_([^_\s](?:[^_]*[^_\s])?)_)(?![\p{L}\p{Nd}\p{M}_`])/gu;
 const WORD_CHARACTER = /^[\p{L}\p{Nd}\p{M}]/u;
 
-/** The composer's editing features: Tiptap's starter kit with this app's bold and italic markers. */
-export function richExtensions(placeholder = ""): AnyExtension[] {
+/**
+ * list the composer's editing features: Tiptap's starter kit with this app's bold and italic markers,
+ * and inline images drawn from `imageSource`'s address for each Content-ID.
+ */
+export function richExtensions(
+  placeholder = "",
+  imageSource: (contentId: string) => string | undefined = () => undefined,
+): AnyExtension[] {
   return [
     StarterKit.configure({
       bold: false,
@@ -56,8 +64,55 @@ export function richExtensions(placeholder = ""): AnyExtension[] {
     italicExtension(),
     markerEnd,
     addressEnd,
+    inlineImage(imageSource),
     Placeholder.configure({ placeholder }),
   ];
+}
+
+/** the editor's name for an inline image: `![alt](cid:contentId)` in the markdown, the image itself in the field. */
+export const INLINE_IMAGE = "inlineImage";
+
+// an inline image, one step of the document like a letter; its picture is drawn from its address.
+function inlineImage(
+  imageSource: (contentId: string) => string | undefined,
+): AnyExtension {
+  return Node.create({
+    name: INLINE_IMAGE,
+    inline: true,
+    group: "inline",
+    atom: true,
+    selectable: true,
+    draggable: false,
+    addAttributes() {
+      return { contentId: { default: "" }, alt: { default: "" } };
+    },
+    // only this field's own images paste back in; an image from elsewhere has no part to send.
+    parseHTML() {
+      return [
+        {
+          tag: "img[data-cid]",
+          getAttrs: (element) => ({
+            contentId: element.getAttribute("data-cid") ?? "",
+            alt: element.getAttribute("alt") ?? "",
+          }),
+        },
+      ];
+    },
+    renderHTML({ node }) {
+      return ["img", { "data-cid": node.attrs.contentId, alt: node.attrs.alt }];
+    },
+    addNodeView() {
+      return ({ node }) => {
+        const image = document.createElement("img");
+        image.dataset.cid = String(node.attrs.contentId);
+        image.alt = String(node.attrs.alt);
+        image.className = "inline-image";
+        const source = imageSource(String(node.attrs.contentId));
+        if (source !== undefined) image.src = source;
+        return { dom: image };
+      };
+    },
+  });
 }
 
 function boldExtension(): AnyExtension {
@@ -182,13 +237,14 @@ const MARK_NAMES: Record<string, RichMark> = {
   code: "code",
 };
 
-// A textblock's inline content as lines of runs; a hard break starts a new line.
+// a textblock's inline content as lines of runs; a hard break starts a new line, and an inline
+// image is its markdown.
 function lines(node: JSONContent): RichRun[][] {
   const out: RichRun[][] = [[]];
   for (const child of node.content ?? []) {
     if (child.type === "hardBreak") {
       out.push([]);
-    } else if (child.type === "text") {
+    } else if (child.type === "text" || child.type === INLINE_IMAGE) {
       const marks: RichMark[] = [];
       let href: string | undefined;
       for (const mark of child.marks ?? []) {
@@ -196,7 +252,11 @@ function lines(node: JSONContent): RichRun[][] {
         if (name !== undefined) marks.push(name);
         else if (mark.type === "link") href = String(mark.attrs?.href ?? "");
       }
-      const run: RichRun = { text: child.text ?? "", marks };
+      const text =
+        child.type === "text"
+          ? (child.text ?? "")
+          : `![${String(child.attrs?.alt ?? "").replace(/[[\]\\\n]/g, "")}](cid:${String(child.attrs?.contentId ?? "")})`;
+      const run: RichRun = { text, marks };
       if (href !== undefined) run.href = href;
       out[out.length - 1]!.push(run);
     }
@@ -277,17 +337,28 @@ export function docToRich(doc: JSONContent): RichBlock[] {
   return blocks;
 }
 
+// runs as the editor's inline content: an inline image outside code is the image.
 function inline(runs: readonly RichRun[]): JSONContent[] {
-  return runs.map((run) => {
+  return runs.flatMap((run) => {
     const marks: JSONContent["marks"] = (run.marks ?? []).map((mark) => ({
       type: mark,
     }));
     if (run.href !== undefined) {
       marks.push({ type: "link", attrs: { href: run.href } });
     }
-    return marks.length > 0
-      ? { type: "text", text: run.text, marks }
-      : { type: "text", text: run.text };
+    const pieces: JSONContent[] = run.marks?.includes("code")
+      ? [{ type: "text", text: run.text }]
+      : imagePieces(run.text).map((piece) =>
+          piece.kind === "words"
+            ? { type: "text", text: piece.text }
+            : {
+                type: INLINE_IMAGE,
+                attrs: { contentId: piece.contentId, alt: piece.alt },
+              },
+        );
+    return pieces.map((piece) =>
+      marks.length > 0 ? { ...piece, marks } : piece,
+    );
   });
 }
 

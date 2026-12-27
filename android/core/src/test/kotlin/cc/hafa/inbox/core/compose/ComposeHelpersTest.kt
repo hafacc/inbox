@@ -36,6 +36,20 @@ class ComposeHelpersTest {
     }
 
     @Test
+    fun `image pieces split words from inline images`() {
+        assertEquals(
+            listOf(
+                ImagePiece.Words("see "),
+                ImagePiece.Image("a", "1@inbox"),
+                ImagePiece.Image("", "2@inbox"),
+                ImagePiece.Words(" and ![no](https://x.example)"),
+            ),
+            imagePieces("see ![a](cid:1@inbox)![](CID:2@inbox) and ![no](https://x.example)"),
+        )
+        assertEquals(emptyList<ImagePiece>(), imagePieces(""))
+    }
+
+    @Test
     fun `contacts match names and addresses, saved before other, skipping added`() {
         val contacts = listOf(
             Contact("otherContacts/1", "", listOf("sam@proton.example.net"), other = true),
