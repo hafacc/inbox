@@ -34,8 +34,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A closed bundle's row swipes as a thread's does, on every thread in it; TalkBack offers the same as actions. An open
- * one's failed next page says why, with Retry.
+ * a closed bundle's row, and an open one's header, swipe as a thread's row does, on every thread in it; TalkBack offers
+ * the same as actions. An open one's failed next page says why, with Retry.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w400dp-h800dp", application = Application::class)
@@ -116,7 +116,8 @@ class BundleSwipeTest {
         compose.setContent { ThreadList(model, actions, PaddingValues()) }
         compose.waitForIdle()
         compose.onNodeWithText("3").assertExists()
-        compose.onNodeWithText("Subject b1 · Buy milk #Label_1 · Subject b2", substring = true).assertExists()
+        // the todo's tag keeps its chip, a thin space each side.
+        compose.onNodeWithText("Subject b1 · Buy milk \u2009#Label_1\u2009 · Subject b2", substring = true).assertExists()
         compose.onNodeWithText("Label_1").performTouchInput { swipeLeft(startX = right - 10f, endX = left) }
         compose.waitForIdle()
         assertEquals(listOf("doneBundle:Label_1:b1, b2"), calls)
@@ -159,11 +160,11 @@ class BundleSwipeTest {
     }
 
     @Test
-    fun anOpenBundlesHeaderDoesNotSwipe() {
+    fun anOpenBundlesHeaderSwipesAsItsClosedRow() {
         show(open = true)
         compose.onNodeWithText("Label_1").performTouchInput { swipeLeft(startX = right - 10f, endX = left) }
         compose.waitForIdle()
-        compose.onNode(customActions("Done all")).assertDoesNotExist()
-        assertEquals(emptyList<String>(), calls.filterNot { it.startsWith("tap:") })
+        compose.onNode(customActions("Done all")).assertExists()
+        assertEquals(listOf("doneBundle:Label_1:b1, b2, b3"), calls.filterNot { it.startsWith("tap:") })
     }
 }

@@ -3,6 +3,7 @@ package cc.hafa.inbox.core.mail
 import cc.hafa.inbox.core.gmail.GmailHistoryRecord
 import cc.hafa.inbox.core.gmail.GmailJson
 import cc.hafa.inbox.core.testing.Fixtures
+import cc.hafa.inbox.core.todo.PlainPiece
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
@@ -15,6 +16,11 @@ import org.junit.Test
 class BundlesFixturesTest {
     @Suppress("UNCHECKED_CAST")
     private fun strings(value: Any?): List<String> = value as List<String>
+
+    private fun piece(value: Any?): PlainPiece {
+        val piece = value as Map<*, *>
+        return PlainPiece(piece["text"] as String, tag = piece["kind"] == "tag")
+    }
 
     @Test
     fun ids() {
@@ -114,7 +120,12 @@ class BundlesFixturesTest {
     @Test
     fun line() {
         for (case in Fixtures.cases(Fixtures.bundles, "line")) {
-            assertEquals(case["name"] as String, case["expect"], bundleLine(strings(case["texts"])))
+            val items = (case["items"] as List<*>).map {
+                val item = it as Map<*, *>
+                BundleLineItem(item["text"] as String, todo = item["kind"] == "todo")
+            }
+            val expected = (case["expect"] as List<*>).map { name -> (name as List<*>).map(::piece) }
+            assertEquals(case["name"] as String, expected, bundleLine(items))
         }
     }
 

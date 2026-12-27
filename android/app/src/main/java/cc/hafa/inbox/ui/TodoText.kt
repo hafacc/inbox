@@ -137,14 +137,7 @@ fun styledTodoText(text: String, baseColor: Color, tagColors: TagColors, linkCol
                         withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) { append(node.text) }
                     }
                 }
-                is StyledNode.Tag -> {
-                    val color = tagColors.of(node.text)
-                    withAnnotation(TAG_ANNOTATION, color.value.toString()) {
-                        append(TAG_PAD)
-                        withStyle(SpanStyle(color = color)) { append(node.text) }
-                        append(TAG_PAD)
-                    }
-                }
+                is StyledNode.Tag -> appendTag(node.text, tagColors.of(node.text))
                 is StyledNode.Span -> {
                     val style = when (node.style) {
                         InlineStyle.Style.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)
@@ -161,6 +154,15 @@ fun styledTodoText(text: String, baseColor: Color, tagColors: TagColors, linkCol
     return buildAnnotatedString {
         addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), 0, firstLineEnd)
         append(styled)
+    }
+}
+
+/** append [tag] in [color] with a thin space each side, marked for [tagChips] to draw its chip behind, as [styledTodoText] draws a tag. */
+internal fun AnnotatedString.Builder.appendTag(tag: String, color: Color) {
+    withAnnotation(TAG_ANNOTATION, color.value.toString()) {
+        append(TAG_PAD)
+        withStyle(SpanStyle(color = color)) { append(tag) }
+        append(TAG_PAD)
     }
 }
 

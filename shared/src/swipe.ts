@@ -110,18 +110,14 @@ export function todoSwipeAction(
 export type BundleSwipeAction = "snooze" | "done";
 
 /**
- * What a swipe on a bundle's row does, or null where it doesn't move.
+ * what a swipe on a bundle's row does.
  *
- * Only a closed bundle swipes, as a thread's row does: rightward snoozes every thread in it,
- * leftward marks them all done (its Done all). An open bundle's header doesn't swipe. While rows
- * are selected it acts on this bundle alone, as a thread's swipe does.
+ * A closed bundle's row and an open bundle's header swipe alike, as a thread's row does: rightward
+ * snoozes every thread and todo in it, leftward marks them all done (its Done all). While rows are
+ * selected it acts on this bundle alone, as a thread's swipe does.
  */
-export function bundleSwipeAction(
-  side: SwipeSide,
-  open: boolean,
-): BundleSwipeAction | null {
-  if (open) return null;
-  else return side === "start" ? "snooze" : "done";
+export function bundleSwipeAction(side: SwipeSide): BundleSwipeAction {
+  return side === "start" ? "snooze" : "done";
 }
 
 /** The name shown under a swiped bundle: its action with how many threads it acts on, as "Done · 14" or "Snooze · 10+". */

@@ -4,6 +4,7 @@ import {
   arrivalBundleLabels,
   type BundleCounts,
   type BundleHistoryRecord,
+  type BundleLineItem,
   type BundleList,
   type BundleSupply,
   bundleCounts,
@@ -25,6 +26,7 @@ import {
   type SweptThread,
   touchedBundles,
 } from "./bundles";
+import type { PlainPiece } from "./todos/styled";
 
 type Fixtures = {
   ids: {
@@ -43,7 +45,7 @@ type Fixtures = {
     expect: string[];
   }[];
   remember: { name: string; bundles: BundleList[]; expect: string[] }[];
-  line: { name: string; texts: string[]; expect: string }[];
+  line: { name: string; items: BundleLineItem[]; expect: PlainPiece[][] }[];
   counts: {
     name: string;
     threads: number;
@@ -157,7 +159,7 @@ describe("bundle fixtures (must match Android)", () => {
   }
   for (const fixture of fixtures.line) {
     test(`bundleLine: ${fixture.name}`, () => {
-      expect(bundleLine(fixture.texts)).toEqual(fixture.expect);
+      expect(bundleLine(fixture.items)).toEqual(fixture.expect);
     });
   }
   for (const fixture of fixtures.counts) {

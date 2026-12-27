@@ -1,6 +1,7 @@
-<!-- @component A label's threads and todos as a bundle: a row like a thread's, which opens in place into a raised card listing them while the rest of the list dims. Closed, on hover or keyboard focus it shows Pin all, Snooze all and Done all as a thread row shows its actions; on touch, a swipe left marks them all done and right snoozes them all; a long press, closed or on the open bundle's header, opens a round menu around the finger with Pin all (Unpin all when everything in it is pinned) and Delete all, placed as a thread's. Open, its header has Pin all and Snooze all (where a pointer hovers) before Done all. -->
+<!-- @component A label's threads and todos as a bundle: a row like a thread's, which opens in place into a raised card listing them while the rest of the list dims. Closed, on hover or keyboard focus it shows Pin all, Snooze all and Done all as a thread row shows its actions; on touch, a swipe left marks them all done and right snoozes them all, on the open bundle's header too; a long press, closed or on the open bundle's header, opens a round menu around the finger with Pin all (Unpin all when everything in it is pinned) and Delete all, placed as a thread's. Open, its header has Pin all and Snooze all (where a pointer hovers) before Done all. -->
 <script lang="ts">
   import {
+    type BundleLineItem,
     bundleCounts,
     bundleLine,
     bundleUnpinsAll,
@@ -13,7 +14,7 @@
     bundleSwipeLabel,
   } from "@inbox/shared/swipe";
   import { formatListDate } from "@inbox/shared/time-format";
-  import { styledPlain, type Todo, todoListDate } from "@inbox/shared/todos";
+  import { type Todo, todoListDate } from "@inbox/shared/todos";
   import Check from "@lucide/svelte/icons/check";
   import CheckCheck from "@lucide/svelte/icons/check-check";
   import Clock from "@lucide/svelte/icons/clock";
@@ -145,10 +146,14 @@
   // In the bundle's own order, newest first, todos among the emails by their time.
   const subjects = $derived(
     bundleLine(
-      bundle.items.map((item) =>
-        item.kind === "thread"
-          ? item.data.thread.subject
-          : styledPlain((mail.todos.get(item.id) ?? item.data).text),
+      bundle.items.map(
+        (item): BundleLineItem =>
+          item.kind === "thread"
+            ? { kind: "subject", text: item.data.thread.subject }
+            : {
+                kind: "todo",
+                text: (mail.todos.get(item.id) ?? item.data).text,
+              },
       ),
     ),
   );
@@ -251,19 +256,19 @@
     if (action === "done") doneAll();
     else mail.openSnoozeMenu(bundle.key);
   }
-  // A closed bundle's row swipes as a thread's does: left marks every thread done, right snoozes
-  // them all. A long press, on the open bundle's header too, opens a round menu around the finger,
+  // A closed bundle's row, and the open bundle's header, swipe as a thread's row does: left marks
+  // every thread done, right snoozes them all. A long press opens a round menu around the finger,
   // as a thread's does, with Pin all (or Unpin all) and Delete all.
   const swipe = new RowSwipe<BundleSwipeAction>(
     () => ({
-      start: bundleSwipeAction("start", expanded),
-      end: bundleSwipeAction("end", expanded),
+      start: bundleSwipeAction("start"),
+      end: bundleSwipeAction("end"),
     }),
     runBundleAction,
     (pointerId, press) => openBundleMenu(pointerId, press),
   );
-  // The open bundle's header takes the long press itself; it doesn't swipe.
-  const openHeadHold = {
+  // the open bundle's header takes its swipes and long press itself, as it sticks on its own.
+  const openHeadSwipe = {
     onpointerdown: swipe.down,
     onpointermove: swipe.move,
     onpointerup: swipe.up,
@@ -367,13 +372,22 @@
   <div
     data-row-key={bundle.key}
     {@attach expanded ? stuck : undefined}
-    {...expanded ? openHeadHold : {}}
+    {...expanded ? openHeadSwipe : {}}
+    style:transform={expanded && swipe.dx !== 0
+      ? `translateX(${swipe.dx}px)`
+      : null}
+    ontransitionend={expanded ? () => (swipe.settling = false) : undefined}
     class={[
-      "group/row flex items-center gap-3.5 h-[68px] px-5 transition-[background-color,box-shadow] duration-150",
+      "group/row flex items-center gap-3.5 h-[68px] px-5",
+      expanded && swipe.settling
+        ? "transition-transform duration-200 ease-out"
+        : "transition-[background-color,box-shadow] duration-150",
       expanded &&
         "touch-pan-y pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
       expanded
-        ? "sticky top-(--app-header) z-[5] rounded-t-raised bg-surface/80 backdrop-blur-xl backdrop-saturate-150 data-[stuck]:rounded-none data-[stuck]:bg-surface data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
+        ? swipe.dx !== 0
+          ? "sticky top-(--app-header) z-[5] rounded-t-raised data-[stuck]:rounded-none bg-surface-raised shadow-raised"
+          : "sticky top-(--app-header) z-[5] rounded-t-raised bg-surface/80 backdrop-blur-xl backdrop-saturate-150 data-[stuck]:rounded-none data-[stuck]:bg-surface data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
         : swipe.dx !== 0
           ? "relative bg-surface-raised shadow-raised"
           : "relative hover:bg-surface-hover",
@@ -394,14 +408,14 @@
     <div class="sr-only">
       {#if !expanded}
         <button type="button" tabindex="-1" onclick={doneAll}>Done all</button>
-        <button
-          type="button"
-          tabindex="-1"
-          onclick={() => mail.openSnoozeMenu(bundle.key)}
-        >
-          Snooze all
-        </button>
       {/if}
+      <button
+        type="button"
+        tabindex="-1"
+        onclick={() => mail.openSnoozeMenu(bundle.key)}
+      >
+        Snooze all
+      </button>
       <button type="button" tabindex="-1" onclick={pinAll}>{pinWords}</button>
       <button type="button" tabindex="-1" onclick={deleteAll}>
         Delete all
@@ -452,8 +466,26 @@
             <span class={unread > 0 ? "text-text" : "text-text-secondary"}
               >{senders}</span
             >
-            {#if subjects}
-              <span class="text-muted">&ensp;{subjects}</span>
+            {#if subjects.length > 0}
+              <!-- a todo's tags keep their chips, in the line's muted color. -->
+              <span class="text-muted"
+                >&ensp;
+                {#each subjects as name, index (index)}
+                  {#if index > 0}
+                    {" · "}
+                  {/if}
+                  {#each name as piece, at (at)}
+                    {#if piece.kind === "tag"}
+                      <span
+                        class="rounded-md px-1 py-px bg-[color-mix(in_srgb,currentColor_12%,transparent)]"
+                        >{piece.text}</span
+                      >
+                    {:else}
+                      {piece.text}
+                    {/if}
+                  {/each}
+                {/each}</span
+              >
             {/if}
           </div>
         </div>
@@ -475,7 +507,7 @@
           />
         </div>
       {:else if snoozeOpen}
-        <!-- Touch has no Snooze all button here, but `b` still opens its menu. -->
+        <!-- touch has no Snooze all button here, but the rightward swipe and `b` open its menu. -->
         <div class="absolute right-3 top-1/2">
           <SnoozePopover onPick={snoozeAll} onClose={mail.closeSnoozeMenu} />
         </div>
@@ -518,9 +550,22 @@
   <section
     data-bundle
     aria-label={`${name}: ${summary}`}
-    class="relative"
+    class={["relative", swipe.dx !== 0 && "overflow-x-clip"]}
     {@attach clipUnderHead}
   >
+    {#if swipe.dx !== 0}
+      <!-- what the header's swipe uncovers, held at the top with it. -->
+      <div
+        class="sticky top-(--app-header) z-[5] h-[68px] -mb-[68px] overflow-hidden rounded-t-raised"
+      >
+        <SwipeBackdrop
+          dx={swipe.dx}
+          width={swipe.width}
+          start={swipe.shown.start && swipeLook[swipe.shown.start]}
+          end={swipe.shown.end && swipeLook[swipe.shown.end]}
+        />
+      </div>
+    {/if}
     {@render head()}
     {#each pieces as piece, pieceIndex (piece.key)}
       {#if piece.kind === "open"}

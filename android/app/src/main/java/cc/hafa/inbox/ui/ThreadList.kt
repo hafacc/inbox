@@ -147,6 +147,7 @@ import androidx.compose.ui.semantics.scrollToIndex
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -174,6 +175,7 @@ import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.Row as MailRow
 import cc.hafa.inbox.core.mail.RowDraftMark
 import cc.hafa.inbox.core.mail.SnoozeStatus
+import cc.hafa.inbox.core.mail.BundleLineItem
 import cc.hafa.inbox.core.mail.BundleSwipeAction
 import cc.hafa.inbox.core.mail.SweptThread
 import cc.hafa.inbox.core.mail.SwipeSide
@@ -206,7 +208,6 @@ import cc.hafa.inbox.core.search.searchPlan
 import cc.hafa.inbox.core.theme.labelTone
 import cc.hafa.inbox.core.todo.EmailTodo
 import cc.hafa.inbox.core.todo.listDate
-import cc.hafa.inbox.core.todo.styledPlain
 import cc.hafa.inbox.core.todo.TODO_PAGE
 import cc.hafa.inbox.core.todo.Todo
 import cc.hafa.inbox.data.TodoSnapshot
@@ -1264,7 +1265,7 @@ private fun LazyListScope.listRows(
                         FocusRow(row.key, list, actions) {
                             val rows = row.threads.map { it.data }
                             val bundleTodos = row.todos.map { it.data }
-                            BundleSwipe(row.labelId, rows, bundleTodos, row.open, frame.context, actions) { swiping, talkBackActions, hold, unpins ->
+                            BundleSwipe(row.labelId, rows, bundleTodos, frame.context, actions) { swiping, talkBackActions, hold, unpins ->
                                 LabelGroupHead(
                                     row.key,
                                     frame.labels[row.labelId],
@@ -1968,8 +1969,8 @@ private fun LabelGroupHead(
         bundleLine(
             items.map { item ->
                 when (item) {
-                    is LayoutEntry.Thread -> item.thread.data.thread.let { shownSubject(it, context.previews[it.id]) }
-                    is LayoutEntry.Todo -> styledPlain(item.data.text)
+                    is LayoutEntry.Thread -> BundleLineItem(item.thread.data.thread.let { shownSubject(it, context.previews[it.id]) }, todo = false)
+                    is LayoutEntry.Todo -> BundleLineItem(item.data.text, todo = true)
                 }
             },
         )
@@ -2027,14 +2028,25 @@ private fun LabelGroupHead(
                 enter = expandVertically(tween(DIM_MS)) + fadeIn(tween(DIM_MS)),
                 exit = shrinkVertically(tween(DIM_MS)) + fadeOut(tween(DIM_MS)),
             ) {
+                var lineLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
                     buildAnnotatedString {
                         withStyle(SpanStyle(color = secondary)) { append(people) }
-                        if (subjects.isNotEmpty()) withStyle(SpanStyle(color = faint)) { append("  $subjects") }
+                        // a todo's tags keep their chips, in the line's faint color.
+                        if (subjects.isNotEmpty()) {
+                            withStyle(SpanStyle(color = faint)) {
+                                append("  ")
+                                subjects.forEachIndexed { index, name ->
+                                    if (index > 0) append(" · ")
+                                    for (piece in name) if (piece.tag) appendTag(piece.text, faint) else append(piece.text)
+                                }
+                            }
+                        }
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+                    onTextLayout = { lineLayout = it },
+                    modifier = Modifier.padding(top = 2.dp).tagChips { lineLayout },
                 )
             }
         }
@@ -2042,19 +2054,19 @@ private fun LabelGroupHead(
 }
 
 /**
- * A bundle's row, swiped as a thread's row is ([bundleSwipeAction]): leftward marks every thread and
- * todo in it done, as its Done all does, rightward opens the snooze sheet for them all, the strip
- * under it saying how many, its [todos] included ("Done · 14"). An open bundle's header doesn't swipe. [content] draws the row,
- * given whether it is being swiped, the swipes (none while open) and its round menu's Pin all (Unpin all
- * when everything in it is pinned, [bundleUnpinsAll]) and Delete all as TalkBack actions, what runs a pick
- * from that menu ([ThreadAction.PIN], [ThreadAction.UNPIN] or [ThreadAction.DELETE]), and whether it unpins.
+ * a bundle's row, or the open bundle's header, swiped as a thread's row is ([bundleSwipeAction]):
+ * leftward marks every thread and todo in it done, as its Done all does, rightward opens the snooze
+ * sheet for them all, the strip under it saying how many, its [todos] included ("Done · 14").
+ * [content] draws the row, given whether it is being swiped, the swipes and its round menu's Pin all
+ * (Unpin all when everything in it is pinned, [bundleUnpinsAll]) and Delete all as TalkBack actions,
+ * what runs a pick from that menu ([ThreadAction.PIN], [ThreadAction.UNPIN] or [ThreadAction.DELETE]),
+ * and whether it unpins.
  */
 @Composable
 private fun BundleSwipe(
     labelId: String,
     rows: List<MailRow>,
     todos: List<Todo>,
-    open: Boolean,
     context: RowContext,
     actions: RowActions,
     content: @Composable (swiping: Boolean, talkBackActions: List<CustomAccessibilityAction>, hold: (ThreadAction) -> Unit, unpins: Boolean) -> Unit,
@@ -2063,11 +2075,10 @@ private fun BundleSwipe(
     val more = labelId in context.bundlesWithMore
     val threads = bundleCounts(rows.size, 0, more, todos.size).threads
     val unpins = bundleUnpinsAll(rows.map { SweptThread(it.thread.id, it.thread.isPinned) }, todos.map { it.pinned }, more)
-    val run: (BundleSwipeAction?) -> Unit = { action ->
+    val run: (BundleSwipeAction) -> Unit = { action ->
         when (action) {
             BundleSwipeAction.DONE -> actions.doneBundle(labelId, ids)
             BundleSwipeAction.SNOOZE -> actions.snoozeBundle(labelId, ids)
-            null -> Unit
         }
     }
     val hold: (ThreadAction) -> Unit = { action ->
@@ -2077,11 +2088,18 @@ private fun BundleSwipe(
             else -> actions.deleteBundle(labelId, ids)
         }
     }
-    val rightAction = bundleSwipeAction(SwipeSide.START, open)
-    val leftAction = bundleSwipeAction(SwipeSide.END, open)
-    // TalkBack can't swipe or hold; it offers the same as actions on the row: an open bundle's
-    // header doesn't swipe, so only its menu's.
-    val menuActions = listOf(
+    val rightAction = bundleSwipeAction(SwipeSide.START)
+    val leftAction = bundleSwipeAction(SwipeSide.END)
+    // TalkBack can't swipe or hold; it offers the same as actions on the row.
+    val talkBackActions = listOf(
+        CustomAccessibilityAction("Done all") {
+            run(BundleSwipeAction.DONE)
+            true
+        },
+        CustomAccessibilityAction("Snooze all") {
+            run(BundleSwipeAction.SNOOZE)
+            true
+        },
         CustomAccessibilityAction(if (unpins) BUNDLE_UNPIN_LABEL else BUNDLE_PIN_LABEL) {
             hold(if (unpins) ThreadAction.UNPIN else ThreadAction.PIN)
             true
@@ -2091,25 +2109,11 @@ private fun BundleSwipe(
             true
         },
     )
-    val talkBackActions = if (open) {
-        menuActions
-    } else {
-        listOf(
-            CustomAccessibilityAction("Done all") {
-                run(BundleSwipeAction.DONE)
-                true
-            },
-            CustomAccessibilityAction("Snooze all") {
-                run(BundleSwipeAction.SNOOZE)
-                true
-            },
-        ) + menuActions
-    }
     // The strip keeps the count it was let go with while the row settles, though the threads go at once.
     SwipeFrame(
         under = threads,
-        startEnabled = rightAction != null,
-        endEnabled = leftAction != null,
+        startEnabled = true,
+        endEnabled = true,
         onSwipe = { side -> run(if (side == SwipeSide.START) rightAction else leftAction) },
         background = { state, count ->
             SwipeBackground(

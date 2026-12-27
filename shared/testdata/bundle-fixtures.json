@@ -10,7 +10,7 @@
     "merge": "mergeFirstPage(existing, page): a refreshed first page, then the loaded ids past the old place of the page's last known id; null when the page shares nothing with existing.",
     "nextPage": "inboxNextPage(query, pageToken, tokenQuery): the next inbox page's query and token; the token only while the query is the one it came from, else paging starts over.",
     "counts": "bundleCounts(threads, unread, more, todos ?? 0): \"N\" / \"N+\" threads and todos together and \"N new\" / \"N+ new\" unread (null when none); \"+\" when Gmail has a next page.",
-    "line": "bundleLine(texts): a closed bundle row's line after its senders: texts (its emails' subjects and its todos' plain texts, in the bundle's order) trimmed, blank and repeated ones (exactly the same text) left out, the first 3 joined by \" · \".",
+    "line": "bundleLine(items): a closed bundle row's line after its senders, as the pieces of each name it shows: items ({kind: subject|todo, text}, its emails' subjects and its todos' texts with their markers, in the bundle's order) trimmed, a todo's as plainPieces has it (markers dropped, each #tag its own piece), blank and repeated ones (the same shown text) left out, the first 3.",
     "touched": "touchedBundles(records, bundleLabels): bundle labels on a message added, deleted or relabeled, or themselves added or removed, in bundleLabels order.",
     "inbox": "inInbox(labels): true when labels hold INBOX and neither SPAM nor TRASH.",
     "topUp": "bundlesToTopUp(bundles): labels, in order, with more in Gmail, no page loading and no failed page, and either no thread shown, or open with fewer than 10 shown, its end on screen, or fewer than 3 loaded threads after the thread open in it (afterOpen; null: none of its threads open)."
@@ -128,11 +128,14 @@
     { "name": "todos alone", "threads": 0, "todos": 3, "unread": 0, "more": false, "expect": { "threads": "3", "unread": null } }
   ],
   "line": [
-    { "name": "the first three, in order", "texts": ["Invoice", "Buy milk", "Receipt", "Order shipped"], "expect": "Invoice · Buy milk · Receipt" },
-    { "name": "a repeated subject shows once, and the next one takes its place", "texts": ["Build failed", "Build failed", "Call Ana", "Build failed", "Deploy done"], "expect": "Build failed · Call Ana · Deploy done" },
-    { "name": "blank ones are left out, and each is trimmed", "texts": ["", "  Lunch  ", " ", "Lunch", "Pay rent"], "expect": "Lunch · Pay rent" },
-    { "name": "a repeat differing in case is kept", "texts": ["Hello", "hello"], "expect": "Hello · hello" },
-    { "name": "nothing to name", "texts": ["", " "], "expect": "" }
+    { "name": "the first three, in order", "items": [{ "kind": "subject", "text": "Invoice" }, { "kind": "todo", "text": "Buy milk" }, { "kind": "subject", "text": "Receipt" }, { "kind": "subject", "text": "Order shipped" }], "expect": [[{ "kind": "text", "text": "Invoice" }], [{ "kind": "text", "text": "Buy milk" }], [{ "kind": "text", "text": "Receipt" }]]},
+    { "name": "a repeated subject shows once, and the next one takes its place", "items": [{ "kind": "subject", "text": "Build failed" }, { "kind": "subject", "text": "Build failed" }, { "kind": "todo", "text": "Call Ana" }, { "kind": "subject", "text": "Build failed" }, { "kind": "subject", "text": "Deploy done" }], "expect": [[{ "kind": "text", "text": "Build failed" }], [{ "kind": "text", "text": "Call Ana" }], [{ "kind": "text", "text": "Deploy done" }]]},
+    { "name": "blank ones are left out, and each is trimmed", "items": [{ "kind": "subject", "text": "" }, { "kind": "subject", "text": "  Lunch  " }, { "kind": "todo", "text": " " }, { "kind": "subject", "text": "Lunch" }, { "kind": "todo", "text": "Pay rent" }], "expect": [[{ "kind": "text", "text": "Lunch" }], [{ "kind": "text", "text": "Pay rent" }]]},
+    { "name": "a repeat differing in case is kept", "items": [{ "kind": "subject", "text": "Hello" }, { "kind": "subject", "text": "hello" }], "expect": [[{ "kind": "text", "text": "Hello" }], [{ "kind": "text", "text": "hello" }]]},
+    { "name": "nothing to name", "items": [{ "kind": "subject", "text": "" }, { "kind": "todo", "text": " " }], "expect": []},
+    { "name": "a todo's tags are their own pieces, its markers dropped", "items": [{ "kind": "todo", "text": "Buy *milk* #home" }, { "kind": "todo", "text": "#work call _Ana_ #later" }], "expect": [[{ "kind": "text", "text": "Buy milk " }, { "kind": "tag", "text": "#home" }], [{ "kind": "tag", "text": "#work" }, { "kind": "text", "text": " call Ana " }, { "kind": "tag", "text": "#later" }]]},
+    { "name": "a todo naming what a subject names shows once", "items": [{ "kind": "subject", "text": "Lunch" }, { "kind": "todo", "text": "*Lunch*" }], "expect": [[{ "kind": "text", "text": "Lunch" }]]},
+    { "name": "a subject's # is never a tag", "items": [{ "kind": "subject", "text": "Issue #12 #urgent" }], "expect": [[{ "kind": "text", "text": "Issue #12 #urgent" }]]}
   ],
   "touched": [
     {

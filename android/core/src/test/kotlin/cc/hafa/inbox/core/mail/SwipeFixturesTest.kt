@@ -74,8 +74,8 @@ class SwipeFixturesTest {
         for (case in Fixtures.cases(fixtures, "bundles")) {
             val expect = case["expect"] as Map<*, *>
             for (sideName in listOf("start", "end")) {
-                val action = bundleSwipeAction(side(sideName)!!, open = case["open"] as Boolean)
-                assertEquals("${case["name"]} $sideName", expect[sideName], action?.name?.lowercase())
+                val action = bundleSwipeAction(side(sideName)!!)
+                assertEquals("${case["name"]} $sideName", expect[sideName], action.name.lowercase())
             }
             val labels = case["labels"] as Map<*, *>
             for (action in BundleSwipeAction.entries) {

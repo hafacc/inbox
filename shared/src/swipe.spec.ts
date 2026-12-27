@@ -38,9 +38,8 @@ type Fixtures = {
   progress: { name: string; dx: number; width: number; expect: number }[];
   bundles: {
     name: string;
-    open: boolean;
     threads: string;
-    expect: Sides<BundleSwipeAction>;
+    expect: { start: BundleSwipeAction; end: BundleSwipeAction };
     labels: Record<BundleSwipeAction, string>;
   }[];
 };
@@ -96,8 +95,8 @@ describe("bundleSwipeAction", () => {
   for (const fixture of fixtures.bundles) {
     test(fixture.name, () => {
       expect({
-        start: bundleSwipeAction("start", fixture.open),
-        end: bundleSwipeAction("end", fixture.open),
+        start: bundleSwipeAction("start"),
+        end: bundleSwipeAction("end"),
       }).toEqual(fixture.expect);
       expect({
         snooze: bundleSwipeLabel("snooze", fixture.threads),
