@@ -116,7 +116,9 @@ users/{uid}
                          their step limit),
               quietBundles (bool, off unless true: new mail that lands in a bundle sends no
                             notification, nor, on Android, a bundled thread's or todo's snooze
-                            ending; see Notifications) }
+                            ending; see Notifications),
+              sendMarksDone (bool, off unless true: Send on a reply also marks its thread done;
+                             see "Send & done") }
   pgp:                                            // client-written, shape checked by the rules (docs/pgp-contract.md)
     publicKey                                     // armored; the server reads only this, to publish it
     sealed: [{ credentialId, salt, sealedPrivateKey, name, addedAt }]   // one per passkey, at most 8
@@ -1156,6 +1158,33 @@ and never 0. Stored as `settings.varySendTimes` (off only when `false`) and
 `settings.varySendMaxMinutes`. A time typed
 into the picker is used as is. `sendAt` is the shown (shifted) time; `chosenAt` is the unshifted
 suggestion, and only `chosenAt` feeds `sendStats`.
+
+**Send & done.** A reply (or reply all, or a forward within a thread) can send and mark its thread
+done in one step: the thread is archived and its snooze dropped, exactly as Done does, and the open
+thread closes. A thread not in the inbox just sends. The menu beside Send (web: the split button's
+chevron; Android: the same chevron's sheet) starts, on a reply, with the other way to send, then
+"Send at" with the schedule times as before, then a "Mark the thread done" tick that a time picked
+follows (the thread is marked done when it is scheduled, and the notice says "Scheduled for 08:07,
+marked done"). A setting, "Send marks the thread done" (off by default, `settings.sendMarksDone`),
+swaps them: Send reads and does "Send & done", the menu offers plain "Send", and the tick starts on;
+off, Send sends, the menu offers "Send & done", and the tick starts off. A message opened from the
+Outbox starts with the tick off whatever the setting. On the web the menu ("Send options") opened by a press lights
+no row and opened from the keyboard lights the first time, so Enter right after opening never sends. A tick changed in the menu holds for that
+composer. A new message, and a message opened from the Outbox while scheduled, offer
+no other way to send (Send now on a scheduled one does what Send would). Undo send puts the thread
+back as it was (labels and snooze) and, when no other thread opened meanwhile, opens it again with
+the message back in its composer; on Android undoing a schedule does the same. The sending pill
+has no undo of its own for the Done. The thread is marked done at the press, so it feels instant;
+a send that then fails (the message can't be built or saved, the outbox write fails, or the outbox
+marks it failed) puts the thread back as Undo would, and its failure message ends "The thread is
+back in your inbox." A send held up or still being retried keeps the thread done; a scheduled
+send marked done stays so whatever happens later. On the web ⌘↵ (Ctrl+Enter) does Send's action and ⇧⌘↵
+(Ctrl+Shift+Enter) the other one, while focus is in the composer. Holding ⌘ (Ctrl) there shows
+"⌘↵" inside Send; holding Shift too shows "⇧⌘↵" beside the menu's other row, or, with the menu
+closed, a small chip above Send naming the other way with its keys. Which way is Send's, the
+labels and the tick's start live in `shared/src/send-done.ts` (`sendChoices`, fixtures in
+`shared/testdata/send-done-fixtures.json`; Android `:core` `send/SendDone.kt`). Android has no
+hardware-keyboard send shortcut.
 
 Undo send is just `sendAt` = the press of Send + 10 s (never varied, and not restarted when the draft reaches
 Gmail); undo deletes the outbox doc. Scheduled mail is visible and

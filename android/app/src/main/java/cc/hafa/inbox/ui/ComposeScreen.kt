@@ -121,6 +121,7 @@ import cc.hafa.inbox.core.pgp.EncryptionReason
 import cc.hafa.inbox.core.pgp.encryptionDecision
 import cc.hafa.inbox.core.send.OutboxDoc
 import cc.hafa.inbox.core.send.OutboxStatus
+import cc.hafa.inbox.core.send.SendDone
 import cc.hafa.inbox.core.send.SendSuggestions
 import cc.hafa.inbox.core.send.inFlight
 import cc.hafa.inbox.core.send.retryingDetail
@@ -296,6 +297,12 @@ fun ComposeScreen(
     val locked = lockedBy != null || missing.isNotEmpty()
     val typed = session.typedAddresses
     var scheduling by rememberSaveable { mutableStateOf(false) }
+    // send's own action and the sheet's other one: Send & done on a reply, by the setting.
+    val choices = SendDone.choices(session.kind != ComposeKind.NEW && session.threadId != null, settings.sendMarksDone)
+    // the sheet's "Mark the thread done" for a scheduled send, once changed here; else the setting's,
+    // but off for a message opened from the Outbox, whose thread wasn't being answered just now.
+    var scheduleDoneChoice by rememberSaveable(session) { mutableStateOf<Boolean?>(null) }
+    val scheduleDone = choices.scheduleDone?.let { scheduleDoneChoice ?: (it && session.outboxId == null) }
 
     // Closes the composer, then runs [then]; an edited scheduled send asks to unlock first, and nothing happens if that's called off.
     fun requestClose(then: () -> Unit = {}) {
@@ -306,8 +313,9 @@ fun ComposeScreen(
         if (!locked && sending.editsSchedule(session)) whenReady("Unlock and save", close) else close()
     }
 
-    fun sendNow() {
-        sending.send(session, System.currentTimeMillis() + SendSuggestions.UNDO_SEND_DELAY_MS, null, undoable = true)
+    // send now with undo; [done] marks a reply's thread done too.
+    fun sendNow(done: Boolean) {
+        sending.send(session, System.currentTimeMillis() + SendSuggestions.UNDO_SEND_DELAY_MS, null, undoable = true, done = done)
     }
 
     LaunchedEffect(session) {
@@ -431,8 +439,10 @@ fun ComposeScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 SendButton(
-                    onSend = { if (ready()) whenReady("Unlock and send", ::sendNow) },
-                    onSchedule = { if (ready()) whenReady("Unlock and schedule") { scheduling = true } },
+                    label = choices.primary.label,
+                    onSend = { if (ready()) whenReady("Unlock and send") { sendNow(choices.primary.done) } },
+                    onMore = { if (ready()) whenReady("Unlock and schedule") { scheduling = true } },
+                    moreLabel = if (choices.other != null && session.scheduledAt == null) "More ways to send" else "Schedule send",
                     enabled = !locked && !checking,
                     encrypted = encrypted,
                 )
@@ -477,7 +487,7 @@ fun ComposeScreen(
                             if (ready()) {
                                 session.sendUnencrypted = true
                                 notSent = false
-                                sendNow()
+                                sendNow(choices.primary.done)
                             }
                         },
                         onEncrypt = { session.sendUnencrypted = false },
@@ -557,8 +567,12 @@ fun ComposeScreen(
             onDismiss = { scheduling = false },
             onPick = { pick ->
                 sending.sendStats.commit(System.currentTimeMillis(), pick.learnAt, pick.source, pick.keyId)
-                sending.send(session, pick.sendAt, pick.chosenAt, undoable = false)
+                sending.send(session, pick.sendAt, pick.chosenAt, undoable = false, done = scheduleDone == true)
             },
+            other = choices.other?.takeIf { session.scheduledAt == null },
+            onOther = { choices.other?.let { sendNow(it.done) } },
+            markDone = scheduleDone,
+            onMarkDone = { scheduleDoneChoice = it },
         )
     }
     if (unlocking) {
@@ -797,7 +811,7 @@ private fun FileList(session: ComposeSession, sending: Sending, locked: Boolean)
 }
 
 @Composable
-private fun SendButton(onSend: () -> Unit, onSchedule: () -> Unit, enabled: Boolean, encrypted: Boolean) {
+private fun SendButton(label: String, onSend: () -> Unit, onMore: () -> Unit, moreLabel: String, enabled: Boolean, encrypted: Boolean) {
     Row(
         modifier = Modifier
             .padding(start = 4.dp)
@@ -811,7 +825,7 @@ private fun SendButton(onSend: () -> Unit, onSchedule: () -> Unit, enabled: Bool
             modifier = Modifier
                 .fillMaxHeight()
                 .background(paper.accent)
-                .clickable(enabled = enabled, onClickLabel = "Send", role = Role.Button, onClick = onSend)
+                .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onSend)
                 .padding(start = 18.dp, end = 14.dp),
         ) {
             Icon(
@@ -820,7 +834,7 @@ private fun SendButton(onSend: () -> Unit, onSchedule: () -> Unit, enabled: Bool
                 tint = paper.onAccent,
                 modifier = Modifier.size(16.dp),
             )
-            Text(if (encrypted) "Encrypted" else "Send", color = paper.onAccent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+            Text(if (encrypted && label == SendDone.SEND_LABEL) "Encrypted" else label, color = paper.onAccent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(paper.onAccent.copy(alpha = 0.3f)))
         Box(
@@ -829,8 +843,8 @@ private fun SendButton(onSend: () -> Unit, onSchedule: () -> Unit, enabled: Bool
                 .width(48.dp)
                 .fillMaxHeight()
                 .background(paper.accent)
-                .clickable(enabled = enabled, onClickLabel = "Schedule send", role = Role.Button, onClick = onSchedule)
-                .semantics { contentDescription = "Schedule send" },
+                .clickable(enabled = enabled, onClickLabel = moreLabel, role = Role.Button, onClick = onMore)
+                .semantics { contentDescription = moreLabel },
         ) {
             Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = paper.onAccent, modifier = Modifier.size(18.dp))
         }

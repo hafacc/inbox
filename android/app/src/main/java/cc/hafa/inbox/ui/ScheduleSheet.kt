@@ -2,17 +2,21 @@ package cc.hafa.inbox.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -28,6 +32,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cc.hafa.inbox.core.mail.formatWakeTime
+import cc.hafa.inbox.core.send.SendChoice
+import cc.hafa.inbox.core.send.SendDone
 import cc.hafa.inbox.core.send.SendSuggestions
 import cc.hafa.inbox.core.send.VarySetting
 import cc.hafa.inbox.core.snooze.SnoozeStatsSnapshot
@@ -56,8 +62,11 @@ data class ScheduledPick(
 private val seeds = SecureRandom()
 
 /**
- * "Send at": learned send times (shifted by up to the setting's minutes when [vary] is on, with
- * one seed per opening so the times hold still), the last custom time, then a date and time picker.
+ * the sheet beside Send: on a reply, the [other] way to send first (Send & done, or plain Send when
+ * Send marks the thread done); then "Send at": learned send times (shifted by up to the setting's
+ * minutes when [vary] is on, with one seed per opening so the times hold still), the last custom
+ * time and a date and time picker; then, when [markDone] isn't null, whether scheduling marks the
+ * thread done.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +76,10 @@ fun ScheduleSheet(
     onDismiss: () -> Unit,
     onPick: (ScheduledPick) -> Unit,
     zone: ZoneId = ZoneId.systemDefault(),
+    other: SendChoice? = null,
+    onOther: () -> Unit = {},
+    markDone: Boolean? = null,
+    onMarkDone: (Boolean) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var now by rememberSheetClock()
@@ -86,9 +99,10 @@ fun ScheduleSheet(
     var step by rememberSaveable { mutableStateOf(SheetStep.MENU) }
     val datePickerState = rememberFutureDatePickerState(now, zone)
     var picked by remember { mutableStateOf<ScheduledPick?>(null) }
+    var otherPicked by remember { mutableStateOf(false) }
     // The send closes the composer, and the sheet with it, so it goes once the sheet has slid away.
     val close = rememberSheetCloser(sheetState) {
-        picked?.let(onPick)
+        if (otherPicked) onOther() else picked?.let(onPick)
         onDismiss()
     }
     val pick = { result: ScheduledPick ->
@@ -115,6 +129,22 @@ fun ScheduleSheet(
                 when (current) {
                     // Scrolls when the rows don't fit (landscape, large text).
                     SheetStep.MENU -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        if (other != null) {
+                            SheetRow(
+                                icon = if (other.done) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send,
+                                label = other.label,
+                                time = null,
+                                tile = paper.accentSoft,
+                                ink = paper.accent,
+                                arrow = false,
+                            ) {
+                                if (!close.closing) {
+                                    otherPicked = true
+                                    close()
+                                }
+                            }
+                            HorizontalDivider(color = paper.separator, modifier = Modifier.padding(vertical = 4.dp))
+                        }
                         Text(
                             "Send at",
                             style = MaterialTheme.typography.titleMedium,
@@ -134,6 +164,17 @@ fun ScheduleSheet(
                             }
                         }
                         ScheduleRow(Icons.Rounded.CalendarMonth, SendSuggestions.PICK_DATE_TIME_LABEL, null) { step = SheetStep.DATE }
+                        if (markDone != null) {
+                            HorizontalDivider(color = paper.separator, modifier = Modifier.padding(vertical = 4.dp))
+                            SwitchRow(
+                                title = SendDone.SCHEDULE_DONE_LABEL,
+                                checked = markDone,
+                                onChange = onMarkDone,
+                                icon = Icons.Rounded.Check,
+                                minHeight = 64.dp,
+                                padding = PaddingValues(horizontal = 24.dp),
+                            )
+                        }
                     }
                     SheetStep.DATE -> DateStep(
                         datePickerState = datePickerState,

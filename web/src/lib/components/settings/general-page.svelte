@@ -1,4 +1,4 @@
-<!-- @component Settings › General: signature, the default From address, images, varied send times, todos, mail saved for offline, the theme, and deleting the account. -->
+<!-- @component settings › General: signature, the default From address, images, varied send times, whether Send marks a thread done, todos, mail saved for offline, the theme, and deleting the account. -->
 <script lang="ts">
   import { MAX_OFFLINE_DAYS } from "@inbox/shared/offline-set";
   import {
@@ -285,6 +285,30 @@
         >
       </div>
     {/if}
+  </section>
+
+  <section class={card}>
+    <div class="flex items-start gap-4">
+      <div class="flex-1">
+        <h2 class={heading}>
+          <label for="settings-send-done">Send marks the thread done</label>
+        </h2>
+        <p class={[hint, "mt-1"]}>
+          Sending a reply also marks its thread done, and the menu beside Send
+          offers plain Send. Off, that menu offers Send &amp; done.
+        </p>
+      </div>
+      <input
+        id="settings-send-done"
+        type="checkbox"
+        role="switch"
+        aria-checked={hub.settings.send.sendMarksDone}
+        checked={hub.settings.send.sendMarksDone}
+        onchange={(event) =>
+          save({ sendMarksDone: event.currentTarget.checked })}
+        class="mt-1 w-10 h-6 shrink-0 appearance-none rounded-full bg-border-strong checked:bg-accent relative cursor-pointer transition-colors before:content-[''] before:absolute before:top-0.5 before:left-0.5 before:w-5 before:h-5 before:rounded-full before:bg-surface-raised checked:before:bg-on-accent before:shadow before:transition-transform checked:before:translate-x-4"
+      >
+    </div>
   </section>
 
   <section class={card}>

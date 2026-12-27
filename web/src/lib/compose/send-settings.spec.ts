@@ -7,6 +7,7 @@ test("missing settings read as no signature, Gmail's default From, and varying b
     sendAsDefault: null,
     varySendTimes: true,
     varySendMaxMinutes: 10,
+    sendMarksDone: false,
   });
 });
 
@@ -18,6 +19,7 @@ test("stored settings are read; wrong types fall back", () => {
         sendAsDefault: "test@hafa.cc",
         varySendTimes: false,
         varySendMaxMinutes: 25,
+        sendMarksDone: true,
       },
     }),
   ).toEqual({
@@ -25,6 +27,7 @@ test("stored settings are read; wrong types fall back", () => {
     sendAsDefault: "test@hafa.cc",
     varySendTimes: false,
     varySendMaxMinutes: 25,
+    sendMarksDone: true,
   });
   expect(
     sendSettingsFrom({
@@ -32,10 +35,12 @@ test("stored settings are read; wrong types fall back", () => {
         sendAsDefault: "",
         varySendTimes: "no" as unknown as boolean,
         varySendMaxMinutes: 99,
+        sendMarksDone: "yes" as unknown as boolean,
       },
     }),
   ).toMatchObject({
     sendAsDefault: null,
+    sendMarksDone: false,
     varySendTimes: true,
     varySendMaxMinutes: 30,
   });

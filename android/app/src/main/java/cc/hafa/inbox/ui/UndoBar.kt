@@ -95,7 +95,7 @@ fun UndoBar(entry: UndoEntry, onUndo: () -> Unit, modifier: Modifier = Modifier)
 /** What the sending bar says. */
 private fun sendNoticeLabel(notice: SendNotice, now: Long): String = when (notice) {
     is SendNotice.Sending -> "Sending…"
-    is SendNotice.Scheduled -> "Scheduled for ${formatWakeTime(notice.sendAt, now)}"
+    is SendNotice.Scheduled -> "Scheduled for ${formatWakeTime(notice.sendAt, now)}" + if (notice.done != null) ", marked done" else ""
     is SendNotice.Sent -> "Sent"
     is SendNotice.Failed -> notice.text
     is SendNotice.Saved -> "Saved to Drafts"

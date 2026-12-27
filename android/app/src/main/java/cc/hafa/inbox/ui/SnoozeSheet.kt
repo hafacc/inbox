@@ -216,7 +216,7 @@ internal fun rowIconVector(icon: RowIcon): ImageVector = when (icon) {
 
 /** A time picker sheet's menu row: icon tile, label, and the time it picks (a chevron when it opens a picker). */
 @Composable
-internal fun SheetRow(icon: ImageVector, label: String, time: String?, tile: Color, ink: Color, onClick: () -> Unit) {
+internal fun SheetRow(icon: ImageVector, label: String, time: String?, tile: Color, ink: Color, arrow: Boolean = true, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -232,7 +232,7 @@ internal fun SheetRow(icon: ImageVector, label: String, time: String?, tile: Col
         Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = paper.text, modifier = Modifier.weight(1f))
         if (time != null) {
             Text(time, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"), color = paper.textSecondary)
-        } else {
+        } else if (arrow) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = paper.textSecondary)
         }
     }
@@ -654,7 +654,7 @@ private fun MenuRowItem(row: MenuRow, repeat: Repeat?, now: Instant, zone: ZoneI
         is MenuRow.Suggestion -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
         else -> colorScheme.surfaceContainerHigh to colorScheme.onSurfaceVariant
     }
-    SheetRow(row.icon(now, zone), label, time, tile, ink, onClick)
+    SheetRow(row.icon(now, zone), label, time, tile, ink, onClick = onClick)
 }
 
 private fun MenuRow.icon(now: Instant, zone: ZoneId): ImageVector = when (this) {

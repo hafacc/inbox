@@ -74,7 +74,12 @@ import { db } from "../firebase";
 import { watchFirestore } from "../firestore-watch";
 import { GmailError, isNetworkError, isRetryable } from "../gmail/request";
 import type { GmailDraft, GmailMessage, GmailSendAs } from "../gmail/types";
-import { type MailState, NOTICE_MS, UNDO_MS } from "../mail-state.svelte";
+import {
+  type MailState,
+  NOTICE_MS,
+  UNDO_MS,
+  type UndoEntry,
+} from "../mail-state.svelte";
 import { OWN_ADDRESSES_KEY } from "../notify/push";
 import { loadPgp } from "../pgp/load";
 import {
@@ -213,6 +218,8 @@ export type SendPill =
       outboxId: string | null;
       // the schedule the message had before Send, put back on undo
       restore: OutboxWrite | null;
+      // the thread "Send & done" marked done, put back on undo
+      done: UndoEntry | null;
       snapshot: ComposeSnapshot;
       expiresAt: number;
     }
@@ -462,6 +469,9 @@ export class ComposeHub {
   >();
   // Sends with undo from this device by outbox id, to the composer id of their local draft.
   #sendingOutbox = new Map<string, string>();
+  // what puts back the thread a "Send & done" marked done, by the composer id of the send, until
+  // the send goes or is undone; a send that fails puts the thread back.
+  #sendDone = new Map<string, UndoEntry>();
   // Local drafts whose send went, with the open thread's history id then, kept until the thread
   // shows Gmail's copy.
   #sentLocal = new Map<string, string | null>();
@@ -2136,12 +2146,13 @@ export class ComposeHub {
       if (send !== null) {
         this.#stopSending(snapshot.localId);
         this.pill = null;
+        const back = this.#putBackDone(snapshot.localId);
         this.#notice(
-          locked
+          (locked
             ? "Not sent: encrypted mail is locked on this device."
             : problem !== null
               ? `Not sent. ${problem}`
-              : "Couldn't encrypt the message. It wasn't sent.",
+              : "Couldn't encrypt the message. It wasn't sent.") + back,
           true,
         );
         // Put away on Send; bring it back to fix.
@@ -2276,11 +2287,12 @@ export class ComposeHub {
       const composer = this.#composerFor(job.localId);
       // a send that can't even be saved isn't sending any more: it is its kept draft again.
       this.#stopSending(job.localId);
+      const back = job.send !== null ? this.#putBackDone(job.localId) : "";
       if (composer) {
         composer.saveStatus = "failed";
-        composer.error = `Couldn't save the draft. ${errorText(error)}`;
+        composer.error = `Couldn't save the draft. ${errorText(error)}${back}`;
       } else {
-        this.#notice(`Couldn't save a draft. ${errorText(error)}`, true);
+        this.#notice(`Couldn't save a draft. ${errorText(error)}${back}`, true);
       }
       return "next";
     }
@@ -2609,7 +2621,11 @@ export class ComposeHub {
       // Firestore queues the write offline, so this doesn't wait on the network.
       void this.#writeDoc(docId, write).catch((error) => {
         console.error("outbox write failed", error);
-        this.#notice("Couldn't send. The message is in Drafts.", true);
+        const back =
+          send.kind === "now" && docId === id
+            ? this.#putBackDone(job.localId)
+            : "";
+        this.#notice(`Couldn't send. The message is in Drafts.${back}`, true);
       });
     }
     const pill = this.pill;
@@ -2763,8 +2779,11 @@ export class ComposeHub {
     return false;
   }
 
-  /** Send now with undo: the pill offers it back for `UNDO_MS`. */
-  send = async (composer: Composer): Promise<void> => {
+  /**
+   * send now with undo: the pill offers it back for `UNDO_MS`. With `done` ("Send & done") a reply
+   * also marks its thread done, and undo puts the thread back too.
+   */
+  send = async (composer: Composer, done = false): Promise<void> => {
     if (isLocked(this.outboxOf(composer))) return;
     if (!(await this.#readyToGo(composer))) return;
     const snapshot = $state.snapshot(composer.snapshot()) as ComposeSnapshot;
@@ -2772,12 +2791,15 @@ export class ComposeHub {
     if (isLocked(entry)) return;
     this.#putAway(composer);
     this.#markSending(snapshot);
+    const doneEntry = done ? this.#markDone(composer) : null;
+    if (doneEntry !== null) this.#sendDone.set(snapshot.localId, doneEntry);
     const queuedAt = Date.now();
     this.pill = {
       kind: "undo",
       localId: snapshot.localId,
       outboxId: null,
       restore: entry && waitingWrite(entry),
+      done: doneEntry,
       snapshot,
       expiresAt: queuedAt + UNDO_SEND_DELAY_MS,
     };
@@ -2788,7 +2810,10 @@ export class ComposeHub {
     });
   };
 
-  /** Schedule a composer's message; `chosenAt` is the unshifted suggestion, or null for a typed time. */
+  /**
+   * schedule a composer's message; `chosenAt` is the unshifted suggestion, or null for a typed
+   * time. With `done` a reply also marks its thread done now.
+   */
   schedule = async (
     composer: Composer,
     sendAt: number,
@@ -2796,6 +2821,7 @@ export class ComposeHub {
     source: SendSource,
     keyId: string | null,
     typed: number | null = null,
+    done = false,
   ): Promise<void> => {
     if (sendAt <= Date.now() || isLocked(this.outboxOf(composer))) return;
     if (!(await this.#readyToGo(composer)) || sendAt <= Date.now()) return;
@@ -2808,7 +2834,11 @@ export class ComposeHub {
     this.#markScheduled(
       $state.snapshot(composer.snapshot()) as ComposeSnapshot,
     );
-    this.#notice(`Scheduled for ${formatWakeTime(sendAt, Date.now())}`, false);
+    const marked = done && this.#markDone(composer) !== null;
+    this.#notice(
+      `Scheduled for ${formatWakeTime(sendAt, Date.now())}${marked ? ", marked done" : ""}`,
+      false,
+    );
     await this.save(composer, {
       kind: "at",
       sendAt,
@@ -2830,6 +2860,24 @@ export class ComposeHub {
       );
     }
   };
+
+  // a "Send & done" that failed puts its thread back in the inbox; what to add to the failure's
+  // message then.
+  #putBackDone(localId: string | undefined): string {
+    const entry =
+      localId === undefined ? undefined : this.#sendDone.get(localId);
+    if (localId === undefined || entry === undefined) return "";
+    this.#sendDone.delete(localId);
+    this.#mail.undoDone(entry);
+    return " The thread is back in your inbox.";
+  }
+
+  // mark a reply's thread done as it sends; what puts it back, or null when nothing changed.
+  #markDone(composer: Composer): UndoEntry | null {
+    return composer.mode === "new" || composer.threadId === null
+      ? null
+      : this.#mail.doneWithSend(composer.threadId);
+  }
 
   // Show a composer put away on Send again, where it was, unless another took its place.
   #reopen(composer: Composer): void {
@@ -2895,6 +2943,14 @@ export class ComposeHub {
       .putComposer(snapshot)
       .catch((error) => console.error("composer write failed", error));
     this.#stopSending(pill.localId);
+    this.#sendDone.delete(pill.localId);
+    if (pill.done !== null) {
+      this.#mail.undoDone(pill.done);
+      // back to the thread it was sent from, unless another opened meanwhile.
+      if (snapshot.threadId !== null && this.#mail.openId === null) {
+        this.#mail.open(snapshot.threadId);
+      }
+    }
     const composer = this.#composer(snapshot);
     composer.saveStatus = "saved";
     if (snapshot.mode !== "new" && this.#mail.inOpenThread(snapshot.threadId)) {
@@ -2944,6 +3000,8 @@ export class ComposeHub {
       }
     }
     for (const entry of docs.values()) {
+      // read before settling, which lets go of it.
+      const sentFrom = this.#sendingOutbox.get(entry.id);
       this.#settleSending(entry);
       if (isCopyId(entry.id) && this.#watching.has(entry.id)) {
         if (entry.status === "failed" || entry.status === "blocked") {
@@ -2971,7 +3029,10 @@ export class ComposeHub {
         } else if (entry.status === "failed") {
           this.#watching.delete(entry.id);
           this.#retryReported.delete(entry.id);
-          this.#notice("Couldn't send. It's in the Outbox.", true);
+          this.#notice(
+            `Couldn't send. It's in the Outbox.${this.#putBackDone(sentFrom)}`,
+            true,
+          );
         } else if (
           entry.status === "retrying" &&
           !this.#retryReported.has(entry.id)
@@ -3004,6 +3065,7 @@ export class ComposeHub {
     if (localId === undefined) return;
     if (entry.status === "sent") {
       this.#sendingOutbox.delete(entry.id);
+      this.#sendDone.delete(localId);
       this.#sentLocal.set(localId, this.#mail.detail?.historyId ?? null);
       this.#settleSent(this.#mail.detail);
     } else if (entry.status === "failed" || entry.status === "blocked") {

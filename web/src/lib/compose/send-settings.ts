@@ -10,6 +10,8 @@ export type SendSettings = {
   varySendTimes: boolean;
   /** largest shift either way, whole minutes */
   varySendMaxMinutes: number;
+  /** whether Send on a reply also marks its thread done (`settings.sendMarksDone`, off unless true) */
+  sendMarksDone: boolean;
 };
 
 /** `users/{uid}` as far as the app reads it. */
@@ -33,5 +35,6 @@ export function sendSettingsFrom(data: UserDoc | undefined): SendSettings {
         : null,
     varySendTimes: vary.enabled,
     varySendMaxMinutes: vary.maxMinutes,
+    sendMarksDone: settings.sendMarksDone === true,
   };
 }

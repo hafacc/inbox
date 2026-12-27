@@ -1,0 +1,36 @@
+{
+  "choices": [
+    {
+      "name": "new message, setting off",
+      "inThread": false,
+      "sendMarksDone": false,
+      "expect": { "primary": { "label": "Send", "done": false }, "other": null, "scheduleDone": null }
+    },
+    {
+      "name": "new message, setting on",
+      "inThread": false,
+      "sendMarksDone": true,
+      "expect": { "primary": { "label": "Send", "done": false }, "other": null, "scheduleDone": null }
+    },
+    {
+      "name": "reply, setting off",
+      "inThread": true,
+      "sendMarksDone": false,
+      "expect": {
+        "primary": { "label": "Send", "done": false },
+        "other": { "label": "Send & done", "done": true },
+        "scheduleDone": false
+      }
+    },
+    {
+      "name": "reply, setting on",
+      "inThread": true,
+      "sendMarksDone": true,
+      "expect": {
+        "primary": { "label": "Send & done", "done": true },
+        "other": { "label": "Send", "done": false },
+        "scheduleDone": true
+      }
+    }
+  ]
+}

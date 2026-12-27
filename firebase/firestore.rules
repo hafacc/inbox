@@ -180,12 +180,14 @@ service cloud.firestore {
     function isSettings(settings) {
       return settings is map
         && settings.keys().hasOnly(['theme', 'shortcuts', 'showTodos', 'images', 'imageSenders',
-          'signature', 'sendAsDefault', 'varySendTimes', 'varySendMaxMinutes', 'quietBundles'])
+          'signature', 'sendAsDefault', 'varySendTimes', 'varySendMaxMinutes', 'quietBundles',
+          'sendMarksDone'])
         && (!('theme' in settings)
           || settings.theme in ['green', 'blue', 'plum', 'clay', 'slate'])
         && (!('shortcuts' in settings) || settings.shortcuts is bool)
         && (!('showTodos' in settings) || settings.showTodos is bool)
         && (!('quietBundles' in settings) || settings.quietBundles is bool)
+        && (!('sendMarksDone' in settings) || settings.sendMarksDone is bool)
         && (!('images' in settings) || settings.images in ['ask', 'always'])
         && (!('imageSenders' in settings)
           || (settings.imageSenders is map && settings.imageSenders.size() <= 10000))
