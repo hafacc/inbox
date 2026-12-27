@@ -1,35 +1,17 @@
-<!-- @component A round 56 px button in a bottom corner of a phone's screen (the side every round button shares, `cornerSide`). With `menu`, a press grows its actions out of it as a two-ring round menu: slide to one and let go, or tap to keep the menu open and tap one. Without, a tap runs `onTap`. A press dragged down from it, before reaching a wedge, lifts the button to follow the finger; letting go snaps it to the nearer bottom corner. -->
+<!-- @component a round 56 px button in a bottom corner of a phone's screen (the side every round button shares, `cornerSide`): a tap runs `onTap`, and a press dragged down from it lifts the button to follow the finger, letting go snapping it to the nearer bottom corner. -->
 <script lang="ts">
   import {
     cornerDragStarts,
-    cornerHoldWedges,
     cornerSide as nearerSide,
-  } from "@inbox/shared/hold-menu";
+  } from "@inbox/shared/hold";
   import type { Snippet } from "svelte";
   import { tick } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { cornerSide } from "../corner-side.svelte";
-  import { swallowReleaseClick } from "../hold-menu";
-  import {
-    type HoldMenuRequest,
-    type HoldTone,
-    holdMenu,
-  } from "../hold-menu.svelte";
+  import { swallowReleaseClick } from "../hold";
   import { screenKeyboard } from "../screen-keyboard.svelte";
   import type { IconType } from "./icons";
   import { portal } from "./phone";
-
-  /** One action of a corner button's menu. */
-  type CornerItem = {
-    /** what it does, handed to `onPick` */
-    id: string;
-    /** its name */
-    label: string;
-    /** its glyph */
-    icon: IconType;
-    /** its colors */
-    tone?: HoldTone;
-  };
 
   let {
     label,
@@ -37,10 +19,7 @@
     icon: Icon,
     bottom,
     hidden = false,
-    menu,
-    menuLabel = label,
     onTap,
-    onPick,
     above,
   }: {
     /** its name, read out */
@@ -53,14 +32,8 @@
     bottom: string;
     /** whether it steps aside while the list scrolls down */
     hidden?: boolean;
-    /** its actions, the ring next to it and the ring beyond, each from the top; none for a button that just taps */
-    menu?: () => { inner: CornerItem[]; outer: CornerItem[] };
-    /** the menu's name, read out */
-    menuLabel?: string;
-    /** a tap, for a button with no menu */
-    onTap?: () => void;
-    /** run the menu's action `id` */
-    onPick?: (id: string) => void;
+    /** a tap */
+    onTap: () => void;
     /** what stacks above it, moving with it (New todo) */
     above?: Snippet;
   } = $props();
@@ -72,80 +45,25 @@
 
   let button = $state<HTMLButtonElement>();
   let stack = $state<HTMLDivElement>();
-  let request = $state<HoldMenuRequest | null>(null);
-  let press: {
-    pointerId: number;
-    x: number;
-    y: number;
-    reachedWedge: boolean;
-  } | null = null;
+  let press: { pointerId: number; x: number; y: number } | null = null;
   // While lifted: how far the finger has moved from where it pressed.
   let drag = $state<{ x: number; y: number } | null>(null);
-  const expanded = $derived(request !== null && holdMenu.current === request);
-  function openMenu(
-    pointerId: number | null,
-    at: { x: number; y: number },
-    focusFirst: boolean,
-  ) {
-    if (menu === undefined || button === undefined) return;
-    const { inner, outer } = menu();
-    const box = button.getBoundingClientRect();
-    const wedges = cornerHoldWedges(
-      inner.map((item) => item.id),
-      outer.map((item) => item.id),
-      cornerSide.side,
-    );
-    const items = [...inner, ...outer];
-    const shown: HoldMenuRequest = {
-      x: box.left + box.width / 2,
-      y: box.top + box.height / 2,
-      items: wedges.map((wedge, index) => {
-        const item = items[index];
-        return {
-          ...wedge,
-          label: item?.label ?? "",
-          icon: item?.icon ?? Icon,
-          tone: item?.tone,
-        };
-      }),
-      pill: "Slide to an action",
-      stickyPill: "Tap an action",
-      label: menuLabel,
-      pointerId,
-      press: at,
-      focusFirst,
-      onPick: (id) => onPick?.(id),
-      onClose: () => {
-        if (request === shown) request = null;
-      },
-    };
-    request = shown;
-    holdMenu.open(shown);
-  }
 
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || button === undefined) return;
-    endPress();
     try {
       button.setPointerCapture(event.pointerId);
     } catch {
       // A pointer the browser no longer tracks can't be captured; the press still works.
     }
-    const at = { x: event.clientX, y: event.clientY };
-    press = { pointerId: event.pointerId, ...at, reachedWedge: false };
-    if (menu !== undefined) openMenu(event.pointerId, at, false);
+    press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
   }
 
   function onPointerMove(event: PointerEvent) {
     const held = press;
     if (held === null || held.pointerId !== event.pointerId) return;
     if (drag === null) {
-      held.reachedWedge ||=
-        holdMenu.current === request && holdMenu.active >= 0;
-      if (!cornerDragStarts(held.y, event.clientY, held.reachedWedge)) return;
-      // Down, away from the wedges: the menu fades away and the button follows the finger.
-      if (menu !== undefined && holdMenu.current === request)
-        holdMenu.close(true);
+      if (!cornerDragStarts(held.y, event.clientY)) return;
       navigator.vibrate?.(15);
     }
     drag = { x: event.clientX - held.x, y: event.clientY - held.y };
@@ -154,7 +72,7 @@
   async function onPointerUp(event: PointerEvent, canceled: boolean) {
     const held = press;
     if (held === null || held.pointerId !== event.pointerId) return;
-    endPress();
+    press = null;
     if (drag === null) return;
     swallowReleaseClick(window, RELEASE_CLICK_MS);
     const before = stack?.getBoundingClientRect();
@@ -176,19 +94,6 @@
       ],
       { duration: SNAP_MS, easing: "ease-out" },
     );
-  }
-
-  function endPress() {
-    press = null;
-  }
-
-  function onClick() {
-    // A press already acted on the pointer's way down and up; this is a key's or a screen reader's.
-    if (menu !== undefined) {
-      if (holdMenu.current === null) openMenu(null, { x: 0, y: 0 }, true);
-    } else {
-      onTap?.();
-    }
   }
 
   const offset = $derived(
@@ -222,14 +127,12 @@
       type="button"
       aria-label={label}
       {title}
-      aria-haspopup={menu !== undefined ? "menu" : undefined}
-      aria-expanded={menu !== undefined ? expanded : undefined}
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}
       onpointerup={(event) => onPointerUp(event, false)}
       onpointercancel={(event) => onPointerUp(event, true)}
       oncontextmenu={(event) => event.preventDefault()}
-      onclick={onClick}
+      onclick={onTap}
       class={[
         "w-14 h-14 flex items-center justify-center rounded-full bg-accent text-on-accent touch-none select-none [-webkit-touch-callout:none] hover:bg-accent-strong transition-[background-color,scale,box-shadow] duration-150",
         drag !== null

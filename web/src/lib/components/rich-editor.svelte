@@ -1,15 +1,11 @@
-<!-- @component The composer's text field: rich text that markdown typed into it turns into (Tiptap), held as this app's markdown. A long touch or right click on a link (or the menu key with the caret in one) opens the round menu with Open, Edit and Remove; a tap or click still places the caret. -->
+<!-- @component The composer's text field: rich text that markdown typed into it turns into (Tiptap), held as this app's markdown. A long touch or right click on a link (or the menu key with the caret in one) opens its menu (`LinkMenu`) with Open, Edit and Remove link; a tap or click still places the caret. -->
 <script lang="ts">
   import {
     markdownToRich,
     richToHtml,
     richToMarkdown,
   } from "@inbox/shared/compose";
-  import { rowHoldWedges } from "@inbox/shared/hold-menu";
   import { safeHref } from "@inbox/shared/web-links";
-  import ExternalLink from "@lucide/svelte/icons/external-link";
-  import Pencil from "@lucide/svelte/icons/pencil";
-  import Unlink from "@lucide/svelte/icons/unlink";
   import { Editor } from "@tiptap/core";
   import { onDestroy, onMount } from "svelte";
   import type { FormatCommand } from "../compose/markdown-edit";
@@ -23,9 +19,9 @@
     richToDoc,
     saveLink,
   } from "../compose/rich-doc";
-  import { HoldPress } from "../hold-menu";
-  import { type HoldMenuItem, holdMenu } from "../hold-menu.svelte";
+  import { HoldPress, swallowReleaseClick } from "../hold";
   import LinkDialog from "./link-dialog.svelte";
+  import LinkMenu from "./link-menu.svelte";
 
   let {
     value = $bindable(""),
@@ -77,13 +73,17 @@
   let linkHeld = false;
   // The link the dialog is for, while it is open.
   let editingLink = $state<LinkRequest | null>(null);
+  // the link whose menu is open, and where.
+  let linkMenu = $state<{
+    link: NonNullable<ReturnType<typeof linkAround>>;
+    x: number;
+    y: number;
+    focusFirst: boolean;
+  } | null>(null);
+  // how long after a held touch lets go its trailing click is swallowed, so it lands on no item.
+  const RELEASE_CLICK_MS = 400;
 
   onDestroy(() => linkPress.cancel());
-
-  // Once a touch opened the link's menu, the finger slides to a wedge rather than scrolling.
-  function holdTouch(event: TouchEvent) {
-    if (linkHeld && event.cancelable) event.preventDefault();
-  }
 
   // The document position of a link element in the field, or null.
   function linkElementPos(target: EventTarget | null): number | null {
@@ -99,47 +99,26 @@
   function openLinkMenu(
     pos: number,
     center: { x: number; y: number },
-    pointerId: number | null,
     focusFirst: boolean,
   ) {
     if (!editor) return false;
     const link = linkAround(editor, pos);
     if (link === null) return false;
-    const labels = {
-      open: { label: "Open", icon: ExternalLink },
-      edit: { label: "Edit", icon: Pencil },
-      remove: { label: "Remove", icon: Unlink },
-    } as const;
-    const items: HoldMenuItem[] = rowHoldWedges(
-      ["open", "edit", "remove"] as const,
-      center.x,
-      center.y,
-      window.innerWidth,
-    ).map((wedge) => ({ ...wedge, ...labels[wedge.id] }));
-    holdMenu.open({
-      x: center.x,
-      y: center.y,
-      items,
-      pill: link.href.replace(/^https?:\/\//, ""),
-      label: "Link actions",
-      pointerId,
-      press: center,
-      focusFirst,
-      onPick: (action) => {
-        if (action === "open") {
-          const href = safeHref(link.href);
-          if (href !== null) window.open(href, "_blank", "noopener,noreferrer");
-        } else if (action === "edit") {
-          editingLink = { mode: "edit", ...link };
-        } else if (editor) {
-          removeLink(editor, link);
-        }
-      },
-      onClose: () => {
-        linkHeld = false;
-      },
-    });
+    linkMenu = { link, ...center, focusFirst };
     return true;
+  }
+
+  function onLinkAction(action: "open" | "edit" | "remove") {
+    const link = linkMenu?.link;
+    if (link === undefined) return;
+    if (action === "open") {
+      const href = safeHref(link.href);
+      if (href !== null) window.open(href, "_blank", "noopener,noreferrer");
+    } else if (action === "edit") {
+      editingLink = { mode: "edit", ...link };
+    } else if (editor) {
+      removeLink(editor, link);
+    }
   }
 
   function onSaveLink(text: string, href: string) {
@@ -154,7 +133,11 @@
     if (pos === null) return;
     const { pointerId, clientX: x, clientY: y } = event;
     linkPress.start(pointerId, x, y, () => {
-      linkHeld = openLinkMenu(pos, { x, y }, pointerId, false);
+      linkHeld = openLinkMenu(pos, { x, y }, false);
+      if (linkHeld) {
+        navigator.vibrate?.(15);
+        swallowReleaseClick(window, RELEASE_CLICK_MS);
+      }
     });
   }
 
@@ -175,7 +158,7 @@
     const center = fromKeyboard
       ? { x: coords.left, y: (coords.top + coords.bottom) / 2 }
       : { x: event.clientX, y: event.clientY };
-    if (openLinkMenu(pos, center, null, fromKeyboard)) event.preventDefault();
+    if (openLinkMenu(pos, center, fromKeyboard)) event.preventDefault();
   }
 
   /**
@@ -217,7 +200,6 @@
   }
 
   onMount(() => {
-    host.addEventListener("touchmove", holdTouch, { passive: false });
     written = value;
     editor = new Editor({
       element: host,
@@ -255,7 +237,6 @@
       },
     });
     return () => {
-      host.removeEventListener("touchmove", holdTouch);
       editor?.destroy();
       editor = undefined;
     };
@@ -292,6 +273,19 @@
     className,
   ]}
 ></div>
+{#if linkMenu !== null}
+  <LinkMenu
+    href={linkMenu.link.href}
+    x={linkMenu.x}
+    y={linkMenu.y}
+    focusFirst={linkMenu.focusFirst}
+    onPick={onLinkAction}
+    onClose={() => {
+      linkMenu = null;
+      linkHeld = false;
+    }}
+  />
+{/if}
 {#if editingLink !== null}
   <LinkDialog
     text={editingLink.text}

@@ -19,6 +19,7 @@ import cc.hafa.inbox.core.todo.withPinToggled
 import cc.hafa.inbox.core.todo.withReactivated
 import cc.hafa.inbox.core.todo.withRepeat
 import cc.hafa.inbox.core.todo.withSnoozed
+import cc.hafa.inbox.core.todo.withText
 import cc.hafa.inbox.core.todo.withTyping
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -53,6 +54,8 @@ data class TodoUndo(
     val spawned: List<Todo> = emptyList(),
     /** the email todos it changed, as they were */
     val emailBefore: List<EmailTodo> = emptyList(),
+    /** the todos whose text it changed, which undo puts back as it was rather than keeping the text typed since */
+    val retexted: Set<String> = emptySet(),
 )
 
 /** The todos as [TodoStore] shows them. */
@@ -496,6 +499,16 @@ class TodoStore(
         return TodoUndo(before, emailBefore = emailBefore)
     }
 
+    /** new texts for todos, each id with its text (a label's tag added or taken out), saved at once. */
+    fun retext(edits: List<Pair<String, String>>): TodoUndo? {
+        val texts = edits.toMap()
+        val before = found(texts.keys.toList()).filter { texts[it.id] != it.text }
+        if (before.isEmpty()) return null
+        val now = System.currentTimeMillis()
+        write(before.map { it.withText(texts.getValue(it.id), now) })
+        return TodoUndo(before, retexted = before.mapTo(hashSetOf()) { it.id })
+    }
+
     /** Give a todo the repeat rule [draft]. */
     fun setRepeat(id: String, draft: RepeatDraft) {
         state.value.get(id)?.let { write(listOf(it.withRepeat(draft, System.currentTimeMillis()))) }
@@ -519,7 +532,7 @@ class TodoStore(
         val now = System.currentTimeMillis()
         val live = state.value
         write(
-            undo.before.map { it.undone(live.get(it.id), now) } + undo.spawned.map { it.withDeleted(now) },
+            undo.before.map { if (it.id in undo.retexted) it else it.undone(live.get(it.id), now) } + undo.spawned.map { it.withDeleted(now) },
             savedEmail = undo.emailBefore.map { before -> live.getEmail(before.id)?.let { before.withText(it.text) } ?: before },
         )
     }

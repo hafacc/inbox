@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.hafa.inbox.data.ThemeMode
 import cc.hafa.inbox.mail.composeRequestOf
 import cc.hafa.inbox.mail.launcherShortcutOf
-import cc.hafa.inbox.ui.HoldMenuHost
+import cc.hafa.inbox.ui.LinkMenuHost
 import cc.hafa.inbox.ui.InboxApp
 import cc.hafa.inbox.ui.theme.InboxTheme
 
@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             InboxTheme(darkTheme = dark, themeId = themeId) {
-                HoldMenuHost { InboxApp(authManager = app.authManager, session = app.session, launcher = app.launcher) }
+                LinkMenuHost { InboxApp(authManager = app.authManager, session = app.session, launcher = app.launcher) }
             }
         }
         // The first message view would otherwise load the WebView engine as its thread opens.

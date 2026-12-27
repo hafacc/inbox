@@ -31,7 +31,7 @@
     "./direct-send": "./src/direct-send.ts",
     "./offline-drafts": "./src/offline-drafts.ts",
     "./swipe": "./src/swipe.ts",
-    "./hold-menu": "./src/hold-menu.ts",
+    "./hold": "./src/hold.ts",
     "./thread-pager": "./src/thread-pager.ts",
     "./address-notice": "./src/address-notice.ts",
     "./address-name": "./src/address-name.ts",

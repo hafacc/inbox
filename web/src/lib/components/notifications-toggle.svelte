@@ -1,11 +1,9 @@
-<!-- @component The row that turns this browser's notifications on or off, with their state beside it and why they failed under it. -->
+<!-- @component the menu row that turns this browser's notifications on or off, with their state beside it and why they failed under it. -->
 <script lang="ts">
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import { getNotificationState } from "../notifications.svelte";
-
-  /** Its height and inset, as the menu or sheet holding it has its rows. */
-  let { class: rowClass = "" }: { class?: string } = $props();
+  import { menuHint, menuIcon, menuItem } from "./menu";
 
   const notifications = getNotificationState();
   const HINTS = {
@@ -19,7 +17,6 @@
   <button
     type="button"
     disabled={notifications.busy || notifications.status === "blocked"}
-    aria-pressed={notifications.status === "on"}
     onclick={() =>
       notifications.status === "on"
         ? notifications.disable()
@@ -27,23 +24,22 @@
     title={notifications.status === "blocked"
       ? "Allow notifications for this site in the browser's settings"
       : undefined}
-    class={[
-      "w-full flex items-center rounded-full text-sm text-text hover:bg-surface-hover disabled:hover:bg-transparent transition-colors",
-      rowClass,
-    ]}
+    aria-pressed={notifications.status === "on"}
+    data-menu-row
+    class={menuItem}
   >
     {#if notifications.status === "on"}
-      <Bell class="w-4 h-4 text-text-secondary" aria-hidden="true" />
+      <Bell class={menuIcon} aria-hidden="true" />
     {:else}
-      <BellOff class="w-4 h-4 text-text-secondary" aria-hidden="true" />
+      <BellOff class={menuIcon} aria-hidden="true" />
     {/if}
-    <span class="flex-1 text-left">Notifications</span>
-    <span class="text-xs text-text-secondary">
+    <span class="flex-1 min-w-0 truncate">Notifications</span>
+    <span class={menuHint}>
       {notifications.busy ? "…" : HINTS[notifications.status]}
     </span>
   </button>
   {#if notifications.error}
-    <p class="px-2.5 text-xs text-text-secondary">
+    <p class="px-3 pb-1 text-xs text-text-secondary">
       {notifications.error}
     </p>
   {/if}

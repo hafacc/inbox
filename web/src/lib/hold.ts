@@ -1,41 +1,12 @@
-// The round menu's browser side: its SVG wedges, the click a held press leaves behind, and the
-// press that may become a hold. Its geometry is shared (`@inbox/shared/hold-menu`).
-import {
-  HOLD_MS,
-  HOLD_SLOP_PX,
-  type HoldWedge,
-  polar,
-} from "@inbox/shared/hold-menu";
-
-/** The SVG path of a ring wedge. */
-export function wedgePath(
-  centerX: number,
-  centerY: number,
-  wedge: HoldWedge,
-): string {
-  const { inner, outer } = wedge.ring;
-  const large = wedge.to - wedge.from > 180 ? 1 : 0;
-  const [outerStartX, outerStartY] = polar(centerX, centerY, outer, wedge.from);
-  const [outerEndX, outerEndY] = polar(centerX, centerY, outer, wedge.to);
-  const [innerEndX, innerEndY] = polar(centerX, centerY, inner, wedge.to);
-  const [innerStartX, innerStartY] = polar(centerX, centerY, inner, wedge.from);
-  return `M ${outerStartX} ${outerStartY} A ${outer} ${outer} 0 ${large} 0 ${outerEndX} ${outerEndY} L ${innerEndX} ${innerEndY} A ${inner} ${inner} 0 ${large} 1 ${innerStartX} ${innerStartY} Z`;
-}
+// presses that may become holds, and the click a held or dragged press leaves behind. The timing
+// is shared (`@inbox/shared/hold`).
+import { HOLD_MS, HOLD_SLOP_PX } from "@inbox/shared/hold";
 
 /**
- * Where the pill naming the menu goes: centered over the disc's middle, kept inside the window,
- * above the disc, or below it when there is no room above (`pillTop`).
- */
-export function pillLeft(centerX: number, windowWidth: number): number {
-  const half = Math.min(150, windowWidth / 2 - 12);
-  return Math.min(Math.max(centerX, half + 12), windowWidth - half - 12);
-}
-
-/**
- * Swallow the click a browser may send on `target` after a held press lets go, which belongs to the
- * press, not to the page: the first click within `ms`. A new press ends it at once, since the click
- * that follows is that press's own (a long touch often sends no click of its own, and a quick tap
- * on a wedge must still land). Returns what ends it early.
+ * swallow the click a browser may send on `target` after a held or dragged press lets go, which
+ * belongs to the press, not to the page: the first click within `ms`. A new press ends it at once,
+ * since the click that follows is that press's own (a long touch often sends no click of its own,
+ * and the next quick tap must still land). Returns what ends it early.
  */
 export function swallowReleaseClick(
   target: EventTarget,

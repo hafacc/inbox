@@ -14,6 +14,7 @@
   import IndicatorDot from "./indicator-dot.svelte";
   import LabelMark from "./label-mark.svelte";
   import { mailboxList } from "./mailboxes.svelte";
+  import { menuDivider, menuHeading, menuIcon, menuItem } from "./menu";
   import NotificationsToggle from "./notifications-toggle.svelte";
   import { sheetDrag } from "./sheet-drag";
   import Switch from "./switch.svelte";
@@ -106,13 +107,9 @@
       >
         <span class="w-8 h-1 rounded-full bg-border-strong"></span>
       </div>
-      <div class="min-h-0 shrink overflow-y-auto overscroll-contain">
-        <h2
-          class="px-5 pt-1 pb-2 text-[13px] font-semibold text-text-secondary"
-        >
-          More views
-        </h2>
-        <div class="grid grid-cols-4 gap-1 px-3">
+      <div class="min-h-0 shrink overflow-y-auto overscroll-contain px-2">
+        <h2 class={menuHeading}>More views</h2>
+        <div class="grid grid-cols-4 gap-1 px-1">
           {#each moreViews as mailbox (mailbox.kind)}
             {@const view = { kind: mailbox.kind }}
             {@const current = sameView(mail.view, view)}
@@ -150,12 +147,8 @@
         </div>
 
         {#if mail.sidebarLabels.length > 0}
-          <h2
-            class="px-5 pt-4 pb-1 text-[13px] font-semibold text-text-secondary"
-          >
-            Labels
-          </h2>
-          <div class="flex flex-col px-2">
+          <h2 class={[menuHeading, "mt-2"]}>Labels</h2>
+          <div class="flex flex-col">
             {#each mail.sidebarLabels as label (label.id)}
               {@const view = { kind: "label" as const, labelId: label.id }}
               {@const current = sameView(mail.view, view)}
@@ -165,10 +158,9 @@
                 aria-current={current ? "page" : undefined}
                 onclick={() => show(view)}
                 class={[
-                  "h-12 w-full flex items-center gap-4 px-3 rounded-full text-left text-[15px] transition-colors",
-                  current
-                    ? "bg-accent-soft text-accent-strong font-semibold"
-                    : "text-text active:bg-surface-hover",
+                  menuItem,
+                  current &&
+                    "bg-accent-soft! text-accent-strong! font-semibold",
                 ]}
               >
                 <LabelMark {label} size={18} plain />
@@ -188,8 +180,8 @@
           </div>
         {/if}
 
-        <div class="h-px bg-separator mx-5 my-2"></div>
-        <div class="px-4">
+        <hr class={menuDivider}>
+        <div class="px-2">
           <Switch
             label="Focus"
             hint="Only pinned mail and todos in the inbox"
@@ -197,7 +189,7 @@
             onchange={(on) => focusMode.set(on)}
           />
         </div>
-        <div class="flex flex-col px-2">
+        <div class="flex flex-col">
           <button
             type="button"
             onclick={() => {
@@ -207,24 +199,21 @@
             aria-label={problem
               ? "Settings. Your @hafa.cc address isn't set up"
               : "Settings"}
-            class="h-12 w-full flex items-center gap-4 px-3 rounded-full text-left text-[15px] text-text active:bg-surface-hover"
+            class={menuItem}
           >
             <IndicatorDot
               show={problem}
               tone="warning"
               ring="var(--color-surface-raised)"
             >
-              <Settings
-                class="w-[18px] h-[18px] text-text-secondary"
-                aria-hidden="true"
-              />
+              <Settings class={menuIcon} aria-hidden="true" />
             </IndicatorDot>
             Settings
           </button>
-          <NotificationsToggle class="h-12 gap-4 px-3 text-[15px]" />
+          <NotificationsToggle />
         </div>
-        <div class="h-px bg-separator mx-5 my-2"></div>
-        <div class="flex items-center gap-3 pl-5 pr-2 py-1">
+        <hr class={menuDivider}>
+        <div class="flex items-center gap-3 pl-3 py-1">
           <Avatar person={{ name: "", email: mail.email }} />
           <span class="flex-1 min-w-0 leading-[18px]">
             <span class="block text-[13px] font-semibold truncate"
@@ -240,13 +229,13 @@
               onClose();
               onSignOut();
             }}
-            class="h-10 shrink-0 flex items-center gap-2 px-3 rounded-full text-sm font-medium text-text-secondary active:bg-surface-hover hover:text-text"
+            class="h-12 shrink-0 flex items-center gap-2 px-4 rounded-full text-sm font-medium text-text-secondary hover:bg-surface-hover hover:text-text transition-colors"
           >
-            <LogOut class="w-4 h-4" aria-hidden="true" />
+            <LogOut class="w-[18px] h-[18px]" aria-hidden="true" />
             Sign out
           </button>
         </div>
-        <div class="px-4"><AndroidBetaNote class="mt-2" /></div>
+        <div class="px-2"><AndroidBetaNote class="mt-2" /></div>
       </div>
     </div>
   </dialog>

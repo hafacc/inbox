@@ -171,3 +171,85 @@ export function taggedFilter(filter: ViewFilter, index: LabelTags): ViewFilter {
     requires: filter.requires.filter((id) => !tagged.has(id)),
   };
 }
+
+/** a label chosen in the label sheet for selected todos: whether their texts name it, and what choosing it writes. */
+export type TagChoice = {
+  /** whether every, some or none of the texts name the label */
+  state: "all" | "some" | "none";
+  /** each todo whose text changes, with its new text, in the order given */
+  edits: { id: string; text: string }[];
+  /** whether there are todos and the label's name can't be a tag (no letter, say), so none changes */
+  untaggable: boolean;
+};
+
+function hasTagKey(text: string, key: string): boolean {
+  return parseTags(text).some(
+    (span) => tagKey(text.slice(span.start + 1, span.end)) === key,
+  );
+}
+
+/**
+ * `text` with a tag naming the label `labelName` added at its end, after a space, spelled as
+ * {@link labelTag} has it; left as it is when a tag already names the label or the name can't be a tag.
+ */
+export function addLabelTag(text: string, labelName: string): string {
+  const tag = labelTag(labelName);
+  if (tag === null || hasTagKey(text, tag)) {
+    return text;
+  } else {
+    const kept = text.trimEnd();
+    return kept === "" ? `#${tag}` : `${kept} #${tag}`;
+  }
+}
+
+/**
+ * `text` without the tags naming the label `labelName` (a nested label's tags stay), each taking
+ * one space beside it along; left as it is when that would leave no text, or the name can't be a tag.
+ */
+export function removeLabelTag(text: string, labelName: string): string {
+  const key = labelTag(labelName);
+  if (key === null) return text;
+  let removed = text;
+  for (const span of parseTags(text).reverse()) {
+    if (tagKey(text.slice(span.start + 1, span.end)) !== key) continue;
+    removed = removed.slice(0, span.start) + removed.slice(span.end);
+    const before = removed[span.start - 1];
+    const after = removed[span.start];
+    const isSpace = (char: string | undefined) =>
+      char !== undefined && /\s/u.test(char);
+    if (isSpace(before) && (after === undefined || isSpace(after))) {
+      removed = removed.slice(0, span.start - 1) + removed.slice(span.start);
+    } else if (before === undefined && isSpace(after)) {
+      removed = removed.slice(1);
+    }
+  }
+  return removed.trim() === "" ? text : removed;
+}
+
+/**
+ * the label `labelName` chosen for `todos`: when every text names it, choosing it takes its tags
+ * out of each ({@link removeLabelTag}); otherwise it adds one to each text without it
+ * ({@link addLabelTag}), as the label sheet does for threads.
+ */
+export function labelTagChoice(
+  todos: readonly { id: string; text: string }[],
+  labelName: string,
+): TagChoice {
+  const key = labelTag(labelName);
+  const carrying =
+    key === null ? [] : todos.filter((todo) => hasTagKey(todo.text, key));
+  const all = todos.length > 0 && carrying.length === todos.length;
+  const edits = todos
+    .map((todo) => ({
+      id: todo.id,
+      text: all
+        ? removeLabelTag(todo.text, labelName)
+        : addLabelTag(todo.text, labelName),
+    }))
+    .filter((edit, position) => edit.text !== todos[position]?.text);
+  return {
+    state: all ? "all" : carrying.length === 0 ? "none" : "some",
+    edits,
+    untaggable: key === null && todos.length > 0,
+  };
+}

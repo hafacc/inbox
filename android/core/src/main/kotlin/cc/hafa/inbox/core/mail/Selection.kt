@@ -1,6 +1,8 @@
 package cc.hafa.inbox.core.mail
 
 import cc.hafa.inbox.core.label.threadCategory
+import cc.hafa.inbox.core.todo.LabelTags
+import cc.hafa.inbox.core.todo.TagChoice
 
 // Selecting several threads in a list and acting on them together; the same rules as web's
 // shared/src/selection.ts, pinned by shared/testdata/selection-fixtures.json.
@@ -140,8 +142,8 @@ enum class SetAction {
     CATEGORY,
 }
 
-// Actions that take threads out of the list, or move them where the selection no longer makes sense.
-private val CLEARS = setOf(SetAction.DONE, SetAction.SNOOZE, SetAction.WAKE, SetAction.SPAM, SetAction.CATEGORY)
+// every action ends the selection but Label, whose sheet ends it on closing once anything changed.
+private val KEEPS = setOf(SetAction.LABEL)
 
 /** Select [id], or unselect it when it already is; a newly selected id goes last. */
 fun toggleSelected(selected: List<String>, id: String): List<String> =
@@ -162,14 +164,24 @@ fun selectRange(selected: List<String>, order: List<String>, anchor: String?, id
     }
 }
 
+/**
+ * pick row [key] of a selected bundle open in the list, whose rows there are [bundleRows] in list order: the bundle is
+ * unselected by the caller, and its other rows are selected in its place, after what already was.
+ */
+fun pickInBundle(selected: List<String>, bundleRows: List<String>, key: String): List<String> =
+    selected.filter { it != key } + bundleRows.filter { it != key && it !in selected }
+
 /** The selected ids still shown in the list, in the order they were selected. */
 fun keepShown(selected: List<String>, shown: Collection<String>): List<String> {
     val listed = shown.toSet()
     return selected.filter { it in listed }
 }
 
-/** Whether the selection ends once [action] is applied to it (true), or stays for the next one. */
-fun clearsSelection(action: SetAction): Boolean = action in CLEARS
+/**
+ * whether the selection ends once [action] is applied to it (true), or stays: every action ends it,
+ * but Label stays for more choices while its sheet is open, and the sheet ends it on closing.
+ */
+fun clearsSelection(action: SetAction): Boolean = action !in KEEPS
 
 /** What each of the selection bar's actions would do to [threads]. */
 fun selectionPlan(threads: List<SelectedThread>): SelectionPlan {
@@ -284,7 +296,7 @@ private val THREAD_ACTIONS = listOf(
     SelectionAction.INBOX,
     SelectionAction.DONE,
 )
-private val TODO_ACTIONS = listOf(SelectionAction.SNOOZE, SelectionAction.PIN, SelectionAction.DELETE, SelectionAction.DONE)
+private val TODO_ACTIONS = listOf(SelectionAction.SNOOZE, SelectionAction.PIN, SelectionAction.LABEL, SelectionAction.DELETE, SelectionAction.DONE)
 
 /**
  * The actions the selection bar offers for [threads] selected threads and [todos] selected todos:
@@ -302,8 +314,8 @@ fun selectionActions(threads: Int, todos: Int): List<SelectionAction> = when {
 fun selectionInboxPlan(threads: List<SelectedThread>): InboxPlan =
     inboxPlan(threads.map { it.id to FilteredThread(it.labelIds, it.status == SelectedStatus.SNOOZED) })
 
-/** An action the selection's corner button offers on a phone. */
-enum class SelectionDiscAction {
+/** an action the selection's bottom bar offers on a phone. */
+enum class SelectionBarAction {
     /** Done */
     DONE,
 
@@ -319,7 +331,7 @@ enum class SelectionDiscAction {
     /** pin or unpin */
     PIN,
 
-    /** change labels */
+    /** change labels (a todo's tags) */
     LABEL,
 
     /** mark read or unread */
@@ -332,49 +344,134 @@ enum class SelectionDiscAction {
     DELETE,
 }
 
-/** The selection's actions on a phone's corner button: the ring next to it and the ring beyond, each from the top. */
-data class SelectionDisc(
-    /** Done (or Move to inbox) and Snooze (or Wake now); for todos alone Done alone */
-    val inner: List<SelectionDiscAction>,
-    /** the rest, Pin first; for todos alone Snooze (or Wake now) first */
-    val outer: List<SelectionDiscAction>,
+/** the selection's actions on a phone's bottom bar: its slots, then its More sheet. */
+data class SelectionBar(
+    /** the slots, left to right: Done (or Move to inbox), Snooze (or Wake now), Pin, Label */
+    val bar: List<SelectionBarAction>,
+    /** the More sheet, top to bottom: a Done or Snooze the bar has no slot for, Mark read, Spam, Delete */
+    val more: List<SelectionBarAction>,
 )
 
-// The outer ring's order, from the top.
-private val DISC_OUTER = listOf(
-    SelectionDiscAction.PIN,
-    SelectionDiscAction.SNOOZE,
-    SelectionDiscAction.DONE,
-    SelectionDiscAction.LABEL,
-    SelectionDiscAction.READ,
-    SelectionDiscAction.SPAM,
-    SelectionDiscAction.DELETE,
+// the More sheet's order, top to bottom.
+private val BAR_MORE = listOf(
+    SelectionBarAction.DONE,
+    SelectionBarAction.SNOOZE,
+    SelectionBarAction.READ,
+    SelectionBarAction.SPAM,
+    SelectionBarAction.DELETE,
 )
 
 /**
- * Where the corner button puts each of [available] (the actions that would change something): the
- * inner ring holds Done and Snooze, Move to inbox taking Done's place and Wake now Snooze's wherever
- * they apply; Pin, a Done or Snooze so displaced, and every other action go on the outer ring, in
- * the open thread's order (Pin, Label, Mark read, Spam, Delete). For [todosAlone] (no thread
- * selected) the inner ring holds Done alone, and Snooze (or Wake now) goes first on the outer ring,
- * before Pin and Delete. An outer ring of one, or with nothing next to the button every action,
- * goes on the inner ring; otherwise, with Done or Snooze missing, Pin joins it, as in the open
- * thread. Web's `selectionDisc` is the same.
+ * where the phone's bottom bar puts each of [available] (the actions that would change
+ * something), the same for threads, todos or both: its slots hold Done, Snooze, Pin and Label,
+ * Move to inbox taking Done's slot and Wake now Snooze's wherever they apply, and a slot whose
+ * action is missing drops out; Mark read, Spam and Delete go in its More sheet, after a Done or
+ * Snooze so displaced. Web's `selectionBar` is the same.
  */
-fun selectionDisc(available: Collection<SelectionDiscAction>, todosAlone: Boolean): SelectionDisc {
+fun selectionBar(available: Collection<SelectionBarAction>): SelectionBar {
     val first = when {
-        SelectionDiscAction.INBOX in available -> SelectionDiscAction.INBOX
-        SelectionDiscAction.DONE in available -> SelectionDiscAction.DONE
+        SelectionBarAction.INBOX in available -> SelectionBarAction.INBOX
+        SelectionBarAction.DONE in available -> SelectionBarAction.DONE
         else -> null
     }
     val second = when {
-        SelectionDiscAction.WAKE in available -> SelectionDiscAction.WAKE
-        SelectionDiscAction.SNOOZE in available -> SelectionDiscAction.SNOOZE
+        SelectionBarAction.WAKE in available -> SelectionBarAction.WAKE
+        SelectionBarAction.SNOOZE in available -> SelectionBarAction.SNOOZE
         else -> null
     }
-    val placed = if (todosAlone) listOfNotNull(first) else listOfNotNull(first, second)
-    val inner = if (!todosAlone && placed.size < 2 && SelectionDiscAction.PIN in available) placed + SelectionDiscAction.PIN else placed
-    val lead = if (todosAlone) listOfNotNull(second) else emptyList()
-    val outer = lead + DISC_OUTER.filter { it in available && it !in inner && it != second }
-    return if (inner.isEmpty() || outer.size == 1) SelectionDisc(inner + outer, emptyList()) else SelectionDisc(inner, outer)
+    val bar = listOfNotNull(
+        first,
+        second,
+        SelectionBarAction.PIN.takeIf { it in available },
+        SelectionBarAction.LABEL.takeIf { it in available },
+    )
+    return SelectionBar(bar, BAR_MORE.filter { it in available && it !in bar })
+}
+
+/** one label chosen for selected threads and todos together: its state across them, and what choosing it writes. */
+data class SelectionLabelChoice(
+    /** whether every thread carries it and every todo's text names it, some do, or none */
+    val state: LabelState,
+    /** the threads choosing it puts it on */
+    val add: List<String>,
+    /** the threads choosing it takes it off */
+    val remove: List<String>,
+    /** each todo id whose text changes, with its new text */
+    val todoEdits: List<Pair<String, String>>,
+    /** whether there are todos and the label's name can't be a tag, so they keep their text */
+    val untaggable: Boolean,
+)
+
+/**
+ * the label [labelId] named [labelName] across [threads] (Gmail labels) and [todos] (id to text, a
+ * `#tag` naming it): checked when every thread carries it and every todo's text names it, when
+ * choosing it takes it off all of them; otherwise it goes on those without it, threads and todos
+ * alike, todos that all name it already keeping their text ([labelChoice], [LabelTags.tagChoice]).
+ * When its name can't be a tag the todos keep their text and the threads alone decide.
+ */
+fun selectionLabelChoice(threads: List<SelectedThread>, todos: List<Pair<String, String>>, labelId: String, labelName: String): SelectionLabelChoice {
+    val threadChoice = labelChoice(threads, labelId)
+    val tagChoice = LabelTags.tagChoice(todos, labelName)
+    val untaggable = tagChoice.untaggable
+    // todos that can't take the label count for nothing: the threads alone say how it reads.
+    val tagged = if (untaggable) 0 else todos.size
+    val threadsAll = threads.isEmpty() || threadChoice.state == LabelState.ALL
+    val todosAll = tagged == 0 || tagChoice.state == TagChoice.LabelState.ALL
+    return if (threads.size + tagged > 0 && threadsAll && todosAll) {
+        SelectionLabelChoice(LabelState.ALL, emptyList(), threadChoice.remove, tagChoice.edits, untaggable)
+    } else {
+        val none = threadChoice.state == LabelState.NONE && tagChoice.state == TagChoice.LabelState.NONE
+        SelectionLabelChoice(
+            if (none) LabelState.NONE else LabelState.SOME,
+            threadChoice.add,
+            emptyList(),
+            if (todosAll) emptyList() else tagChoice.edits,
+            untaggable,
+        )
+    }
+}
+
+/** what the selection's bars offer, and how its toggles read. */
+data class SelectionOffer(
+    /** the actions that would change something, as [selectionBar] places them */
+    val available: List<SelectionBarAction>,
+    /** whether Pin pins (rather than unpins) */
+    val pinOn: Boolean,
+    /** whether Mark read marks unread (rather than read) */
+    val unreadOn: Boolean,
+    /** whether Spam reports spam (rather than taking it out) */
+    val spamOn: Boolean,
+    /** whether Delete moves threads out of the trash to the inbox */
+    val untrash: Boolean,
+)
+
+/**
+ * what the selection offers for [threads] and [todos] (a selected bundle's loaded ones among them):
+ * threads and todos together get what both take ([selectionActions]), and each action only where it
+ * would change one of them. Pin pins when something isn't pinned, or [bundlePins] (a selected
+ * bundle's Pin all would pin, as when Gmail has more of it than were fetched).
+ */
+fun selectionOffer(threads: List<SelectedThread>, todos: List<SelectedTodo>, bundlePins: Boolean): SelectionOffer {
+    val offered = selectionActions(threads.size, todos.size)
+    val plan = selectionPlan(threads)
+    val todoPlan = todoSelectionPlan(threads, todos)
+    val inbox = selectionInboxPlan(threads)
+    val shown = mapOf(
+        SelectionBarAction.DONE to (SelectionAction.DONE in offered && (inbox.done.isNotEmpty() || todoPlan.done.isNotEmpty())),
+        SelectionBarAction.INBOX to (SelectionAction.INBOX in offered && inbox.inbox.isNotEmpty()),
+        SelectionBarAction.SNOOZE to (SelectionAction.SNOOZE in offered && (threads.isNotEmpty() || todoPlan.snooze.isNotEmpty())),
+        SelectionBarAction.WAKE to (SelectionAction.WAKE in offered && plan.wake.isNotEmpty()),
+        SelectionBarAction.PIN to (SelectionAction.PIN in offered && (todoPlan.pin.threads.isNotEmpty() || todoPlan.pin.todos.isNotEmpty())),
+        SelectionBarAction.LABEL to (SelectionAction.LABEL in offered),
+        SelectionBarAction.READ to (SelectionAction.READ in offered),
+        SelectionBarAction.SPAM to (SelectionAction.SPAM in offered),
+        SelectionBarAction.DELETE to (SelectionAction.DELETE in offered && (todoPlan.delete.threads.isNotEmpty() || todoPlan.delete.todos.isNotEmpty())),
+    )
+    return SelectionOffer(
+        available = SelectionBarAction.entries.filter { shown[it] == true },
+        pinOn = todoPlan.pin.on || bundlePins,
+        unreadOn = plan.unread.on,
+        spamOn = plan.spam.on,
+        untrash = todoPlan.delete.untrash,
+    )
 }

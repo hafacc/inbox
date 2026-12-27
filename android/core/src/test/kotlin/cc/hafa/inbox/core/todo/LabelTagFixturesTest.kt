@@ -110,4 +110,19 @@ class LabelTagFixturesTest {
             assertEquals(case["name"] as String, expected, LabelTags.unlabeledTags(strings(case["texts"]), index.labels))
         }
     }
+
+    @Test
+    fun choose() {
+        for (case in cases("choose")) {
+            val todos = strings(case["texts"]).mapIndexed { position, text -> "t$position" to text }
+            val choice = LabelTags.tagChoice(todos, case["label"] as String)
+            val edits = choice.edits.toMap()
+            val texts = todos.map { (id, text) -> edits[id] ?: text }
+            assertEquals(
+                case["name"] as String,
+                listOf((case["state"] as String).uppercase(), case["out"], case["untaggable"] ?: false),
+                listOf(choice.state.name, texts, choice.untaggable),
+            )
+        }
+    }
 }

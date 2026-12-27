@@ -1,11 +1,6 @@
-<!-- @component The label menu by its button (a bottom sheet at phone width): type to filter, click or Enter to add or remove a label on the threads (a label only some carry shows a dash and adds to the rest), create one from what's typed, or move the threads to another of Gmail's categories; Esc closes and returns to the button. -->
+<!-- @component the label menu by its button (a bottom sheet at phone width): type to filter, click or Enter to add or remove a label on the threads and todos (a todo carries it as a `#tag` in its text; a label only some carry shows a dash and adds to the rest), create one from what's typed, or move the threads to another of Gmail's categories; Esc closes and returns to the button. It stays open for several choices. -->
 <script lang="ts">
-  import {
-    type LabelChoice,
-    labelChoice,
-    type SetAction,
-    selectionCategory,
-  } from "@inbox/shared/selection";
+  import { selectionCategory } from "@inbox/shared/selection";
   import Check from "@lucide/svelte/icons/check";
   import Minus from "@lucide/svelte/icons/minus";
   import Plus from "@lucide/svelte/icons/plus";
@@ -20,17 +15,26 @@
   } from "../labels";
   import { getMailState } from "../mail-state.svelte";
   import { LABEL_ICON_COMPONENTS } from "./label-icons";
+  import {
+    menuDivider,
+    menuHeading,
+    menuHighlight,
+    menuIcon,
+    menuItem,
+    menuPanel,
+    menuSide,
+  } from "./menu";
   import MenuSheet from "./menu-sheet.svelte";
   import { phoneWidth } from "./phone";
 
   let {
     threadIds,
-    onAction = () => {},
+    todoIds = [],
   }: {
     /** the threads whose labels it changes */
     threadIds: readonly string[];
-    /** called after a change is applied, with what it was */
-    onAction?: (action: SetAction) => void;
+    /** the todos whose tags it changes */
+    todoIds?: readonly string[];
   } = $props();
 
   const mail = getMailState();
@@ -43,7 +47,7 @@
   const threads = $derived(mail.selectedThreads(threadIds));
   const items = $derived(
     labelMenuItems(mail.labels, query, []).map((item) => {
-      const choice = labelChoice(threads, item.label.id);
+      const choice = mail.labelChoiceFor(threadIds, todoIds, item.label);
       return { ...item, checked: choice.state === "all", choice };
     }),
   );
@@ -52,9 +56,9 @@
   );
   // Threads in different categories show none checked.
   const category = $derived(selectionCategory(threads));
-  // Typing looks for labels, so the categories show only while the field is empty.
+  // typing looks for labels, so the categories show only while the field is empty; todos have none.
   const categories = $derived(
-    query.trim() === ""
+    query.trim() === "" && threadIds.length > 0
       ? categoryMenuItems(category === null ? [] : [category]).map((item) => ({
           ...item,
           checked: item.checked && category !== null,
@@ -71,24 +75,18 @@
     if (!phoneWidth.current) field.focus();
   });
 
-  function toggle(labelId: string, choice: LabelChoice) {
-    mail.changeLabelsAll(choice.remove, [], [labelId]);
-    mail.changeLabelsAll(choice.add, [labelId], []);
-    onAction("label");
+  function toggle(label: { id: string; name: string }) {
+    mail.applyLabel(threadIds, todoIds, label);
   }
 
   function moveTo(category: string) {
-    mail.changeCategoryAll(threadIds, category);
-    mail.toggleLabelMenu(null);
-    onAction("category");
+    mail.moveToCategory(threadIds, category);
   }
 
   function create() {
     const name = query.trim();
     if (name === "") return;
-    const label = mail.createLabel(name);
-    mail.changeLabelsAll(threadIds, [label.id], []);
-    onAction("label");
+    mail.applyLabel(threadIds, todoIds, mail.createLabel(name));
     query = "";
   }
 
@@ -112,7 +110,7 @@
     } else if (event.key === "Enter") {
       const item = items[highlight];
       const category = categories[highlight - firstCategory];
-      if (item) toggle(item.label.id, item.choice);
+      if (item) toggle(item.label);
       else if (category) moveTo(category.id);
       else if (canCreate) create();
     } else handled = false;
@@ -130,12 +128,13 @@
   padded
   fit
   anchored={(above) => [
-    "absolute z-30 right-0 w-[264px] max-w-[calc(100vw-2rem)] p-2 flex flex-col rounded-raised bg-surface-raised shadow-pop animate-rise",
-    above ? "bottom-full mb-1" : "top-full mt-1",
+    menuPanel,
+    "absolute z-30 right-0 w-64 max-w-[calc(100vw-2rem)] flex flex-col",
+    menuSide(above),
   ]}
 >
   <div
-    class="h-9 mb-1 shrink-0 flex items-center gap-2 px-3.5 rounded-full border border-accent ring-[3px] ring-accent-soft"
+    class="h-10 mb-1 shrink-0 flex items-center gap-2 px-3.5 rounded-full border border-accent ring-[3px] ring-accent-soft"
   >
     <Search class="w-4 h-4 shrink-0 text-text-secondary" aria-hidden="true" />
     <label for="label-search" class="sr-only">Label as</label>
@@ -174,14 +173,11 @@
           role="option"
           tabindex="-1"
           aria-selected={item.checked}
-          onclick={() => toggle(item.label.id, item.choice)}
+          onclick={() => toggle(item.label)}
           onmouseenter={() => {
             highlight = index;
           }}
-          class={[
-            "w-full h-10 max-sm:h-12 flex items-center gap-3 px-3 rounded-full text-sm text-left",
-            index === highlight && "bg-surface-muted",
-          ]}
+          class={[menuItem, index === highlight && menuHighlight]}
         >
           {#if item.checked}
             <span
@@ -218,12 +214,9 @@
           onmouseenter={() => {
             highlight = items.length;
           }}
-          class={[
-            "w-full h-10 max-sm:h-12 flex items-center gap-3 px-3 rounded-full text-sm text-left",
-            highlight === items.length && "bg-surface-muted",
-          ]}
+          class={[menuItem, highlight === items.length && menuHighlight]}
         >
-          <Plus class="w-[18px] h-[18px] shrink-0 text-text-secondary" />
+          <Plus class={menuIcon} aria-hidden="true" />
           <span class="flex-1 min-w-0 truncate"
             >{`Create “${query.trim()}”`}</span
           >
@@ -231,13 +224,13 @@
       {/if}
     </div>
     {#if categories.length > 0}
-      <hr class="h-px my-1 border-0 bg-separator" aria-hidden="true">
+      <hr class={menuDivider} aria-hidden="true">
       <!-- biome-ignore lint/a11y/useSemanticElements: an option group inside a listbox; a fieldset is no group of options -->
       <div role="group" aria-labelledby={`${categoryListId}-heading`}>
         <p
           id={`${categoryListId}-heading`}
           role="presentation"
-          class="px-2 pt-1 pb-0.5 text-xs font-medium text-text-secondary"
+          class={menuHeading}
         >
           Category
         </p>
@@ -254,10 +247,7 @@
             onmouseenter={() => {
               highlight = index;
             }}
-            class={[
-              "w-full h-10 max-sm:h-12 flex items-center gap-3 px-3 rounded-full text-sm text-left",
-              index === highlight && "bg-surface-muted",
-            ]}
+            class={[menuItem, index === highlight && menuHighlight]}
           >
             <span
               class={[
@@ -286,16 +276,16 @@
       </div>
     {/if}
   </div>
-  <hr class="h-px my-1 shrink-0 border-0 bg-separator">
+  <hr class={menuDivider}>
   <button
     type="button"
     onclick={() => {
       mail.toggleLabelMenu(null);
       mail.setView({ kind: "settings", section: "labels" });
     }}
-    class="w-full h-10 max-sm:h-12 shrink-0 flex items-center gap-3 px-2 rounded-full text-sm text-left hover:bg-surface-muted"
+    class={menuItem}
   >
-    <Settings class="w-[18px] h-[18px] shrink-0 text-text-secondary" />
+    <Settings class={menuIcon} aria-hidden="true" />
     Manage labels
   </button>
 </MenuSheet>

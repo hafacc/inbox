@@ -29,9 +29,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.ime
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,7 +59,6 @@ import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Outbox
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -72,7 +68,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,8 +88,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -130,35 +123,23 @@ import cc.hafa.inbox.core.contacts.Contact
 import cc.hafa.inbox.core.filters.FilterEditor
 import cc.hafa.inbox.core.filters.GmailFilter
 import cc.hafa.inbox.core.compose.ComposePrefill
-import cc.hafa.inbox.core.mail.ActSource
 import cc.hafa.inbox.core.mail.ListEvent
 import cc.hafa.inbox.core.mail.MailModel
 import cc.hafa.inbox.core.mail.Person
-import cc.hafa.inbox.core.mail.SelectedThread
-import cc.hafa.inbox.core.mail.SelectedTodo
 import cc.hafa.inbox.core.mail.SetAction
 import cc.hafa.inbox.core.mail.TargetSource
 import cc.hafa.inbox.core.mail.View
 import cc.hafa.inbox.core.mail.viewFromKey
 import cc.hafa.inbox.core.mail.viewsAfter
 import cc.hafa.inbox.core.mail.allSelected
-import cc.hafa.inbox.core.mail.clearsSelection
 import cc.hafa.inbox.core.mail.threadRowKey
 import cc.hafa.inbox.core.runSuspendCatching
 import cc.hafa.inbox.core.send.OutboxStatus
-import cc.hafa.inbox.core.mail.rowTodoId
 import cc.hafa.inbox.core.mail.selectableKeys
 import cc.hafa.inbox.core.mail.ThreadAction
-import cc.hafa.inbox.core.mail.selectionActions
-import cc.hafa.inbox.core.mail.selectionInboxPlan
-import cc.hafa.inbox.core.mail.selectionPlan
 import cc.hafa.inbox.core.mail.signOutWarning
-import cc.hafa.inbox.core.mail.todoSelectionPlan
 import cc.hafa.inbox.core.search.searchPlan
 import cc.hafa.inbox.core.send.outboxShownAt
-import cc.hafa.inbox.core.todo.TodoState
-import cc.hafa.inbox.data.TodoSnapshot
-import cc.hafa.inbox.mail.ActOrigin
 import cc.hafa.inbox.mail.LauncherRequests
 import cc.hafa.inbox.mail.LauncherShortcut
 import cc.hafa.inbox.mail.ListCommands
@@ -170,6 +151,8 @@ import cc.hafa.inbox.notify.Notifier
 import cc.hafa.inbox.ui.theme.paper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import cc.hafa.inbox.core.mail.ListRow
+import androidx.compose.animation.Crossfade
 
 private const val WAKE_INTERVAL_MS = 60_000L
 private const val ASKED_KEY = "asked"
@@ -184,7 +167,7 @@ private fun viewTitle(model: MailModel): String = when (val view = model.view) {
 private const val SCREEN_IN_MS = 220
 private const val SCREEN_OUT_MS = 140
 // The floating buttons slide away and back over this long, once a scroll moves more than the slop (in pixels).
-private const val BUTTONS_MS = 200
+internal const val BUTTONS_MS = 200
 private const val BUTTONS_SCROLL_SLOP = 2f
 
 // While Compose shows, the undo and sending bars stop short of it (16 dp margin, 56 dp button, 12 dp gap)
@@ -192,28 +175,20 @@ private const val BUTTONS_SCROLL_SLOP = 2f
 private val BAR_END_GAP = 84.dp
 // Without Compose on screen they only keep the screen's margin.
 private val BAR_SIDE_GAP = 16.dp
-// Round corner buttons keep this far from the screen's sides, and from the selection bar; the undo bar
-// sits above an action button by its height and the gap again.
-private val CORNER_GAP = 16.dp
+// round corner buttons keep this far from the screen's sides, and this far above the bottom bar.
+internal val CORNER_GAP = 16.dp
 private val CORNER_ABOVE_BAR = 12.dp
-private val CORNER_STACK = CORNER_BUTTON + 12.dp
-// The undo bar's height, and New todo's tap square stacked over Compose.
 private val UNDO_BAR_HEIGHT = 48.dp
-private val NEW_TODO_SIZE = 48.dp
-// Compose and New todo sit above the view bar.
-private val CORNER_BOTTOM = VIEW_BAR_GAP + VIEW_BAR_HEIGHT + CORNER_ABOVE_BAR
+// compose and New todo sit above the view bar, and Reply with its small buttons above a thread's action bar.
+internal val CORNER_BOTTOM = VIEW_BAR_GAP + VIEW_BAR_HEIGHT + CORNER_ABOVE_BAR
 // The undo and sending bars sit on Compose's line, or above the search field (its 64 dp row) while search is open.
 private val UNDO_OVER_BAR = CORNER_BOTTOM + (CORNER_BUTTON - UNDO_BAR_HEIGHT) / 2
 private val UNDO_OVER_SEARCH = 72.dp
-// The end of a list scrolls clear of the view bar and Compose above it; the end of a thread, of its corner button
-// and the undo bar above it; search results, of the field.
+// the end of a list scrolls clear of the view bar and Compose above it; the end of a thread, of its action bar
+// and Reply with Reply all and Forward stacked over it; search results, of the field.
 private val LIST_END_CLEAR = CORNER_BOTTOM + CORNER_BUTTON + CORNER_GAP
-private val THREAD_END_CLEAR = CORNER_GAP + CORNER_STACK + UNDO_BAR_HEIGHT + CORNER_ABOVE_BAR
+private val THREAD_END_CLEAR = LIST_END_CLEAR + SMALL_CORNER_BUTTON * 2
 private val SEARCH_END_CLEAR = 8.dp
-// How far the page's color fades in behind the view bar, above it.
-private val BAR_FADE = 24.dp
-// Where the fade behind the view bar turns solid, as a share of its height.
-private const val BAR_FADE_SOLID = 0.4f
 
 /**
  * Screens besides mail lists and threads, with how deep each sits (deeper ones slide in from the right) and the view
@@ -316,11 +291,10 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     // than growing from its row.
     var paged by remember { mutableStateOf<Pair<String, String>?>(null) }
     var labeling by rememberSaveable { mutableStateOf<String?>(null) }
-    // The selection bar's sheet that is open: Snooze or Label.
-    var selectionSheet by rememberSaveable { mutableStateOf<SetAction?>(null) }
+    val selectionSheets = rememberSelectionSheets()
     val clearSelection = {
         state.dispatch(ListEvent.ClearSelection)
-        selectionSheet = null
+        selectionSheets.close()
     }
     var labelSettingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     // Where a scroll down the list tucked the floating buttons away (its view, page and open thread): a scroll up
@@ -397,6 +371,10 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     val focused = model.shownSections
     val shownIds = remember(model.list.rows) { model.list.selectableKeys() }
     val selection = model.list.selection
+    val bundlesSelected by state.selectedBundles.collectAsStateWithLifecycle()
+    val listedBundles = remember(model.list.rows) { model.list.rows.filterIsInstance<ListRow.Bundle<*, *>>().map { it.labelId } }
+    LaunchedEffect(listedBundles) { state.keepBundles(listedBundles) }
+    val selecting = selection.isNotEmpty() || bundlesSelected.isNotEmpty()
     LaunchedEffect(account.loaded, account.theme) {
         if (account.loaded) app.theme.show(account.theme)
     }
@@ -419,6 +397,8 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
             pinBundle = state::pinBundle,
             unpinBundle = state::unpinBundle,
             deleteBundle = state::deleteBundle,
+            selectBundle = state::selectBundle,
+            toggleBundle = state::toggleBundle,
             snoozeBundle = { labelId, threads ->
                 snoozingBundleThreads = threads
                 snoozingBundle = labelId
@@ -468,7 +448,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
             val single = target.from != TargetSource.SELECTION && target.bundle == null
             val bundle = target.bundle
             when {
-                target.from == TargetSource.SELECTION -> selectionSheet = if (act.action == ListCommands.SNOOZE) SetAction.SNOOZE else SetAction.LABEL
+                target.from == TargetSource.SELECTION -> selectionSheets.open(if (act.action == ListCommands.SNOOZE) SetAction.SNOOZE else SetAction.LABEL)
                 bundle != null && act.action == ListCommands.SNOOZE -> {
                     snoozingBundleThreads = target.threads
                     snoozingBundle = bundle
@@ -575,14 +555,14 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
         // The view bar, the round buttons over it and search show over the mail lists and the Outbox, not over an
         // open thread, the selection bar or another page.
         val searchShown = page == Page.MAIL && (searchBarOver == model.view.key || model.view is View.Search)
-        val selectionShown = page == Page.MAIL && model.openId == null && selection.isNotEmpty()
+        val selectionShown = page == Page.MAIL && model.openId == null && selecting
         val barShown = (page == Page.MAIL || page == Page.OUTBOX) && model.openId == null && !selectionShown && !searchShown
         Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize().background(paper.page).padding(stripSpace).consumeWindowInsets(stripSpace)) {
                 val navigationBottom = if (stripShown) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val threadPadding = PaddingValues(top = 4.dp, bottom = navigationBottom + THREAD_END_CLEAR)
                 // Lists scroll clear of the view bar and the round buttons over it: Compose alone, or New todo stacked over it.
-                val buttonsPadding = PaddingValues(bottom = navigationBottom + LIST_END_CLEAR + if (todos.enabled) NEW_TODO_SIZE else 0.dp)
+                val buttonsPadding = PaddingValues(bottom = navigationBottom + LIST_END_CLEAR + if (todos.enabled) SMALL_CORNER_BUTTON else 0.dp)
                 Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                     LaunchedEffect(page) { pages.animateTo(page) }
                     rememberTransition(pages, label = "page").AnimatedContent(
@@ -653,13 +633,14 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                     },
                                     contentPadding = buttonsPadding,
                                 )
-                                Page.MAIL -> ListKeys(refocus = Triple(model.view, model.openId, model.list.focus), onEvent = state::dispatch) {
+                                Page.MAIL -> ListKeys(refocus = Triple(model.view, model.openId, model.list.focus), onEvent = selectionKeys(state, selectionSheets)) {
                                     ThreadOverList(
                                         opened = model.takeIf { it.openId != null },
                                         key = { it.openId.orEmpty() },
                                         inPlace = { from, to -> paged == (from to to) },
                                         list = {
                                             Column(modifier = Modifier.fillMaxSize()) {
+                                                SelectionTopSpace(selectionShown)
                                                 val current = model.view
                                                 listStates.SaveableStateProvider(model.view.key) {
                                                     ThreadList(
@@ -673,6 +654,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                                         localDrafts = LocalOnlyRows(localOnly, sending::openLocalDraft),
                                                         toTop = topRequests,
                                                         deviceDrafts = deviceDrafts,
+                                                        selectedBundles = bundlesSelected.toSet(),
                                                         header = {
                                                             ListHeader(
                                                                 model = model,
@@ -736,6 +718,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                                     page = Page.ENCRYPTION
                                                 },
                                                 contentPadding = threadPadding,
+                                                modifier = Modifier.nestedScroll(buttonsScroll),
                                                 todos = todos,
                                                 todoActions = todoActions,
                                                 onPage = { neighbor ->
@@ -745,6 +728,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                                     if (opened) paged = from to neighbor
                                                     opened
                                                 },
+                                                buttonsShown = buttonsShown,
                                             )
                                         },
                                     )
@@ -753,40 +737,47 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                         }
                     }
                 }
-                // The page's color fades in behind the view bar, so rows scrolling under it don't crowd it.
+                // while rows are selected the bar holds their actions instead of the views.
+                val barTarget = barTarget(state, model, todos, selection, bundlesSelected)
+                val barActions = selectionBarActions(barTarget)
+                val pickSelection = selectionPicker(state, barTarget, selectionSheets)
                 AnimatedVisibility(
-                    visible = barShown,
+                    visible = barShown || selectionShown,
                     enter = fadeIn(tween(BUTTONS_MS)),
                     exit = fadeOut(tween(BUTTONS_MS)),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    val pageColor = paper.page
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Brush.verticalGradient(0f to pageColor.copy(alpha = 0f), BAR_FADE_SOLID to pageColor))
-                            .navigationBarsPadding()
-                            .padding(top = BAR_FADE, bottom = VIEW_BAR_GAP),
-                    ) {
-                        ViewBar(
-                            current = model.view.takeIf { page == Page.MAIL },
-                            todosOn = todos.enabled,
-                            settingsAlert = addressNotice != null,
-                            onPick = { view -> showView(view.key) },
-                            onTop = topRequests::request,
-                            onMore = { moreOpen = true },
-                            onSearch = {
-                                page = Page.MAIL
-                                searchBarOver = model.view.key
-                            },
-                        )
+                    BottomBarFrame {
+                        Crossfade(selectionShown, animationSpec = tween(BUTTONS_MS), label = "bottomBar") { selected ->
+                            if (selected) {
+                                ActionBar(
+                                    actions = barActions.bar,
+                                    onPick = pickSelection,
+                                    onMore = if (barActions.more.isEmpty()) null else ({ selectionSheets.more = true }),
+                                )
+                            } else {
+                                ViewBar(
+                                    current = model.view.takeIf { page == Page.MAIL },
+                                    todosOn = todos.enabled,
+                                    settingsAlert = addressNotice != null,
+                                    onPick = { view -> showView(view.key) },
+                                    onTop = topRequests::request,
+                                    onMore = { moreOpen = true },
+                                    onSearch = {
+                                        page = Page.MAIL
+                                        searchBarOver = model.view.key
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
-                // On a phone the bar for selected rows sits at the bottom, in the thumb's reach, in place of the view bar.
+                if (selectionShown) SelectionMoreSheet(state, barTarget.count, barActions.more, pickSelection, selectionSheets)
                 val showCompose = barShown
-                // The bars sit centered on Compose's line above the view bar, kept clear of Compose on both sides while it
-                // shows, and above an action corner button.
-                val barSideGap = if (showCompose && buttonsShown) BAR_END_GAP else BAR_SIDE_GAP
+                val threadOpen = page == Page.MAIL && model.openId != null
+                // the bars sit centered on Compose's line above the view bar (Reply's above a thread's action bar), kept
+                // clear of the button on both sides while it shows, and just above the action bar while rows are selected.
+                val barSideGap = if ((showCompose || threadOpen) && buttonsShown) BAR_END_GAP else BAR_SIDE_GAP
                 Box(
                     contentAlignment = Alignment.BottomCenter,
                     modifier = Modifier
@@ -797,8 +788,8 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                             start = barSideGap,
                             end = barSideGap,
                             bottom = when {
-                                selectionShown -> SELECTION_BAR_HEIGHT + CORNER_ABOVE_BAR + CORNER_STACK
-                                page == Page.MAIL && model.openId != null -> CORNER_GAP + CORNER_STACK
+                                selectionShown -> CORNER_BOTTOM
+                                threadOpen -> UNDO_OVER_BAR
                                 searchShown -> UNDO_OVER_SEARCH
                                 barShown -> UNDO_OVER_BAR
                                 else -> CORNER_GAP + (CORNER_BUTTON - UNDO_BAR_HEIGHT) / 2
@@ -829,67 +820,13 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                     }
                 }
                 TagBar(tagOffers, Modifier.align(Alignment.BottomCenter).imePadding())
-                // The selection bar keeps its count while it slides away.
-                val barSelection = rememberLast(selection, selection.isNotEmpty())
-                AnimatedVisibility(
+                SelectionTopBarHost(
                     visible = selectionShown,
-                    enter = slideInVertically(tween(BUTTONS_MS)) { it } + fadeIn(tween(BUTTONS_MS)),
-                    exit = slideOutVertically(tween(BUTTONS_MS)) { it } + fadeOut(tween(BUTTONS_MS)),
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    val edge = paper.border
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .shadow(8.dp)
-                            .background(paper.card)
-                            .drawBehind { drawLine(edge, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
-                            .navigationBarsPadding(),
-                    ) {
-                        SelectionBar(
-                            count = barSelection.size,
-                            allSelected = allSelected(barSelection, shownIds),
-                            onClear = clearSelection,
-                            onSelectAll = { state.dispatch(ListEvent.PickAll) },
-                        )
-                    }
-                }
-                if (selectionShown) {
-                    val barThreads = model.selectedThreads(selection)
-                    val barTodos = selectedTodos(todos, selection)
-                    val menu = selectionCornerMenu(
-                        plan = selectionPlan(barThreads),
-                        todoPlan = todoSelectionPlan(barThreads, barTodos),
-                        inbox = selectionInboxPlan(barThreads),
-                        actions = selectionActions(barThreads.size, barTodos.size),
-                        threadCount = barThreads.size,
-                        onAction = { action ->
-                            when (action) {
-                                SetAction.SNOOZE, SetAction.LABEL, SetAction.CATEGORY -> selectionSheet = action
-                                else -> {
-                                    actOnSelection(state, barThreads, barTodos, action)
-                                    if (clearsSelection(action)) selectionSheet = null
-                                }
-                            }
-                        },
-                        onDelete = {
-                            val delete = todoSelectionPlan(barThreads, barTodos).delete
-                            state.deleteWithTodos(delete.threads, delete.untrash, delete.todos, ActOrigin(ActSource.SELECTION, clearSelection = true))
-                        },
-                        onInbox = { ids -> state.moveToInbox(ids, ActOrigin(ActSource.SELECTION, clearSelection = true)) },
-                    )
-                    if (menu.inner.isNotEmpty() || menu.outer.isNotEmpty()) {
-                        CornerButton(
-                            label = "Selection actions",
-                            icon = Icons.Outlined.MoreVert,
-                            menu = { menu },
-                            modifier = Modifier
-                                .align(cornerAlignment(cornerSide))
-                                .navigationBarsPadding()
-                                .padding(start = CORNER_GAP, end = CORNER_GAP, bottom = SELECTION_BAR_HEIGHT + CORNER_ABOVE_BAR),
-                        )
-                    }
-                }
+                    count = rememberLast(barTarget.count, selecting),
+                    allSelected = allSelected(selection, shownIds) && listedBundles.all { it in bundlesSelected },
+                    onClear = clearSelection,
+                    onSelectAll = { state.selectAll(listedBundles) },
+                )
                 // Scrolling the list down tucks the buttons away; scrolling up brings them back.
                 AnimatedVisibility(
                     visible = buttonsShown && showCompose,
@@ -906,7 +843,9 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                         onTap = sending::composeNew,
                         above = {
                             if (todos.enabled) {
-                                NewTodoButton(
+                                SmallCornerButton(
+                                    label = "New todo",
+                                    icon = Icons.Outlined.AddTask,
                                     onClick = {
                                         page = Page.MAIL
                                         searchBarOver = null
@@ -944,7 +883,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
             state.dispatch(ListEvent.CloseBundle)
         }
 
-        LayerBackHandler(open = page == Page.MAIL && selection.isNotEmpty()) {
+        LayerBackHandler(open = page == Page.MAIL && selecting) {
             clearSelection()
         }
 
@@ -1035,31 +974,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
             )
         }
 
-        // What a sheet acts on, kept while it slides away after a pick that clears the selection.
-        val sheetSelection = rememberLast(selection, selection.isNotEmpty())
-        val shownSheet = selectionSheet.takeIf { sheetSelection.isNotEmpty() }
-        ListMenu("selection-sheet", open = shownSheet == SetAction.LABEL || shownSheet == SetAction.CATEGORY || shownSheet == SetAction.SNOOZE, onEvent = state::dispatch)
-        if (sheetSelection.isNotEmpty()) when (selectionSheet) {
-            SetAction.LABEL, SetAction.CATEGORY -> LabelSheet(
-                state = state,
-                threads = model.selectedThreads(sheetSelection),
-                labels = model.userLabels,
-                onDismiss = { selectionSheet = null },
-                onAction = { action -> if (clearsSelection(action)) state.dispatch(ListEvent.ClearSelection) },
-            )
-            SetAction.SNOOZE -> SnoozeSheet(
-                title = snoozeSelectionTitle(model, todos, sheetSelection),
-                stats = stats,
-                onDismiss = { selectionSheet = null },
-                onSnooze = { epoch, source, pickedKey ->
-                    val threadIds = model.selectedThreads(sheetSelection).map { it.id }
-                    val todoIds = todoSelectionPlan(emptyList(), selectedTodos(todos, sheetSelection)).snooze
-                    state.snoozeWithTodos(threadIds, todoIds, epoch, source, pickedKey, ActOrigin.selection(SetAction.SNOOZE))
-                },
-            )
-            else -> Unit
-        }
-
+        SelectionSheets(state, model, todos, selection, bundlesSelected, selecting, selectionSheets, stats)
         // A todo gone meanwhile shows no sheet.
         snoozingTodo?.let(todos::get)?.let { todo ->
             val id = todo.id
@@ -1099,41 +1014,6 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                 },
             )
         }
-    }
-}
-
-/** Todos among the selected ids, as the selection bar's rules see them. */
-private fun selectedTodos(todos: TodoSnapshot, ids: List<String>): List<SelectedTodo> =
-    ids.mapNotNull { key -> rowTodoId(key)?.let(todos::get) }.map { SelectedTodo(it.id, it.state == TodoState.DONE, it.pinned) }
-
-/** The snooze sheet's title for the selection: how many threads, todos, or items of both. */
-private fun snoozeSelectionTitle(model: MailModel, todos: TodoSnapshot, ids: List<String>): String {
-    val threads = model.selectedThreads(ids).size
-    val todoCount = selectedTodos(todos, ids).size
-    val count = threads + todoCount
-    val noun = when {
-        todoCount == 0 -> if (count == 1) "thread" else "threads"
-        threads == 0 -> if (count == 1) "todo" else "todos"
-        else -> "items"
-    }
-    return "Snooze $count $noun"
-}
-
-/** Apply one of the selection bar's direct actions to every selected thread and todo it fits. */
-private fun actOnSelection(state: MailState, threads: List<SelectedThread>, todos: List<SelectedTodo>, action: SetAction) {
-    val plan = selectionPlan(threads)
-    val todoPlan = todoSelectionPlan(threads, todos)
-    val origin = ActOrigin.selection(action)
-    when (action) {
-        SetAction.DONE -> state.doneWithTodos(selectionInboxPlan(threads).done, todoPlan.done, origin)
-        SetAction.WAKE -> {
-            state.wakeAll(plan.wake)
-            state.dispatch(ListEvent.ClearSelection)
-        }
-        SetAction.PIN -> state.setPinnedWithTodos(todoPlan.pin.threads, todoPlan.pin.todos, todoPlan.pin.on, origin)
-        SetAction.UNREAD -> state.setUnread(plan.unread.ids, plan.unread.on, origin)
-        SetAction.SPAM -> if (plan.spam.on) state.reportSpam(plan.spam.ids, origin) else state.notSpam(plan.spam.ids, origin)
-        SetAction.SNOOZE, SetAction.LABEL, SetAction.CATEGORY -> Unit
     }
 }
 
@@ -1253,34 +1133,6 @@ private fun AddressWorkingNote(address: String) {
             style = MaterialTheme.typography.bodyMedium,
             color = paper.textSecondary,
         )
-    }
-}
-
-/**
- * New todo: a small round button that takes taps on a 48 dp square around it, as on web, so the
- * small button is easy to hit.
- */
-@Composable
-private fun NewTodoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interactions = remember { MutableInteractionSource() }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(NEW_TODO_SIZE)
-            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "New todo" },
-    ) {
-        // The button shows the press of the whole square; its own taps go to the same place.
-        SmallFloatingActionButton(
-            onClick = onClick,
-            shape = CircleShape,
-            containerColor = paper.card,
-            contentColor = paper.accentStrong,
-            interactionSource = interactions,
-            modifier = Modifier.clearAndSetSemantics {},
-        ) {
-            Icon(Icons.Outlined.AddTask, contentDescription = null)
-        }
     }
 }
 

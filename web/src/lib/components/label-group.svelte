@@ -1,4 +1,4 @@
-<!-- @component A label's threads and todos as a bundle: a row like a thread's, which opens in place into a raised card listing them while the rest of the list dims. Closed, on hover or keyboard focus it shows Pin all, Snooze all and Done all as a thread row shows its actions; on touch, a swipe left marks them all done and right snoozes them all, on the open bundle's header too; a long press, closed or on the open bundle's header, opens a round menu around the finger with Pin all (Unpin all when everything in it is pinned) and Delete all, placed as a thread's. Open, its header has Pin all and Snooze all (where a pointer hovers) before Done all. -->
+<!-- @component a label's threads and todos as a bundle: a row like a thread's, which opens in place into a raised card listing them while the rest of the list dims. Closed, on hover or keyboard focus it shows Pin all, Snooze all and Done all as a thread row shows its actions; on touch, a swipe left marks them all done and right snoozes them all, on the open bundle's header too; a long press, closed or on the open bundle's header, selects it whole, the selection's bar then acting on everything in it (Pin all, Delete all and the rest); while anything is selected, a tap on the closed row selects or unselects it. Open, its header has Pin all and Snooze all (where a pointer hovers) before Done all. -->
 <script lang="ts">
   import {
     type BundleLineItem,
@@ -6,7 +6,6 @@
     bundleLine,
     bundleUnpinsAll,
   } from "@inbox/shared/bundles";
-  import { rowHoldWedges } from "@inbox/shared/hold-menu";
   import type { SnoozeSource } from "@inbox/shared/snooze-suggest";
   import {
     type BundleSwipeAction,
@@ -18,11 +17,7 @@
   import Check from "@lucide/svelte/icons/check";
   import CheckCheck from "@lucide/svelte/icons/check-check";
   import Clock from "@lucide/svelte/icons/clock";
-  import Pin from "@lucide/svelte/icons/pin";
-  import PinOff from "@lucide/svelte/icons/pin-off";
-  import Trash2 from "@lucide/svelte/icons/trash-2";
   import { MediaQuery } from "svelte/reactivity";
-  import { holdMenu } from "../hold-menu.svelte";
   import { inputMode } from "../input-mode.svelte";
   import { isEditableTarget } from "../keyboard";
   import { bundleFooter } from "../list-status";
@@ -256,16 +251,15 @@
     if (action === "done") doneAll();
     else mail.openSnoozeMenu(bundle.key);
   }
-  // A closed bundle's row, and the open bundle's header, swipe as a thread's row does: left marks
-  // every thread done, right snoozes them all. A long press opens a round menu around the finger,
-  // as a thread's does, with Pin all (or Unpin all) and Delete all.
+  // a closed bundle's row, and the open bundle's header, swipe as a thread's row does: left marks
+  // every thread done, right snoozes them all. A long press selects it whole.
   const swipe = new RowSwipe<BundleSwipeAction>(
     () => ({
       start: bundleSwipeAction("start"),
       end: bundleSwipeAction("end"),
     }),
     runBundleAction,
-    (pointerId, press) => openBundleMenu(pointerId, press),
+    () => mail.selectBundle(labelId),
   );
   // the open bundle's header takes its swipes and long press itself, as it sticks on its own.
   const openHeadSwipe = {
@@ -276,31 +270,10 @@
     oncontextmenu: swipe.contextMenu,
     onclickcapture: swipe.clickCapture,
   };
-  function openBundleMenu(pointerId: number, press: { x: number; y: number }) {
-    holdMenu.open({
-      x: press.x,
-      y: press.y,
-      items: rowHoldWedges(
-        ["pin", "delete"] as const,
-        press.x,
-        press.y,
-        window.innerWidth,
-      ).map((wedge) =>
-        wedge.id === "pin"
-          ? unpins
-            ? { ...wedge, label: pinWords, icon: PinOff, tone: "on" }
-            : { ...wedge, label: pinWords, icon: Pin }
-          : { ...wedge, label: "Delete all", icon: Trash2, tone: "danger" },
-      ),
-      pill: name,
-      label: "Bundle actions",
-      pointerId,
-      press,
-      focusFirst: false,
-      onPick: (picked) => (picked === "pin" ? pinAll() : deleteAll()),
-      onClose: () => swipe.endHold(),
-    });
-  }
+  const selected = $derived(mail.selectedBundles.includes(labelId));
+  // while anything is selected, a tap on the closed row selects or unselects it; the open
+  // bundle's header still closes it.
+  const selectingRow = $derived(!expanded && mail.selected.length > 0);
   const swipeLook = $derived<Record<BundleSwipeAction, SwipeLook>>({
     snooze: {
       soft: "bg-snooze-soft text-on-snooze-soft",
@@ -387,10 +360,14 @@
       expanded
         ? swipe.dx !== 0
           ? "sticky top-(--app-header) z-[5] rounded-t-raised data-[stuck]:rounded-none bg-surface-raised shadow-raised"
-          : "sticky top-(--app-header) z-[5] rounded-t-raised bg-surface/80 backdrop-blur-xl backdrop-saturate-150 data-[stuck]:rounded-none data-[stuck]:bg-surface data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
+          : selected
+            ? "sticky top-(--app-header) z-[5] rounded-t-raised bg-accent-soft data-[stuck]:rounded-none data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
+            : "sticky top-(--app-header) z-[5] rounded-t-raised bg-surface/80 backdrop-blur-xl backdrop-saturate-150 data-[stuck]:rounded-none data-[stuck]:bg-surface data-[stuck]:shadow-[0_6px_18px_-12px_rgb(0_0_0/0.35)]"
         : swipe.dx !== 0
           ? "relative bg-surface-raised shadow-raised"
-          : "relative hover:bg-surface-hover",
+          : selected
+            ? "relative bg-accent-soft"
+            : "relative hover:bg-surface-hover",
       focused && "shadow-[inset_0_0_0_2px_var(--color-focus)]",
       !expanded && "rounded-[inherit]",
     ]}
@@ -400,11 +377,17 @@
       type="button"
       data-shortcuts
       class="absolute inset-0 w-full rounded-[inherit] outline-none"
-      aria-label={`${expanded ? "Close" : "Open"} ${name}: ${summary}`}
-      aria-expanded={expanded}
-      onclick={() => mail.dispatch({ type: "tap", key: bundle.key })}
+      aria-label={selectingRow
+        ? `${selected ? "Unselect" : "Select"} ${name}: ${summary}`
+        : `${expanded ? "Close" : "Open"} ${name}: ${summary}`}
+      aria-expanded={selectingRow ? undefined : expanded}
+      aria-pressed={selectingRow ? selected : undefined}
+      onclick={() => {
+        if (selectingRow) mail.toggleBundle(labelId);
+        else mail.dispatch({ type: "tap", key: bundle.key });
+      }}
     ></button>
-    <!-- The swipes (open, its own Done all shows instead) and the round menu for screen readers, which can't swipe or hold. -->
+    <!-- the swipes (open, its own Done all shows instead), Pin all, Delete all and the hold's Select for screen readers, which can't swipe or hold. -->
     <div class="sr-only">
       {#if !expanded}
         <button type="button" tabindex="-1" onclick={doneAll}>Done all</button>
@@ -420,8 +403,27 @@
       <button type="button" tabindex="-1" onclick={deleteAll}>
         Delete all
       </button>
+      {#if !selectingRow}
+        <button
+          type="button"
+          tabindex="-1"
+          onclick={() => mail.selectBundle(labelId)}
+        >
+          Select
+        </button>
+      {/if}
     </div>
-    <span class="pointer-events-none"><LabelMark {label} size={36} /></span>
+    <span class="pointer-events-none">
+      {#if selected}
+        <span
+          class="w-9 h-9 rounded-full bg-accent text-on-accent flex items-center justify-center"
+        >
+          <Check class="w-[18px] h-[18px]" strokeWidth={3} aria-hidden="true" />
+        </span>
+      {:else}
+        <LabelMark {label} size={36} />
+      {/if}
+    </span>
     <div class="flex-1 min-w-0 flex flex-col pointer-events-none">
       <div class="flex items-center gap-2 min-w-0">
         <span

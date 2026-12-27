@@ -141,6 +141,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.scrollByOffset
 import androidx.compose.ui.semantics.scrollToIndex
@@ -199,9 +200,7 @@ import cc.hafa.inbox.core.mail.swipeProgress
 import cc.hafa.inbox.core.mail.threadActions
 import cc.hafa.inbox.core.mail.threadSwipeAction
 import cc.hafa.inbox.core.mail.todoRowKey
-import cc.hafa.inbox.core.menu.HoldArc
-import cc.hafa.inbox.core.menu.emailHoldWedges
-import cc.hafa.inbox.core.menu.rowHoldWedges
+import cc.hafa.inbox.core.hold.HOLD_MS
 import cc.hafa.inbox.core.pgp.DecryptedPreview
 import cc.hafa.inbox.core.pgp.OBSCURED_SUBJECT
 import cc.hafa.inbox.core.search.searchPlan
@@ -262,8 +261,12 @@ class RowActions(
     val notSpam: (String) -> Unit = {},
     /** show another page of the list's todos */
     val showMoreTodos: () -> Unit = {},
-    /** run an action from a thread's round menu, by thread id */
+    /** run one of a thread row's TalkBack actions ([rowHoldActions]), by thread id */
     val act: (String, ThreadAction) -> Unit = { _, _ -> },
+    /** select a bundle, by label id (a hold on it) */
+    val selectBundle: (String) -> Unit = {},
+    /** select or unselect a bundle, by label id (a tap on it while anything is selected) */
+    val toggleBundle: (String) -> Unit = {},
     /** open the snooze sheet for a bundle, by label id, with the threads it shows */
     val snoozeBundle: (String, List<String>) -> Unit = { _, _ -> },
     /** Pin all on a bundle, by label id, with the threads it shows */
@@ -467,11 +470,16 @@ private data class RowContext(
     val bundlesLoading: Set<String> = emptySet(),
     /** why each bundle label's last next page failed to load */
     val bundleErrors: Map<String, String> = emptyMap(),
-    /** the selected threads; while any are, a tap selects rather than opens */
+    /** the selected threads and todos, by row key, a selected bundle's open ones too */
     val selected: Set<String> = emptySet(),
+    /** the selected bundles, by label id */
+    val bundles: Set<String> = emptySet(),
     /** what a thread's row says of its mail not sent yet: Not sent, Draft, Scheduled or nothing */
     val draftMark: (ThreadSummary) -> RowDraftMark? = { null },
-)
+) {
+    /** whether anything is selected, so a tap on a row selects rather than opens */
+    val selecting: Boolean get() = selected.isNotEmpty() || bundles.isNotEmpty()
+}
 
 /**
  * The current view as a single column of section cards, drawn from the list's rows
@@ -496,6 +504,7 @@ fun ThreadList(
     localDrafts: LocalOnlyRows = LocalOnlyRows(),
     toTop: TopRequests? = null,
     deviceDrafts: List<LocalDraft> = emptyList(),
+    selectedBundles: Set<String> = emptySet(),
     header: (@Composable () -> Unit)? = null,
 ) {
     val list = model.currentList
@@ -511,7 +520,15 @@ fun ThreadList(
         model.bundleLabelIds.filter(model::bundleHasMore).toSet(),
         model.bundleLabelIds.filter(model::bundleLoading).toSet(),
         model.bundleLabelIds.mapNotNull { labelId -> model.bundleError(labelId)?.let { labelId to it } }.toMap(),
-        rowList.selection.toSet(),
+        // a selected bundle's open rows show as selected with it.
+        rowList.selection.toSet() + rowList.rows.filter { row ->
+            when (row) {
+                is ListRow.Thread<*> -> row.bundle in selectedBundles
+                is ListRow.Todo<*> -> row.bundle in selectedBundles
+                else -> false
+            }
+        }.map { it.key },
+        selectedBundles,
     ) { thread -> rowDraftMark(thread, model.threadsOf(thread.id), deviceDrafts, model.outboxDrafts) }
     // A page whose threads all filter out leaves no rows, so the next page is fetched rather than "Nothing here".
     val more = list.nextPageToken != null && list.error == null
@@ -1232,7 +1249,7 @@ private fun LazyListScope.listRows(
                 }
                 is ListRow.Todo -> if (todos != null) {
                     item(key = row.key, contentType = "todo") {
-                        val selection = TodoSelection(row.key in frame.context.selected, frame.context.selected.isNotEmpty()) {
+                        val selection = TodoSelection(row.key in frame.context.selected, frame.context.selecting) {
                             actions.list(ListEvent.Pick(row.key, range = false))
                         }
                         val todoRow = @Composable {
@@ -1265,7 +1282,7 @@ private fun LazyListScope.listRows(
                         FocusRow(row.key, list, actions) {
                             val rows = row.threads.map { it.data }
                             val bundleTodos = row.todos.map { it.data }
-                            BundleSwipe(row.labelId, rows, bundleTodos, frame.context, actions) { swiping, talkBackActions, hold, unpins ->
+                            BundleSwipe(row.labelId, rows, bundleTodos, frame.context, actions) { swiping, talkBackActions ->
                                 LabelGroupHead(
                                     row.key,
                                     frame.labels[row.labelId],
@@ -1280,8 +1297,6 @@ private fun LazyListScope.listRows(
                                     actions,
                                     swiping,
                                     talkBackActions,
-                                    hold,
-                                    unpins,
                                 )
                             }
                         }
@@ -1611,18 +1626,17 @@ private fun ThreadRow(
     val hovered by hoverSource.collectIsHoveredAsState()
     val pick = rowPick(key, row, context, actions)
     val selecting = pick.selecting
-    var avatar by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val avatarSize = if (compact) 32.dp else 36.dp
     Column(
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) COMPACT_ROW_HEIGHT else ROW_HEIGHT)
-            .threadRowFrame(key, row, pick, RowMoves(moves, onMove), actions, subject, "Open", swiping, hoverSource) { avatar }
+            .threadRowFrame(key, row, pick, RowMoves(moves, onMove), actions, "Open", swiping, hoverSource)
             .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 10.dp else 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ROW_GAP)) {
-            SelectFlip(avatarSize, pick, pick.label, onPlaced = { avatar = it }) {
+            SelectFlip(avatarSize, pick, pick.label) {
                 Avatar(thread.senders.firstOrNull() ?: Person("", "?"), size = avatarSize)
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1791,15 +1805,15 @@ private data class RowPick(
 }
 
 private fun rowPick(key: String, row: MailRow, context: RowContext, actions: RowActions): RowPick =
-    RowPick(context.selected.isNotEmpty(), row.thread.id in context.selected) { actions.list(ListEvent.Pick(key, range = false)) }
+    RowPick(context.selecting, row.thread.id in context.selected) { actions.list(ListEvent.Pick(key, range = false)) }
 
 /** A thread row's swipe moves, which TalkBack offers as actions, and what runs one. */
 private class RowMoves(val moves: List<SwipeMove>, val onMove: (SwipeMove) -> Unit)
 
 /**
  * What a thread's row is, in the list or as an email's todo in Todos: raised while [swiping], tinted while selected, a tap
- * that opens it ([openLabel]) or picks it while rows are selected, a hold for its round menu (titled [title], around the
- * finger, or [avatar] for TalkBack), and its swipe moves and the menu's actions as TalkBack actions.
+ * that opens it ([openLabel]) or picks it while rows are selected, a hold (TalkBack's long press too) that selects it, and
+ * its swipe moves and [rowHoldActions] as TalkBack actions.
  */
 @Composable
 private fun Modifier.threadRowFrame(
@@ -1808,21 +1822,18 @@ private fun Modifier.threadRowFrame(
     pick: RowPick,
     moves: RowMoves,
     actions: RowActions,
-    title: String,
     openLabel: String,
     swiping: Boolean,
     hoverSource: MutableInteractionSource? = null,
-    avatar: () -> LayoutCoordinates?,
 ): Modifier {
     val thread = row.thread
     val fill by animateColorAsState(if (pick.selected) paper.accentSoft else paper.card, tween(DIM_MS), label = "selectedFill")
-    val rowMenu = LocalHoldMenu.current
     return swipeRaised(swiping)
         .background(if (swiping) paper.raised else fill)
         .then(if (hoverSource != null) Modifier.hoverable(hoverSource) else Modifier)
         .rowHighlight(hoverFill = !pick.selected)
         .clickable(onClickLabel = if (pick.selecting) pick.label else openLabel) { if (pick.selecting) pick.pick() else actions.tap(key) }
-        .rowHold(rowMenu, thread.id, title, thread.labelIds, actions, avatar)
+        .selectHold { if (!pick.selected) pick.pick() }
         .semantics {
             // The left swipe's move (Done or Move to inbox) before the right's (Snooze or Wake now), as on the web.
             customActions = moves.moves.reversed().map { move ->
@@ -1844,13 +1855,12 @@ private fun Modifier.threadRowFrame(
  * it flips over to a check mark while selected.
  */
 @Composable
-private fun SelectFlip(size: Dp, pick: RowPick, label: String, onPlaced: (LayoutCoordinates) -> Unit, front: @Composable () -> Unit) {
+private fun SelectFlip(size: Dp, pick: RowPick, label: String, front: @Composable () -> Unit) {
     val turn by animateFloatAsState(if (pick.selected) FLIPPED_DEGREES else 0f, tween(FLIP_MS, easing = LinearOutSlowInEasing), label = "avatarFlip")
     val density = LocalDensity.current.density
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .onGloballyPositioned(onPlaced)
             .tapArea(size)
             .toggleable(
                 value = pick.selected,
@@ -1892,17 +1902,15 @@ private fun EmailTodoRow(
     swiping: Boolean,
 ) {
     val pick = rowPick(key, row, context, actions)
-    var avatar by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val title = todo.text.lineSequence().firstOrNull().orEmpty().ifBlank { "Todo" }
     Row(
         horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .threadRowFrame(key, row, pick, RowMoves(moves, onMove), actions, title, "Open the email", swiping) { avatar }
+            .threadRowFrame(key, row, pick, RowMoves(moves, onMove), actions, "Open the email", swiping)
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
-        SelectFlip(EMAIL_TODO_ICON, pick, "${pick.label} the email's todo", onPlaced = { avatar = it }) {
+        SelectFlip(EMAIL_TODO_ICON, pick, "${pick.label} the email's todo") {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(EMAIL_TODO_ICON).background(paper.accentSoft, CircleShape)) {
                 Icon(Icons.Outlined.Email, contentDescription = null, tint = paper.accent, modifier = Modifier.size(18.dp))
             }
@@ -1954,13 +1962,13 @@ private fun LabelGroupHead(
     actions: RowActions,
     swiping: Boolean,
     talkBackActions: List<CustomAccessibilityAction>,
-    hold: (ThreadAction) -> Unit,
-    unpins: Boolean,
 ) {
     SideEffect { line.targetState = !expanded }
     val name = label?.name ?: labelId
-    val rowMenu = LocalHoldMenu.current
-    var mark by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val selected = labelId in context.bundles
+    val fill by animateColorAsState(if (selected) paper.accentSoft else paper.card, tween(DIM_MS), label = "bundleSelectedFill")
+    // a tap on a closed bundle while anything is selected selects it or not, as on any row; one on the open header closes it.
+    val picks = context.selecting && !expanded
     val people = remember(rows, context.email) {
         rows.mapNotNull { it.thread.senders.firstOrNull() }.distinctBy { it.email }.joinToString(", ") { sendersLabel(listOf(it), context.email) }
     }
@@ -1986,14 +1994,25 @@ private fun LabelGroupHead(
         modifier = Modifier
             .fillMaxWidth()
             .swipeRaised(swiping)
-            .then(if (swiping) Modifier.background(paper.raised) else Modifier)
-            .rowHighlight()
-            .clickable(onClickLabel = if (expanded) "Close" else "Open") { actions.list(ListEvent.Tap(key)) }
-            .bundleHold(rowMenu, name, unpins, hold) { mark }
-            .semantics { customActions = talkBackActions }
+            .background(if (swiping) paper.raised else fill)
+            .rowHighlight(hoverFill = !selected)
+            .clickable(onClickLabel = if (picks) (if (selected) "Unselect" else "Select") else if (expanded) "Close" else "Open") {
+                if (picks) actions.toggleBundle(labelId) else actions.list(ListEvent.Tap(key))
+            }
+            .selectHold { actions.selectBundle(labelId) }
+            .semantics {
+                customActions = talkBackActions
+                this.selected = selected
+            }
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Box(Modifier.onGloballyPositioned { mark = it }) { LabelMark(label, icon, 36.dp) }
+        if (selected) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp).background(paper.accent, CircleShape)) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = paper.onAccent, modifier = Modifier.size(36.dp * CHECK_SCALE))
+            }
+        } else {
+            LabelMark(label, icon, 36.dp)
+        }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -2057,10 +2076,8 @@ private fun LabelGroupHead(
  * a bundle's row, or the open bundle's header, swiped as a thread's row is ([bundleSwipeAction]):
  * leftward marks every thread and todo in it done, as its Done all does, rightward opens the snooze
  * sheet for them all, the strip under it saying how many, its [todos] included ("Done · 14").
- * [content] draws the row, given whether it is being swiped, the swipes and its round menu's Pin all
- * (Unpin all when everything in it is pinned, [bundleUnpinsAll]) and Delete all as TalkBack actions,
- * what runs a pick from that menu ([ThreadAction.PIN], [ThreadAction.UNPIN] or [ThreadAction.DELETE]),
- * and whether it unpins.
+ * [content] draws the row, given whether it is being swiped and its TalkBack actions: the swipes,
+ * Pin all (Unpin all when everything in it is pinned, [bundleUnpinsAll]) and Delete all.
  */
 @Composable
 private fun BundleSwipe(
@@ -2069,7 +2086,7 @@ private fun BundleSwipe(
     todos: List<Todo>,
     context: RowContext,
     actions: RowActions,
-    content: @Composable (swiping: Boolean, talkBackActions: List<CustomAccessibilityAction>, hold: (ThreadAction) -> Unit, unpins: Boolean) -> Unit,
+    content: @Composable (swiping: Boolean, talkBackActions: List<CustomAccessibilityAction>) -> Unit,
 ) {
     val ids = rows.map { it.thread.id }
     val more = labelId in context.bundlesWithMore
@@ -2090,7 +2107,7 @@ private fun BundleSwipe(
     }
     val rightAction = bundleSwipeAction(SwipeSide.START)
     val leftAction = bundleSwipeAction(SwipeSide.END)
-    // TalkBack can't swipe or hold; it offers the same as actions on the row.
+    // TalkBack can't swipe; it offers the same as actions on the row, with Pin all and Delete all.
     val talkBackActions = listOf(
         CustomAccessibilityAction("Done all") {
             run(BundleSwipeAction.DONE)
@@ -2123,7 +2140,7 @@ private fun BundleSwipe(
             )
         },
     ) { swiping ->
-        content(swiping, talkBackActions, hold, unpins)
+        content(swiping, talkBackActions)
     }
 }
 
@@ -2226,114 +2243,32 @@ private fun moreTodosText(hidden: Int): String {
     return if (next == 1) "Show 1 more todo" else "Show $next more todos"
 }
 
-/**
- * A long press on an email row opens its round menu around the finger, TalkBack's long click on its
- * avatar ([avatar]): [rowHoldActions] (Label, Pin or Unpin, Delete or Move to inbox, and Report
- * spam or Not spam, left to right) placed by [emailHoldWedges], the email's [subject] in the pill,
- * the pick run by [RowActions.act].
- * Inside the row's click, so a hold that opened the menu takes the finger's lift from it.
- */
-internal fun Modifier.rowHold(
-    menu: HoldMenuState?,
-    id: String,
-    subject: String,
-    labelIds: List<String>,
-    actions: RowActions,
-    avatar: () -> LayoutCoordinates?,
-): Modifier = rowMenuHold(menu, "Email actions", avatar) { center, place ->
-    val offered = rowHoldActions(threadActions(labelIds, snoozed = false, unread = false, todo = null, hasSender = false))
-    val items = offered.map { action ->
-        val tool = threadTool(action, snoozed = false)
-        HoldMenuItem(action.name, tool.label, tool.icon, holdTone(tool.tone))
-    }
-    HoldMenuSpec(
-        center = center,
-        wedges = holdWedges(items, place.email(offered.map { it.name })),
-        pill = subject,
-        url = false,
-        label = "Email actions",
-        onPick = { item -> actions.act(id, ThreadAction.valueOf(item.id)) },
-    )
-}
-
-// What a bundle's Pin all, Unpin all and Delete all are called, in its round menu and to TalkBack.
+// what a bundle's Pin all, Unpin all and Delete all are called to TalkBack.
 private const val BUNDLE_PIN_LABEL = "Pin all"
 private const val BUNDLE_UNPIN_LABEL = "Unpin all"
 private const val BUNDLE_DELETE_LABEL = "Delete all"
 
 /**
- * A long press on a bundle's row, closed or the open bundle's header, opens its round menu around
- * the finger, TalkBack's long click on its label's mark ([mark]), as an email's does: Pin all (Unpin
- * all when it [unpins]) and Delete all placed by [rowHoldWedges], each run by [hold]
- * ([ThreadAction.PIN], [ThreadAction.UNPIN] or [ThreadAction.DELETE]), the bundle's [name] in the pill.
+ * a long press on a row ([HOLD_MS], anywhere on it, through its avatar too) runs [onSelect], with a
+ * haptic tick, as TalkBack's long press does. Inside the row's click, so a hold takes the finger's
+ * lift from it, and a press that moves first is left to the list's scroll and the row's swipe.
  */
-private fun Modifier.bundleHold(
-    menu: HoldMenuState?,
-    name: String,
-    unpins: Boolean,
-    hold: (ThreadAction) -> Unit,
-    mark: () -> LayoutCoordinates?,
-): Modifier =
-    rowMenuHold(menu, "Bundle actions", mark) { center, place ->
-        val items = listOf(
-            if (unpins) {
-                HoldMenuItem(ThreadAction.UNPIN.name, BUNDLE_UNPIN_LABEL, Icons.Filled.PushPin, HoldTone.ON)
-            } else {
-                HoldMenuItem(ThreadAction.PIN.name, BUNDLE_PIN_LABEL, Icons.Outlined.PushPin)
-            },
-            HoldMenuItem(ThreadAction.DELETE.name, BUNDLE_DELETE_LABEL, Icons.Outlined.Delete, HoldTone.DANGER),
-        )
-        HoldMenuSpec(
-            center = center,
-            wedges = holdWedges(items, place.row(items.map { it.id })),
-            pill = name,
-            url = false,
-            label = "Bundle actions",
-            onPick = { item -> hold(ThreadAction.valueOf(item.id)) },
-        )
-    }
-
-// Where a row's round menu opens, in dp: the press at ([x], [y]) on a screen [width] wide.
-private class HoldPlace(val x: Float, val y: Float, val width: Float) {
-    // A todo's or a bundle's slots, placed by [rowHoldWedges].
-    fun row(slots: List<String?>): List<HoldArc> = rowHoldWedges(slots, x, y, width)
-
-    // An email's actions, placed by [emailHoldWedges].
-    fun email(ids: List<String>): List<HoldArc> = emailHoldWedges(ids, x, y, width)
-}
-
-// A long press on a row opens the round menu [build] lays out around the finger, TalkBack's long
-// click (named [label]) around [anchor]'s middle: [build] gets that point in root pixels and where it
-// is on screen ([HoldPlace]). It is read when the menu opens, so it sees the row as it is then.
-private fun Modifier.rowMenuHold(
-    menu: HoldMenuState?,
-    label: String,
-    anchor: () -> LayoutCoordinates?,
-    build: (center: Offset, place: HoldPlace) -> HoldMenuSpec,
-): Modifier = composed {
-    if (menu == null) return@composed this
+internal fun Modifier.selectHold(onSelect: () -> Unit): Modifier = composed {
     val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current.density
     var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val findAnchor by rememberUpdatedState(anchor)
-    val currentBuild by rememberUpdatedState(build)
-    val open = remember(menu) {
-        { sticky: Boolean, pressedAt: Offset? ->
-            val dot = findAnchor()?.takeIf { it.isAttached }
-            val root = dot?.findRootCoordinates()
-            if (dot != null && root != null) {
-                val center = pressedAt ?: dot.localToRoot(Offset(dot.size.width / 2f, dot.size.height / 2f))
-                val place = HoldPlace(center.x / density, center.y / density, root.size.width / density)
-                menu.show(currentBuild(center, place), sticky = sticky)
-                true
-            } else {
-                false
-            }
-        }
-    }
+    val select by rememberUpdatedState(onSelect)
     this
         .onGloballyPositioned { placed = it }
-        .pointerInput(menu) { holdMenuGestures(menu, haptics, claim = false, onTap = null, open = { open(false, it) }, throughChildren = true) { placed } }
-        .semantics { onLongClick(label) { open(true, null) } }
+        .pointerInput(Unit) {
+            holdGestures(haptics, claim = false, onTap = null, onHold = {
+                select()
+                true
+            }, throughChildren = true) { placed }
+        }
+        .semantics {
+            onLongClick("Select") {
+                select()
+                true
+            }
+        }
 }
-

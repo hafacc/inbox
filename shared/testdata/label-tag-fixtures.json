@@ -9,7 +9,8 @@
     "list": "labelTodos(todos, labelId): the ids of the todos whose tags name the label, in order.",
     "unlabeled": "unlabeledTags(texts, labels): the tags the texts use that name no label, one per key (the spelling most texts use, ignoring case, as first written; the first seen when tied), in key order, each with the label to make for it (the tag with empty / parts dropped, its longest leading run that names a label spelled as that label is); one whose label name a label has already (Gmail's own included, ignoring case) is left out.",
     "threads": "taggedThreadIds(threadIds, listed): the thread ids that listed lacks, each once, in order.",
-    "filter": "taggedFilter(filter, labels): the filter with the user labels' ids dropped from requires."
+    "filter": "taggedFilter(filter, labels): the filter with the user labels' ids dropped from requires.",
+    "choose": "labelTagChoice(texts as todos t0, t1, ..., label): state, and every text after choosing (out, unchanged ones included). All naming it: each loses the tags whose key is the label's (nested labels' tags stay), each with one space beside it, unless that leaves no text. Otherwise each text without it gains ' #' + labelTag(label) at its end (trailing whitespace dropped). A label name that can't be a tag changes nothing, and with todos it is untaggable (absent means false), so the apps can say why."
   },
   "labels": [
     { "id": "L1", "name": "Read Later", "type": "user" },
@@ -104,5 +105,22 @@
   "filter": [
     { "name": "a label's list", "filter": { "requires": ["L2"], "excludes": ["SPAM", "TRASH"], "snoozed": "either", "inbox": "either" }, "out": { "requires": [], "excludes": ["SPAM", "TRASH"], "snoozed": "either", "inbox": "either" } },
     { "name": "other requirements kept", "filter": { "requires": ["INBOX", "L1", "CATEGORY_PROMOTIONS"], "excludes": [], "snoozed": "never", "inbox": "either" }, "out": { "requires": ["INBOX", "CATEGORY_PROMOTIONS"], "excludes": [], "snoozed": "never", "inbox": "either" } }
+  ],
+  "choose": [
+    { "name": "adds a tag at the end", "texts": ["Renew passport"], "label": "Read Later", "state": "none", "out": ["Renew passport #read-later"] },
+    { "name": "an empty text gets the tag alone", "texts": ["  "], "label": "Work", "state": "none", "out": ["#work"] },
+    { "name": "trailing space dropped before the tag", "texts": ["Call mom  "], "label": "Work", "state": "none", "out": ["Call mom #work"] },
+    { "name": "nested label spelled as its tag", "texts": ["Plan"], "label": "Work/Projects", "state": "none", "out": ["Plan #work/projects"] },
+    { "name": "some carry it: added to the rest", "texts": ["A #Read_Later", "B #read-later", "C"], "label": "Read Later", "state": "some", "out": ["A #Read_Later #read-later", "B #read-later", "C #read-later"] },
+    { "name": "all carry it: removed from the end", "texts": ["Renew passport #work"], "label": "Work", "state": "all", "out": ["Renew passport"] },
+    { "name": "removed from the start", "texts": ["#work Renew passport"], "label": "Work", "state": "all", "out": ["Renew passport"] },
+    { "name": "removed from the middle, any spelling, every copy", "texts": ["Ask #Work about #WORK leave"], "label": "Work", "state": "all", "out": ["Ask about leave"] },
+    { "name": "a nested label's tag stays", "texts": ["Ship #work #work/projects"], "label": "Work", "state": "all", "out": ["Ship #work/projects"] },
+    { "name": "the parent's tag doesn't name the nested label", "texts": ["Ship #work"], "label": "Work/Projects", "state": "none", "out": ["Ship #work #work/projects"] },
+    { "name": "a tag that is the whole text stays", "texts": ["#work", "Fix #work"], "label": "Work", "state": "all", "out": ["#work", "Fix"] },
+    { "name": "a line break after it is kept", "texts": ["Buy #work\nmilk"], "label": "Work", "state": "all", "out": ["Buy\nmilk"] },
+    { "name": "a name with no letter changes nothing", "texts": ["Taxes"], "label": "2024", "state": "none", "out": ["Taxes"], "untaggable": true },
+    { "name": "a name with no letter and no todos isn't untaggable", "texts": [], "label": "2024", "state": "none", "out": [] },
+    { "name": "no todos", "texts": [], "label": "Work", "state": "none", "out": [] }
   ]
 }

@@ -105,10 +105,10 @@ fun threadActions(
 
 /** Where a phone shows an open thread's actions. */
 data class ThreadActionPlaces(
-    /** the corner button's ring next to it, from the top: Done or Move to inbox, Snooze, and Pin or Unpin only when one of those is missing */
-    val inner: List<ThreadAction>,
-    /** the corner button's ring beyond, from the top: Pin or Unpin, Label, Add or Edit todo, Mark read or unread, Report spam or Not spam, Delete or Move to inbox */
-    val outer: List<ThreadAction>,
+    /** the bottom bar's slots, left to right: Done or Move to inbox, Snooze, Pin or Unpin, Label */
+    val bar: List<ThreadAction>,
+    /** the bar's More sheet, top to bottom: Add or Edit todo, Mark read or unread, Report spam or Not spam, Delete or Move to inbox */
+    val more: List<ThreadAction>,
     /** the marker beside the subject: Mark important or not */
     val marker: ThreadAction?,
     /** the line above the messages: Wake now and Filter mail like this */
@@ -117,11 +117,16 @@ data class ThreadActionPlaces(
 
 private val LINE_ACTIONS = setOf(ThreadAction.WAKE, ThreadAction.FILTER)
 
-// The corner button's rings, each from the top.
-private val DISC_INNER = listOf(ThreadAction.DONE, ThreadAction.INBOX, ThreadAction.SNOOZE)
-private val DISC_PIN = listOf(ThreadAction.PIN, ThreadAction.UNPIN)
-private val DISC_OUTER = listOf(
+// the bottom bar's slots, left to right, and its More sheet's items, top to bottom.
+private val BAR_ACTIONS = listOf(
+    ThreadAction.DONE,
+    ThreadAction.INBOX,
+    ThreadAction.SNOOZE,
+    ThreadAction.PIN,
+    ThreadAction.UNPIN,
     ThreadAction.LABEL,
+)
+private val MORE_ACTIONS = listOf(
     ThreadAction.ADD_TODO,
     ThreadAction.EDIT_TODO,
     ThreadAction.READ,
@@ -134,25 +139,19 @@ private val DISC_OUTER = listOf(
 
 /**
  * Where a phone shows each of [actions] (from [threadActions]): Mark important as a marker beside
- * the subject, Wake now and Filter mail like this on the line above the messages, and on the corner
- * button's two rings: Done (Move to inbox) and Snooze next to it, then Pin (Unpin), Label, Add or
- * Edit todo, Mark read or unread, Report spam (Not spam) and Delete (Move to inbox from the trash)
- * beyond, in the selection's order. Where Done has no place (spam, trash) Pin stays next to Snooze,
- * so neither ring holds a lone action.
+ * the subject, Wake now and Filter mail like this on the line above the messages, Done (Move to
+ * inbox), Snooze, Pin (Unpin) and Label on the bottom bar, the selection's slots, and Add or Edit
+ * todo, Mark read or unread, Report spam (Not spam) and Delete (Move to inbox from the trash) in
+ * the bar's More sheet. Where Done has no place (spam, trash) the bar has one slot fewer.
  */
-fun threadActionPlaces(actions: List<ThreadAction>): ThreadActionPlaces {
-    val inner = DISC_INNER.filter { it in actions }
-    val pin = DISC_PIN.filter { it in actions }
-    val outer = DISC_OUTER.filter { it in actions }
-    return ThreadActionPlaces(
-        inner = if (inner.size < 2) inner + pin else inner,
-        outer = if (inner.size < 2) outer else pin + outer,
-        marker = actions.firstOrNull { it == ThreadAction.IMPORTANT || it == ThreadAction.UNIMPORTANT },
-        line = actions.filter { it in LINE_ACTIONS },
-    )
-}
+fun threadActionPlaces(actions: List<ThreadAction>): ThreadActionPlaces = ThreadActionPlaces(
+    bar = BAR_ACTIONS.filter { it in actions },
+    more = MORE_ACTIONS.filter { it in actions },
+    marker = actions.firstOrNull { it == ThreadAction.IMPORTANT || it == ThreadAction.UNIMPORTANT },
+    line = actions.filter { it in LINE_ACTIONS },
+)
 
-// What an email row's round menu can offer, left to right across its fan.
+// what an email row offers beside its swipes, in order.
 private val ROW_HOLD = listOf(
     ThreadAction.LABEL,
     ThreadAction.PIN,
@@ -164,8 +163,8 @@ private val ROW_HOLD = listOf(
 )
 
 /**
- * What an email row's round menu offers of [actions] (from [threadActions]), left to right across
- * its fan: Label, Pin or Unpin, Delete (Move to inbox from the trash) and Report spam (Not spam in
+ * what an email row offers of [actions] (from [threadActions]) beside its swipes, to screen
+ * readers: Label, Pin or Unpin, Delete (Move to inbox from the trash) and Report spam (Not spam in
  * spam). Every other action is on its swipes, the open thread and the selection bar.
  */
 fun rowHoldActions(actions: List<ThreadAction>): List<ThreadAction> = ROW_HOLD.filter { it in actions }

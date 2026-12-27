@@ -14,6 +14,11 @@ class SelectionFixturesTest {
         SelectedThread(thread["id"] as String, strings(thread["labelIds"]), SelectedStatus.valueOf((thread["status"] as String).uppercase()))
     }
 
+    private fun todos(value: Any?): List<SelectedTodo> = (value as List<*>).map { entry ->
+        val todo = entry as Map<*, *>
+        SelectedTodo(todo["id"] as String, todo["done"] as Boolean, todo["pinned"] as Boolean)
+    }
+
     private fun toggle(value: Any?): SetToggle {
         val toggle = value as Map<*, *>
         return SetToggle(toggle["on"] as Boolean, strings(toggle["ids"]))
@@ -97,10 +102,7 @@ class SelectionFixturesTest {
             val expect = case["expect"] as Map<*, *>
             val pin = expect["pin"] as Map<*, *>
             val delete = expect["delete"] as Map<*, *>
-            val todos = (case["todos"] as List<*>).map { entry ->
-                val todo = entry as Map<*, *>
-                SelectedTodo(todo["id"] as String, todo["done"] as Boolean, todo["pinned"] as Boolean)
-            }
+            val todos = todos(case["todos"])
             assertEquals(
                 case["name"] as String,
                 TodoSelectionPlan(
@@ -124,6 +126,17 @@ class SelectionFixturesTest {
     }
 
     @Test
+    fun bundlePick() {
+        for (case in Fixtures.cases(Fixtures.selection, "bundlePick")) {
+            assertEquals(
+                case["name"] as String,
+                strings(case["expect"]),
+                pickInBundle(strings(case["selected"]), strings(case["bundleRows"]), case["id"] as String),
+            )
+        }
+    }
+
+    @Test
     fun actions() {
         for (case in Fixtures.cases(Fixtures.selection, "actions")) {
             assertEquals(
@@ -135,10 +148,51 @@ class SelectionFixturesTest {
     }
 
     @Test
-    fun disc() {
-        for (case in Fixtures.cases(Fixtures.selection, "disc")) {
-            val actions = { key: String -> strings(case[key]).map { SelectionDiscAction.valueOf(it.uppercase()) } }
-            assertEquals(case["name"] as String, SelectionDisc(actions("inner"), actions("outer")), selectionDisc(actions("available"), case["todosAlone"] as Boolean))
+    fun bar() {
+        for (case in Fixtures.cases(Fixtures.selection, "bar")) {
+            val actions = { key: String -> strings(case[key]).map { SelectionBarAction.valueOf(it.uppercase()) } }
+            assertEquals(case["name"] as String, SelectionBar(actions("bar"), actions("more")), selectionBar(actions("available")))
+        }
+    }
+
+    @Test
+    fun offer() {
+        for (case in Fixtures.cases(Fixtures.selection, "offer")) {
+            val expect = case["expect"] as Map<*, *>
+            assertEquals(
+                case["name"] as String,
+                SelectionOffer(
+                    available = strings(expect["available"]).map { SelectionBarAction.valueOf(it.uppercase()) },
+                    pinOn = expect["pinOn"] as Boolean,
+                    unreadOn = expect["unreadOn"] as Boolean,
+                    spamOn = expect["spamOn"] as Boolean,
+                    untrash = expect["untrash"] as Boolean,
+                ),
+                selectionOffer(threads(case["threads"]), todos(case["todos"]), case["bundlePins"] as Boolean),
+            )
+        }
+    }
+
+    @Test
+    fun selectionLabel() {
+        for (case in Fixtures.cases(Fixtures.selection, "selectionLabel")) {
+            val expect = case["expect"] as Map<*, *>
+            val label = case["label"] as Map<*, *>
+            val todos = strings(case["texts"]).mapIndexed { position, text -> "t$position" to text }
+            assertEquals(
+                case["name"] as String,
+                SelectionLabelChoice(
+                    LabelState.valueOf((expect["state"] as String).uppercase()),
+                    strings(expect["add"]),
+                    strings(expect["remove"]),
+                    (expect["edits"] as List<*>).map { entry ->
+                        val edit = entry as Map<*, *>
+                        edit["id"] as String to edit["text"] as String
+                    },
+                    expect["untaggable"] as Boolean,
+                ),
+                selectionLabelChoice(threads(case["threads"]), todos, label["id"] as String, label["name"] as String),
+            )
         }
     }
 }

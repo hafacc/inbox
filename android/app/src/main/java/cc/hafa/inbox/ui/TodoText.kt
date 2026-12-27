@@ -52,7 +52,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -258,8 +257,8 @@ internal fun webLinkAt(layout: TextLayoutResult, position: Offset): String? {
 /**
  * A todo's text at rest, styled as [styledTodoText] has it. [onPress] hears where in [text] each
  * press lands, so the editor a tap opens can put the cursor there. With [links], its web addresses
- * work as an email's links do: a tap opens one, a hold opens the link's hold menu (Open, Copy link,
- * Share), and TalkBack lists those among the text's actions; a press elsewhere is left to what is
+ * work as an email's links do: a tap opens one, a hold opens the link's popup menu (its address,
+ * then Open, Copy link and Share), and TalkBack lists those among the text's actions; a press elsewhere is left to what is
  * around it.
  */
 @Composable
@@ -276,9 +275,8 @@ internal fun TodoText(
     val colors = tagColors()
     val press by rememberUpdatedState(onPress)
     val context = LocalContext.current
-    val root = LocalView.current
     val haptics = LocalHapticFeedback.current
-    val menu = LocalHoldMenu.current
+    val menu = LocalLinkMenu.current
     val hrefs = remember(text, links) { if (links) findWebLinks(text).map { it.href } else emptyList() }
     var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val linked = if (hrefs.isEmpty()) {
@@ -289,17 +287,16 @@ internal fun TodoText(
             .pointerInput(text, menu) {
                 // The link pressed, kept from the press going down to the tap or hold it becomes.
                 var pressedLink: String? = null
-                holdMenuGestures(
-                    menu ?: HoldMenuState(),
+                holdGestures(
                     haptics,
                     claim = true,
                     onTap = { pressedLink?.let { openWebLink(context, it) } },
-                    open = { pressedAt ->
+                    onHold = { pressedAt ->
                         val url = pressedLink
                         if (menu == null || url == null || pressedAt == null) {
                             false
                         } else {
-                            menu.show(linkMenuSpec(context, root, pressedAt, url))
+                            menu.show(linkMenuSpec(context, pressedAt, url))
                             true
                         }
                     },

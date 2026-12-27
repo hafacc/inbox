@@ -51,7 +51,7 @@
     isLocked,
     retryView,
   } from "../compose/outbox";
-  import { swallowReleaseClick } from "../hold-menu";
+  import { swallowReleaseClick } from "../hold";
   import { isCommandChord, isMacPlatform } from "../keyboard";
   import { getMailState } from "../mail-state.svelte";
   import { cleanMessageHtml } from "../sanitize";

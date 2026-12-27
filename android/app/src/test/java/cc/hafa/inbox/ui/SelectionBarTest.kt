@@ -3,14 +3,12 @@ package cc.hafa.inbox.ui
 import android.app.Application
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import cc.hafa.inbox.core.mail.SelectedStatus
-import cc.hafa.inbox.core.mail.SelectedTodo
 import cc.hafa.inbox.core.mail.SelectedThread
-import cc.hafa.inbox.core.mail.SetAction
-import cc.hafa.inbox.core.mail.selectionActions
-import cc.hafa.inbox.core.mail.selectionInboxPlan
-import cc.hafa.inbox.core.mail.selectionPlan
-import cc.hafa.inbox.core.mail.todoSelectionPlan
+import cc.hafa.inbox.core.mail.SelectedTodo
+import cc.hafa.inbox.core.mail.selectionOffer
 import cc.hafa.inbox.ui.theme.InboxTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -19,120 +17,90 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The selection bar keeps Clear, the count and Select all; its actions are the corner button's two rings. */
+/**
+ * the selection's top bar holds Clear, the count and Select all; its actions are the bottom action bar's slots (Done,
+ * Snooze, Pin, Label) and its More sheet.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h900dp", application = Application::class)
 class SelectionBarTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun menuFor(threads: List<SelectedThread>, picked: MutableList<SetAction> = mutableListOf(), inboxed: MutableList<List<String>> = mutableListOf()) =
-        selectionCornerMenu(
-            plan = selectionPlan(threads),
-            todoPlan = todoSelectionPlan(threads, emptyList()),
-            inbox = selectionInboxPlan(threads),
-            actions = selectionActions(threads.size, 0),
-            threadCount = threads.size,
-            onAction = { picked += it },
-            onDelete = {},
-            onInbox = { inboxed += it },
-        )
+    private fun actionsFor(threads: List<SelectedThread>, todos: List<SelectedTodo> = emptyList(), bundlePins: Boolean = false): SelectionActions =
+        selectionBarActions(selectionOffer(threads, todos, bundlePins))
+
+    private fun labels(actions: SelectionActions): Pair<List<String>, List<String>> = actions.bar.map { it.label } to actions.more.map { it.label }
 
     @Test
-    fun theBarHoldsOnlyClearTheCountAndSelectAll() {
+    fun theTopBarHoldsClearTheCountAndSelectAllInOrder() {
         compose.setContent {
             InboxTheme(darkTheme = false) {
-                SelectionBar(count = 2, allSelected = false, onClear = {}, onSelectAll = {})
+                SelectionTopBar(count = 2, allSelected = false, onClear = {}, onSelectAll = {})
             }
         }
-        val order = listOf("Clear selection", "2 selected", "Select all")
-        val lefts = order.map { compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left }
+        val lefts = listOf(
+            compose.onNodeWithContentDescription("Clear selection"),
+            compose.onNodeWithText("2 selected"),
+            compose.onNodeWithContentDescription("Select all"),
+        ).map { it.fetchSemanticsNode().boundsInRoot.left }
         assertEquals(lefts.sorted(), lefts)
-        compose.onNodeWithContentDescription("Done").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Label").assertDoesNotExist()
     }
 
     @Test
-    fun inboxThreadsPutDoneAndSnoozeNextToTheButtonAndPinFirstBeyond() {
+    fun inboxThreadsHaveDoneSnoozePinAndLabelAndTheRestInMore() {
         val threads = listOf(
             SelectedThread("a", listOf("INBOX", "UNREAD"), SelectedStatus.NONE),
             SelectedThread("b", listOf("INBOX"), SelectedStatus.NONE),
         )
-        val picked = mutableListOf<SetAction>()
-        val menu = menuFor(threads, picked)
-        assertEquals(listOf("Done", "Snooze"), menu.inner.map { it.label })
-        assertEquals(listOf("Pin", "Label", "Mark read", "Report spam", "Delete"), menu.outer.map { it.label })
-        menu.onPick(menu.outer[2])
-        menu.onPick(menu.inner[0])
-        assertEquals(listOf(SetAction.UNREAD, SetAction.DONE), picked)
+        assertEquals(listOf("Done", "Snooze", "Pin", "Label") to listOf("Mark read", "Report spam", "Delete"), labels(actionsFor(threads)))
     }
 
     @Test
-    fun aWokenThreadOutOfTheInboxOffersMoveToInboxInDonesPlace() {
-        val threads = listOf(SelectedThread("a", listOf("Label_1"), SelectedStatus.LAPSED))
-        val inboxed = mutableListOf<List<String>>()
-        val menu = menuFor(threads, inboxed = inboxed)
-        assertEquals("Move to inbox", menu.inner.first().label)
-        assertEquals(false, (menu.inner + menu.outer).any { it.label == "Done" })
-        menu.onPick(menu.inner.first())
-        assertEquals(listOf(listOf("a")), inboxed)
+    fun aWokenThreadOutOfTheInboxOffersMoveToInboxInDonesSlot() {
+        val (bar, more) = labels(actionsFor(listOf(SelectedThread("a", listOf("Label_1"), SelectedStatus.LAPSED))))
+        assertEquals("Move to inbox", bar.first())
+        assertEquals(false, (bar + more).contains("Done"))
     }
 
     @Test
-    fun trashThreadsOfferMoveToInboxInDeletesPlace() {
-        val threads = listOf(SelectedThread("a", listOf("TRASH"), SelectedStatus.NONE))
-        var deleted = false
-        val menu = selectionCornerMenu(
-            plan = selectionPlan(threads),
-            todoPlan = todoSelectionPlan(threads, emptyList()),
-            inbox = selectionInboxPlan(threads),
-            actions = selectionActions(threads.size, 0),
-            threadCount = threads.size,
-            onAction = {},
-            onDelete = { deleted = true },
-            onInbox = {},
-        )
-        assertEquals(listOf("Snooze", "Pin"), menu.inner.map { it.label })
-        assertEquals(listOf("Label", "Mark unread", "Report spam", "Move to inbox"), menu.outer.map { it.label })
-        menu.onPick(menu.outer.last())
-        assertEquals(true, deleted)
+    fun trashThreadsOfferMoveToInboxLastInMore() {
+        val (bar, more) = labels(actionsFor(listOf(SelectedThread("a", listOf("TRASH"), SelectedStatus.NONE))))
+        assertEquals(listOf("Snooze", "Pin", "Label"), bar)
+        assertEquals("Move to inbox", more.last())
     }
 
     @Test
-    fun threadsAndTodosTogetherPutPinAndDeleteBeyond() {
+    fun todosAloneAndMixedHaveTheSameFiveAsThreads() {
+        val todos = listOf(SelectedTodo("t1", done = false, pinned = false), SelectedTodo("t2", done = false, pinned = true))
+        assertEquals(listOf("Done", "Snooze", "Pin", "Label") to listOf("Delete"), labels(actionsFor(emptyList(), todos)))
         val threads = listOf(SelectedThread("a", listOf("INBOX"), SelectedStatus.NONE))
-        val todos = listOf(SelectedTodo("t1", done = false, pinned = false))
-        val menu = selectionCornerMenu(
-            plan = selectionPlan(threads),
-            todoPlan = todoSelectionPlan(threads, todos),
-            inbox = selectionInboxPlan(threads),
-            actions = selectionActions(threads.size, todos.size),
-            threadCount = threads.size,
-            onAction = {},
-            onDelete = {},
-            onInbox = {},
-        )
-        assertEquals(listOf("Done", "Snooze"), menu.inner.map { it.label })
-        assertEquals(listOf("Pin", "Delete"), menu.outer.map { it.label })
+        assertEquals(listOf("Done", "Snooze", "Pin", "Label") to listOf("Delete"), labels(actionsFor(threads, todos)))
     }
 
     @Test
-    fun todosAlonePutDoneAloneNextToTheButtonAndSnoozePinAndDeleteBeyond() {
-        val todos = listOf(SelectedTodo("t1", done = false, pinned = false), SelectedTodo("t2", done = false, pinned = false))
-        var deleted = false
-        val menu = selectionCornerMenu(
-            plan = selectionPlan(emptyList()),
-            todoPlan = todoSelectionPlan(emptyList(), todos),
-            inbox = selectionInboxPlan(emptyList()),
-            actions = selectionActions(0, todos.size),
-            threadCount = 0,
-            onAction = {},
-            onDelete = { deleted = true },
-            onInbox = {},
-        )
-        assertEquals(listOf("Done"), menu.inner.map { it.label })
-        assertEquals(listOf("Snooze", "Pin", "Delete"), menu.outer.map { it.label })
-        menu.onPick(menu.outer.last())
-        assertEquals(true, deleted)
+    fun pinnedEverythingOffersUnpinAndABundleCanTurnItBackToPin() {
+        val todos = listOf(SelectedTodo("t1", done = false, pinned = true))
+        val plain = actionsFor(emptyList(), todos)
+        assertEquals("Unpin", plain.bar[2].label)
+        val bundled = actionsFor(emptyList(), todos, bundlePins = true)
+        assertEquals("Pin", bundled.bar[2].label)
+    }
+
+    @Test
+    fun theActionBarShowsItsSlotsAndMoreAndRunsAPick() {
+        val actions = actionsFor(listOf(SelectedThread("a", listOf("INBOX"), SelectedStatus.NONE)))
+        val picked = mutableListOf<String>()
+        var more = 0
+        compose.setContent {
+            InboxTheme(darkTheme = false) {
+                ActionBar(actions.bar, onPick = { picked += it.id }, onMore = { more++ })
+            }
+        }
+        compose.onNodeWithContentDescription("Label").performClick()
+        compose.onNodeWithContentDescription("More actions").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("LABEL"), picked)
+        assertEquals(1, more)
     }
 }

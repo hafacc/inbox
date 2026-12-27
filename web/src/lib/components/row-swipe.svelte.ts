@@ -1,4 +1,4 @@
-import { HOLD_MS, HOLD_SLOP_PX } from "@inbox/shared/hold-menu";
+import { HOLD_MS, HOLD_SLOP_PX } from "@inbox/shared/hold";
 import {
   committedSide,
   type SwipeSide,
@@ -25,17 +25,11 @@ export type SwipeSides<Action> = {
 
 type Drag = { pointerId: number; x: number; y: number; lock: SwipeLock };
 
-/** What a long press on a row runs: the pointer pressing and where it went down. */
-export type LongPress = (
-  pointerId: number,
-  press: { x: number; y: number },
-) => void;
-
 /**
  * A touch swipe on a row, as a thread's row swipes: it follows the finger sideways once the drag
  * is clearly horizontal, and let go past where it acts (or flung its way) slides off with its move
  * under it and runs it, snapping back after; short of that it springs back. A touch held still for
- * `HOLD_MS` runs the long press instead, when there is one. Wire `down`, `move`, `up`,
+ * `HOLD_MS` runs the long press instead (selecting the row), with a haptic tick, when there is one. Wire `down`, `move`, `up`,
  * `cancel`, `clickCapture` and `contextMenu` to the row's pointer, click and context menu events.
  */
 export class RowSwipe<Action> {
@@ -50,7 +44,7 @@ export class RowSwipe<Action> {
 
   readonly #sides: () => SwipeSides<Action>;
   readonly #run: (action: Action, side: SwipeSide) => void;
-  readonly #longPress: LongPress | null;
+  readonly #longPress: (() => void) | null;
   readonly #holds: () => boolean;
   readonly #guard = new ClickGuard();
   readonly #tracker = new SwipeVelocity();
@@ -67,7 +61,7 @@ export class RowSwipe<Action> {
   constructor(
     sides: () => SwipeSides<Action>,
     run: (action: Action, side: SwipeSide) => void,
-    longPress: LongPress | null = null,
+    longPress: (() => void) | null = null,
     holds: () => boolean = () => true,
   ) {
     this.#sides = sides;
@@ -91,7 +85,7 @@ export class RowSwipe<Action> {
     return this.dx !== 0 && swipeProgress(this.dx, this.width) >= 1;
   }
 
-  /** Whether a touch is being held for a long press, or ran one and hasn't ended it. */
+  /** whether a touch is being held for a long press, or ran one and hasn't lifted yet. */
   get holding(): boolean {
     return this.#pressTimer !== null || this.#pressed;
   }
@@ -99,11 +93,6 @@ export class RowSwipe<Action> {
   /** Whether a press now belongs to a swipe or hold just ended, as its trailing click does. */
   get guarding(): boolean {
     return this.#guard.active(performance.now());
-  }
-
-  /** What the long press opened has closed. */
-  endHold(): void {
-    this.#pressed = false;
   }
 
   /** A pointer went down on the row. */
@@ -122,14 +111,13 @@ export class RowSwipe<Action> {
     this.#clearPress();
     const longPress = this.#longPress;
     if (longPress === null || !this.#holds()) return;
-    const pointerId = event.pointerId;
-    const press = { x: event.clientX, y: event.clientY };
     this.#pressTimer = window.setTimeout(() => {
       this.#pressTimer = null;
       this.#drag = null;
       this.#pressed = true;
       this.#guard.hold();
-      longPress(pointerId, press);
+      navigator.vibrate?.(15);
+      longPress();
     }, HOLD_MS);
   };
 

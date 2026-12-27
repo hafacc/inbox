@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Check
@@ -59,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cc.hafa.inbox.core.mail.Mailbox
 import cc.hafa.inbox.core.mail.View
 import cc.hafa.inbox.ui.theme.paper
@@ -85,8 +87,8 @@ internal val VIEW_BAR_HEIGHT = 60.dp
 /** How far the view bar keeps from the bottom of the screen (above the navigation bar) and from its sides. */
 internal val VIEW_BAR_GAP = 16.dp
 
-// The soft shadow under the bar and its search button.
-private val BAR_SHADOW = 8.dp
+/** the soft shadow under the bar and its search button. */
+internal val BAR_SHADOW = 8.dp
 
 /** Asks for a list to scroll back to its top, as a tap on the current view's tab does. */
 @Stable
@@ -240,10 +242,13 @@ internal fun ViewBar(
     }
 }
 
-/** One tab: [icon] over [name], on the accent's soft pill while [selected]; [alert] adds the problem dot. */
+/**
+ * one tab or action of a bottom pill: [icon] over [name], on the accent's soft pill while [selected];
+ * [alert] adds the problem dot, and [color] tints it other than the usual.
+ */
 @Composable
-private fun RowScope.BarTab(name: String, icon: ImageVector, selected: Boolean, modifier: Modifier, alert: Boolean = false) {
-    val tint = if (selected) paper.accentStrong else paper.textSecondary
+internal fun RowScope.BarTab(name: String, icon: ImageVector, selected: Boolean, modifier: Modifier, alert: Boolean = false, color: Color? = null) {
+    val tint = color ?: if (selected) paper.accentStrong else paper.textSecondary
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
@@ -262,18 +267,24 @@ private fun RowScope.BarTab(name: String, icon: ImageVector, selected: Boolean, 
                 modifier = Modifier.size(22.dp),
             )
         }
+        val labelStyle = MaterialTheme.typography.labelSmall
+        // a long name ("Move to inbox") shrinks to fit its slot rather than being cut.
         Text(
             name,
-            style = MaterialTheme.typography.labelSmall,
+            style = labelStyle,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = BAR_LABEL_MIN, maxFontSize = labelStyle.fontSize),
         )
     }
 }
 
 private val TAB_SHAPE = RoundedCornerShape(26.dp)
+
+// the smallest a bottom pill's name shrinks to before it is cut.
+private val BAR_LABEL_MIN = 8.sp
 
 /**
  * A list's large title: the view's [title] at the top of the list, scrolling away with it, and the

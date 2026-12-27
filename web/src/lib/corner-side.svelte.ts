@@ -1,4 +1,4 @@
-import type { CornerSide } from "@inbox/shared/hold-menu";
+import type { CornerSide } from "@inbox/shared/hold";
 import { DeviceSetting } from "./device-setting.svelte";
 
 /** Which bottom corner the round buttons sit in. Saved on this device, for every account; right by default. */

@@ -6,6 +6,13 @@
   import { getComposeHub } from "../compose/compose-hub.svelte";
   import { ROUTE_TEXT } from "../compose/send-as";
   import Avatar from "./avatar.svelte";
+  import {
+    menuHeading,
+    menuItemTall,
+    menuPanel,
+    menuSide,
+    moveMenuFocus,
+  } from "./menu";
   import { closeMenu } from "./menu-motion";
   import { popover } from "./popover";
 
@@ -21,6 +28,7 @@
 
   const hub = getComposeHub();
   let open = $state(false);
+  let menu = $state<HTMLDivElement>();
 
   function choose(email: string) {
     open = false;
@@ -52,21 +60,26 @@
   </button>
   {#if open}
     <div
+      bind:this={menu}
       out:closeMenu
       {@attach popover({
         onClose: () => {
           open = false;
         },
+        onKey: (event) => {
+          if (menu) moveMenuFocus(event, menu);
+        },
+        fit: true,
       })}
       role="menu"
       aria-label="Send as"
-      class="absolute z-40 top-full left-0 mt-1 w-[340px] p-2 rounded-raised bg-surface-raised shadow-pop animate-rise flex flex-col gap-0.5"
+      class={[
+        menuPanel,
+        "absolute z-40 left-0 w-[340px] max-w-[calc(100vw-2rem)] overflow-y-auto flex flex-col gap-0.5",
+        menuSide(false),
+      ]}
     >
-      <div
-        class="h-8 flex items-center px-2.5 text-[13px] font-semibold text-text-secondary"
-      >
-        Send as
-      </div>
+      <div class={menuHeading}>Send as</div>
       {#each hub.fromOptions as option (option.mailbox.email)}
         {@const checked =
           addressKey(option.mailbox.email) === addressKey(value)}
@@ -75,10 +88,7 @@
           role="menuitemradio"
           aria-checked={checked}
           onclick={() => choose(option.mailbox.email)}
-          class={[
-            "w-full min-h-14 flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors",
-            checked ? "bg-accent-soft" : "hover:bg-surface-hover",
-          ]}
+          class={[menuItemTall, checked && "bg-accent-soft!"]}
         >
           <Avatar person={option.mailbox} size={32} text="text-xs" />
           <span class="flex-1 min-w-0 leading-[18px]">

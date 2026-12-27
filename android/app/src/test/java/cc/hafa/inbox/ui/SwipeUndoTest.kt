@@ -143,7 +143,7 @@ class SwipeUndoTest {
         compose.setContent {
             val model by state.model.collectAsState()
             val todos by state.todos.snapshot.collectAsState()
-            HoldMenuHost {
+            LinkMenuHost {
                 ThreadList(model, rowActions, PaddingValues(), todos = todos, todoActions = todoActions)
             }
         }

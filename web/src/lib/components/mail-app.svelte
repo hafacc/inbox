@@ -21,7 +21,6 @@
   import { ComposeHub, setComposeHub } from "../compose/compose-hub.svelte";
   import { clearDeviceData } from "../device-data";
   import { focusMode } from "../focus.svelte";
-  import { holdMenu } from "../hold-menu.svelte";
   import {
     hasModifier,
     isCommandChord,
@@ -50,14 +49,15 @@
   } from "./button-tuck";
   import CornerButton from "./corner-button.svelte";
   import UnlockDialog from "./encryption/unlock-dialog.svelte";
-  import HoldMenu from "./hold-menu.svelte";
   import LabelSettingsButton from "./label-settings-button.svelte";
   import MoreSheet from "./more-sheet.svelte";
   import OutboxList from "./outbox-list.svelte";
   import { isAppScroll } from "./page-scroll";
   import { phoneWidth } from "./phone";
   import PhoneTabBar from "./phone-tab-bar.svelte";
+  import { replyButtons } from "./reply-tuck.svelte";
   import SearchBar from "./search-bar.svelte";
+  import SelectionActions from "./selection-actions.svelte";
   import SelectionBar from "./selection-bar.svelte";
   import ShortcutsDialog from "./shortcuts-dialog.svelte";
   import Sidebar from "./sidebar.svelte";
@@ -172,7 +172,8 @@
   let buttonsHidden = $state(false);
   let lastScrollY = 0;
   const userScrolls = new UserScrolls();
-  // On a phone the selection bar sits at the bottom of the screen, in the thumb's reach.
+  // on a phone the selection's actions take the bar of views' place, in the thumb's reach, and its
+  // count and Clear the large title's.
   const selectionAtBottom = $derived(
     mail.selected.length > 0 && phoneWidth.current,
   );
@@ -274,7 +275,7 @@
   // Layers Back closes, the one opened last first; the open thread is a place of its own, and
   // menus, sheets and dialogs add their own entries.
   followLayer(
-    () => mail.list.selection.length > 0,
+    () => mail.selected.length > 0,
     () => mail.dispatch({ type: "clearSelection" }),
   );
   followLayer(
@@ -420,7 +421,7 @@
     const list = mail.list;
     if (
       list.open === null &&
-      list.selection.length === 0 &&
+      mail.selected.length === 0 &&
       list.bundle === null &&
       list.focus === null
     ) {
@@ -515,6 +516,8 @@
         const row = rowOf(mail.list, mail.focusKey);
         if (row?.kind === "thread" || row?.kind === "todo") {
           mail.dispatch({ type: "select" });
+        } else if (row?.kind === "bundle") {
+          mail.toggleBundle(row.labelId);
         } else handled = false;
         break;
       }
@@ -634,8 +637,6 @@
 <svelte:window
   onkeydown={onKey}
   onkeydowncapture={(event) => {
-    // An open hold menu takes every key; its own listener comes later, so this one waits.
-    if (holdMenu.current !== null) return;
     onUndoKey(event);
     if (!event.defaultPrevented) onTodoChord(event);
   }}
@@ -664,6 +665,9 @@
     />
     <main
       style:--sidebar-reserved={collapsed ? "4rem" : "15rem"}
+      style:--app-header={selectionAtBottom
+        ? "calc(4.25rem + env(safe-area-inset-top))"
+        : undefined}
       class="relative flex flex-col min-h-dvh min-w-0 sm:pl-[var(--sidebar-reserved)] transition-[padding-left] duration-200 ease-out"
     >
       {#if phoneWidth.current}
@@ -672,21 +676,34 @@
           aria-hidden="true"
           class="fixed z-[11] inset-x-0 top-0 h-[env(safe-area-inset-top)] bg-bg"
         ></div>
-        <header data-app-header class="shrink-0 pt-safe px-safe-4">
-          <div class="min-h-[4.25rem] pt-5 pb-1 pl-1 flex items-center gap-1">
-            <h1
-              class="flex-1 min-w-0 truncate text-[30px] leading-10 font-bold tracking-[-0.02em]"
-            >
-              {phoneTitle}
-            </h1>
-            {#if viewLabel}
-              <LabelSettingsButton label={viewLabel} name={viewLabel.name} />
-            {/if}
-            {#if mail.view.kind === "inbox"}
-              {@render focusButton()}
-            {/if}
-            {@render offlineMark()}
-          </div>
+        <header
+          data-app-header
+          class={[
+            "shrink-0 pt-safe px-safe-4",
+            // the selection's top bar stays while the list scrolls under it.
+            selectionAtBottom && "sticky top-0 z-[11] bg-bg",
+          ]}
+        >
+          {#if selectionAtBottom}
+            <div class="min-h-[4.25rem] pt-5 pb-1 flex items-center">
+              <SelectionBar phone />
+            </div>
+          {:else}
+            <div class="min-h-[4.25rem] pt-5 pb-1 pl-1 flex items-center gap-1">
+              <h1
+                class="flex-1 min-w-0 truncate text-[30px] leading-10 font-bold tracking-[-0.02em]"
+              >
+                {phoneTitle}
+              </h1>
+              {#if viewLabel}
+                <LabelSettingsButton label={viewLabel} name={viewLabel.name} />
+              {/if}
+              {#if mail.view.kind === "inbox"}
+                {@render focusButton()}
+              {/if}
+              {@render offlineMark()}
+            </div>
+          {/if}
         </header>
       {:else}
         <header
@@ -742,12 +759,8 @@
           {/if}
         </div>
       </div>
-      {#if selectionAtBottom}
-        <div
-          class="fixed z-20 inset-x-0 bottom-0 h-[calc(3.5rem+var(--safe-bottom))] pb-safe px-safe-2 flex items-center bg-surface border-t border-border shadow-[0_-6px_18px_-12px_rgb(0_0_0/0.35)]"
-        >
-          <SelectionBar />
-        </div>
+      {#if selectionAtBottom && mail.openId === null}
+        <SelectionActions />
       {:else if phoneWidth.current && mail.openId === null}
         {#if phoneSearch}
           <!-- Directly above the on-screen keyboard, which iOS lays over the page. -->
@@ -831,16 +844,10 @@
     : collapsed && mail.view.kind !== "settings"
       ? "4rem"
       : "15rem"}
-  besideCompose={inMailbox && buttonsShown && !buttonsHidden}
-  above={!inMailbox
-    ? null
-    : selectionAtBottom
-      ? "selectionCorner"
-      : mail.openId !== null
-        ? "corner"
-        : phoneWidth.current
-          ? "bar"
-          : null}
+  besideCompose={inMailbox &&
+    ((buttonsShown && !buttonsHidden) ||
+      (mail.openId !== null && replyButtons.shown))}
+  above={inMailbox && phoneWidth.current ? "bar" : null}
 />
 {#if phoneWidth.current}
   <MoreSheet
@@ -851,7 +858,6 @@
     onSettings={() => mail.setView({ kind: "settings", section: "general" })}
   />
 {/if}
-<HoldMenu />
 
 {#if signOutQuestion !== null}
   <SignOutDialog

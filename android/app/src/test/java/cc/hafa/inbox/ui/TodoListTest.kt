@@ -41,7 +41,7 @@ import cc.hafa.inbox.core.mail.SnoozeStatus
 import cc.hafa.inbox.core.mail.ThreadSummary
 import cc.hafa.inbox.core.mail.TodoEntry
 import cc.hafa.inbox.core.mail.View
-import cc.hafa.inbox.core.menu.HOLD_MS
+import cc.hafa.inbox.core.hold.HOLD_MS
 import cc.hafa.inbox.core.todo.EmailTodo
 import cc.hafa.inbox.core.todo.Todo
 import cc.hafa.inbox.core.todo.TodoState
@@ -93,7 +93,7 @@ class TodoListTest {
             focusManager = LocalFocusManager.current
             val offers = remember { TagOffers() }
             CompositionLocalProvider(LocalTagOffers provides offers) {
-                HoldMenuHost {
+                LinkMenuHost {
                     Column {
                         ThreadList(model.listing(), rowActions, PaddingValues(), Modifier.weight(1f), todos = snapshot, todoActions = todoActions)
                         TagBar(offers)
@@ -120,39 +120,36 @@ class TodoListTest {
     }
 
     @Test
-    fun aLongPressOnATodosTextOpensItsHoldMenuAndDoesNotSelectIt() {
+    fun aLongPressOnATodosTextSelectsItAndDoesNotEditIt() {
         val todos = listOf(todo("a", "Pay rent"))
         show(MailModel(email = "me@example.com", now = now, todosOn = true, todos = todos), TodoSnapshot(enabled = true, loaded = true, todos = todos, placed = todos))
         compose.onNodeWithText("Pay rent").performTouchInput { longClick() }
-        compose.onNodeWithContentDescription("Pin").performClick()
         compose.waitForIdle()
-        assertEquals(listOf("pin:a"), calls)
+        assertEquals(listOf("select:todo:a"), calls)
     }
 
     @Test
-    fun talkBacksLongPressOnATodoRowOpensItsHoldMenu() {
+    fun talkBacksLongPressOnATodoRowSelectsIt() {
         val todos = listOf(todo("a", "Pay rent"))
         show(MailModel(email = "me@example.com", now = now, todosOn = true, todos = todos), TodoSnapshot(enabled = true, loaded = true, todos = todos, placed = todos))
         compose.onNodeWithText("Pay rent").performSemanticsAction(SemanticsActions.OnLongClick)
-        compose.onNodeWithContentDescription("Delete").performClick()
         compose.waitForIdle()
-        assertEquals(listOf("delete:a"), calls)
+        assertEquals(listOf("select:todo:a"), calls)
     }
 
     @Test
-    fun aSlideFromAHeldTodoRowDeletesItWithoutSelectingOrEditing() {
+    fun aSlideFromAHeldTodoRowNeitherSwipesNorEdits() {
         val todos = listOf(todo("a", "Pay rent"))
         show(MailModel(email = "me@example.com", now = now, todosOn = true, todos = todos), TodoSnapshot(enabled = true, loaded = true, todos = todos, placed = todos))
         val text = compose.onAllNodesWithText("Pay rent", useUnmergedTree = true)[0]
         text.performTouchInput { down(centerLeft + Offset(4f, 0f)) }
         compose.mainClock.advanceTimeBy(HOLD_MS + 100)
-        // The disc opens at the finger; near the top of the screen Delete is below it.
         text.performTouchInput {
-            moveBy(Offset(0f, 90.dp.toPx()))
+            moveBy(Offset(200.dp.toPx(), 0f))
             up()
         }
         compose.waitForIdle()
-        assertEquals(listOf("delete:a"), calls)
+        assertEquals(listOf("select:todo:a"), calls)
     }
 
     @Test
@@ -162,7 +159,7 @@ class TodoListTest {
         val snapshot = TodoSnapshot(enabled = true, loaded = true, todos = todos, placed = todos)
         var shown by mutableStateOf(model.listing())
         compose.setContent {
-            HoldMenuHost { ThreadList(shown, rowActions, PaddingValues(), todos = snapshot, todoActions = todoActions) }
+            LinkMenuHost { ThreadList(shown, rowActions, PaddingValues(), todos = snapshot, todoActions = todoActions) }
         }
         compose.onNodeWithText("Pay rent").performClick()
         shown = shown.step(ListEvent.Pick("todo:a", range = false))
@@ -210,29 +207,27 @@ class TodoListTest {
     }
 
     @Test
-    fun holdingTheDotOfATodoBeingEditedSavesItsTextThenPins() {
+    fun holdingTheDotOfATodoBeingEditedSavesItsTextThenSelectsIt() {
         editing("a", listOf(todo("a", "Pay rent")))
         compose.onNodeWithContentDescription("Select", useUnmergedTree = true).performTouchInput { longClick() }
-        compose.onNodeWithContentDescription("Pin").performClick()
         compose.waitForIdle()
-        assertEquals(listOf("finish:a", "pin:a"), calls)
+        assertEquals(listOf("finish:a", "select:todo:a"), calls)
     }
 
     @Test
-    fun aSlideFromTheHeldDotDeletesThatTodoAlone() {
+    fun aSlideFromTheHeldDotSelectsThatTodoAlone() {
         val todos = listOf(todo("a", "Pay rent"), todo("b", "Water plants", minutesAgo = 5))
         val snapshot = TodoSnapshot(enabled = true, loaded = true, todos = todos, placed = todos)
         show(MailModel(email = "me@example.com", now = now, todosOn = true, todos = todos), snapshot)
         val dot = compose.onAllNodesWithContentDescription("Select", useUnmergedTree = true)[0]
         dot.performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(HOLD_MS + 100)
-        // Near the top of the screen the half disc opens right (Pin) and down (Delete).
         dot.performTouchInput {
             moveBy(Offset(0f, 70.dp.toPx()))
             up()
         }
         compose.waitForIdle()
-        assertEquals(listOf("delete:a"), calls)
+        assertEquals(listOf("select:todo:a"), calls)
     }
 
     @Test

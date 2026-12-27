@@ -12,6 +12,7 @@
   import { searchContacts } from "../contacts/contacts";
   import { isCommandChord } from "../keyboard";
   import Avatar from "./avatar.svelte";
+  import { menuHighlight, menuItemTall, menuPanel } from "./menu";
 
   let {
     label,
@@ -194,7 +195,10 @@
       id={`${id}-list`}
       role="listbox"
       aria-label="Contacts"
-      class="absolute z-40 top-full left-[52px] mt-1 w-[320px] p-2 rounded-raised bg-surface-raised shadow-pop"
+      class={[
+        menuPanel,
+        "absolute z-40 top-full left-[52px] mt-2 w-[320px] max-w-[calc(100vw-4rem)]",
+      ]}
     >
       {#each suggestions as contact, index (contact.email)}
         <div
@@ -209,13 +213,14 @@
             highlight = index;
           }}
           class={[
-            "h-11 flex items-center gap-3 px-2 rounded-xl cursor-pointer",
-            highlight === index && "bg-surface-muted",
+            menuItemTall,
+            "cursor-pointer",
+            highlight === index && menuHighlight,
           ]}
         >
           <Avatar
             person={{ name: contact.name, email: contact.email }}
-            size={28}
+            size={32}
             text="text-xs"
           />
           <span class="flex-1 min-w-0 leading-[18px]">

@@ -23,6 +23,7 @@ import {
 } from "@codemirror/view";
 import { parseInlineStyles, wrapSelection } from "@inbox/shared/compose";
 import { completeTag, parseTags, typingTag } from "@inbox/shared/todos";
+import { menuItem } from "../components/menu";
 
 /** What a todo editor's owner can ask of it once it exists. */
 export type TodoEditorHandle = {
@@ -185,6 +186,8 @@ export function tagCompletion(
       },
     ],
     icons: false,
+    // the app's menu row: 40px tall, 48px on touch and at phone width.
+    optionClass: () => menuItem,
     // In place of the plain label, which can't take a color of its own (hidden by the theme).
     addToOptions: [
       {
@@ -220,28 +223,26 @@ export const todoEditorTheme = EditorView.theme({
   ".cm-tooltip.cm-tooltip-autocomplete": {
     backgroundColor: "var(--color-surface-raised)",
     border: "none",
-    borderRadius: "16px",
+    borderRadius: "var(--radius-raised)",
     boxShadow: "var(--shadow-pop)",
-    padding: "4px",
+    padding: "8px",
     fontFamily: "inherit",
   },
   ".cm-tooltip.cm-tooltip-autocomplete > ul": {
     fontFamily: "inherit",
-    maxHeight: "15em",
-    minWidth: "8em",
+    maxHeight: "320px",
+    minWidth: "160px",
   },
+  // its height, shape and type come from `menuItem`; CodeMirror's own padding would override its inset.
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li": {
-    padding: "4px 10px",
-    borderRadius: "999px",
+    padding: "0 12px",
     color: "var(--color-accent-strong)",
-    fontSize: "14px",
-    lineHeight: "22px",
   },
   ".cm-tooltip.cm-tooltip-autocomplete .cm-completionLabel": {
     display: "none",
   },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": {
-    backgroundColor: "var(--color-surface-hover)",
+    backgroundColor: "var(--menu-hover)",
     color: "var(--color-accent-strong)",
   },
 });

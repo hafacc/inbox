@@ -3,6 +3,7 @@
   import type { SnoozeSource } from "@inbox/shared/snooze-suggest";
   import type { Repeat, RepeatDraft } from "@inbox/shared/todos";
   import { getMailState } from "../mail-state.svelte";
+  import { menuSide } from "./menu";
   import MenuSheet from "./menu-sheet.svelte";
   import SnoozeMenu from "./snooze-menu.svelte";
 
@@ -97,7 +98,7 @@
     mail.snoozeMenuStep === "menu"
       ? "w-[296px]"
       : "w-max max-w-[calc(100vw-32px)]",
-    above ? "bottom-full mb-1" : "top-full mt-1",
+    menuSide(above),
   ]}
 >
   <SnoozeMenu

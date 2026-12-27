@@ -1,8 +1,8 @@
 package cc.hafa.inbox
 
 import android.content.Intent
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -33,12 +33,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 private const val GROUP_THREAD = "t-group"
+private const val SOLO_THREAD = "t-solo"
 
 // Sent to the user and one more person, so the last message offers Reply all.
 private val GROUP_THREAD_MAIL = DemoThread(
@@ -55,10 +55,18 @@ private val GROUP_THREAD_MAIL = DemoThread(
     ),
 )
 
+// sent to the user alone, so it offers no Reply all.
+private val SOLO_THREAD_MAIL = DemoThread(
+    SOLO_THREAD,
+    "Your parcel",
+    emptyList(),
+    listOf(DemoMessage(Person("Sam Lee", "sam@example.org"), listOf(DEMO_ME), demoTime(0L, "08:40"), "It's at the front desk.")),
+)
+
 /**
- * The Reply, Reply all and Forward buttons at a thread's foot, in the real activity on made-up mail: they
- * share the row equally, its edges lined up with the message card's, at the usual and a doubled font size.
- * Given `-Pscreenshots=<folder>`, it saves reply-buttons.png and reply-buttons-large.png there.
+ * an open thread's answers, in the real activity on made-up mail: Reply is the round corner button over the
+ * action bar, with small Reply all (only when the last message reached someone else too) and Forward stacked
+ * above it, and no reply row at the thread's end. Given `-Pscreenshots=<folder>`, it saves reply-buttons.png there.
  */
 @RunWith(DemoClockRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -115,16 +123,13 @@ class ReplyButtonsTest {
     }
 
     @Test
-    fun theButtonsFillTheCardsWidth() = checkButtons("reply-buttons")
+    fun replyIsTheCornerButtonWithReplyAllAndForwardAboveIt() = checkButtons(GROUP_THREAD, replyAll = true)
 
     @Test
-    fun theButtonsFitAtADoubledFontSize() {
-        RuntimeEnvironment.setFontScale(2f)
-        checkButtons("reply-buttons-large")
-    }
+    fun aThreadToTheUserAloneOffersNoReplyAll() = checkButtons(SOLO_THREAD, replyAll = false)
 
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun checkButtons(name: String) {
+    private fun checkButtons(thread: String, replyAll: Boolean) {
         var clock = 0L
         val state = MailState(
             context = app,
@@ -135,7 +140,7 @@ class ReplyButtonsTest {
             onPendingChanges = {},
             onNotificationDoneFailed = {},
             focusOn = MutableStateFlow(false),
-            transport = DemoGmail(listOf(GROUP_THREAD_MAIL)),
+            transport = DemoGmail(listOf(GROUP_THREAD_MAIL, SOLO_THREAD_MAIL)),
             gate = RateGate(now = { clock }, sleep = { clock += it }),
         )
         @Suppress("UNCHECKED_CAST")
@@ -145,30 +150,32 @@ class ReplyButtonsTest {
         awaitTrue("the inbox loads") { state.model.value.lists[View.INBOX.key]?.loaded == true }
         ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use {
             compose.waitForIdle()
-            compose.runOnIdle { state.open(GROUP_THREAD) }
+            compose.runOnIdle { state.open(thread) }
             val shownBefore = TextWebView.shown
             awaitTrue("the message's body shows") {
                 compose.waitForIdle()
-                state.model.value.detail?.id == GROUP_THREAD && TextWebView.shown > shownBefore
+                state.model.value.detail?.id == thread && TextWebView.shown > shownBefore
             }
             compose.waitForIdle()
             val density = app.resources.displayMetrics.density
             val width = app.resources.displayMetrics.widthPixels.toFloat()
-            val buttons = listOf("Reply", "Reply all", "Forward").map { label ->
-                compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().let { node ->
-                    generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }.boundsInRoot
-                }
-            }
-            // The message card sits 4 in from the screen's edges.
-            assertEquals(4 * density, buttons.first().left, 1f)
-            assertEquals(width - 4 * density, buttons.last().right, 1f)
-            for (button in buttons) {
-                assertEquals(buttons.first().width, button.width, 1f)
-                assertEquals(buttons.first().height, button.height, 1f)
-                assertTrue("at least 48 tall", button.height >= 48 * density - 1)
+            compose.onNodeWithText("Reply", useUnmergedTree = true).assertDoesNotExist()
+            val labels = if (replyAll) listOf("Forward", "Reply all", "Reply") else listOf("Forward", "Reply")
+            val buttons = labels.map { compose.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot }
+            if (!replyAll) compose.onNodeWithContentDescription("Reply all").assertDoesNotExist()
+            val reply = buttons.last()
+            // reply sits in Compose's corner: 16 in from the right edge, 56 across, above the action bar.
+            assertEquals(width - 16 * density, reply.right, 1f)
+            assertEquals(56 * density, reply.width, 1f)
+            assertTrue("above the action bar", reply.bottom < compose.onNodeWithContentDescription("Done").fetchSemanticsNode().boundsInRoot.top)
+            // the small buttons stack upward over it, each a 48 square centered on it.
+            for ((upper, lower) in buttons.zipWithNext()) assertTrue("stacked", upper.bottom <= lower.top + 1)
+            for (small in buttons.dropLast(1)) {
+                assertEquals(48 * density, small.width, 1f)
+                assertEquals(reply.center.x, small.center.x, 1f)
             }
             folder.mkdirs()
-            captureScreenRoboImage(File(folder, "$name.png").path)
+            if (replyAll) captureScreenRoboImage(File(folder, "reply-buttons.png").path)
         }
     }
 

@@ -1,12 +1,18 @@
 package cc.hafa.inbox.mail
 
 import android.app.Application
+import cc.hafa.inbox.core.gmail.GmailLabel
 import cc.hafa.inbox.core.gmail.HttpResponse
 import cc.hafa.inbox.core.gmail.HttpTransport
 import cc.hafa.inbox.core.gmail.RateGate
 import cc.hafa.inbox.core.gmail.TokenSource
+import cc.hafa.inbox.core.mail.ListEvent
+import cc.hafa.inbox.core.mail.ListRow
+import cc.hafa.inbox.core.mail.SetAction
 import cc.hafa.inbox.core.mail.UndoKind
 import cc.hafa.inbox.core.mail.View
+import cc.hafa.inbox.core.mail.bundleRowKey
+import cc.hafa.inbox.core.mail.todoRowKey
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.firestore.FirebaseFirestore
@@ -187,6 +193,98 @@ class MailStateBundleActionsTest {
         assertEquals(UndoKind.TRASH, state.undo.value?.kind)
         awaitTrue("both in the trash") { sent("t1", "TRASH", adds = true) && sent("t9", "TRASH", adds = true) }
         awaitTrue("the rest joining the undo") { state.undo.value?.items?.map { it.id } == listOf("t1", "t9") }
+    }
+
+    @Test
+    fun `a selected bundle's Done from the selection bar takes every thread Done all takes, as one undo, and ends the selection`() {
+        listing = CompletableDeferred()
+        val state = loaded()
+        state.selectBundle("Label_1")
+        state.selectBundle("Label_1")
+        assertEquals(listOf("Label_1"), state.selectedBundles.value)
+        state.doneSelection(emptyList(), emptyList(), state.selectedBundles.value, ActOrigin.selection(SetAction.DONE))
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), state.selectedBundles.value)
+        listing.complete(Unit)
+        awaitTrue("both archived") { sent("t1", "INBOX", adds = false) && sent("t9", "INBOX", adds = false) }
+        awaitTrue("one undo for both") { state.undo.value?.kind == UndoKind.DONE && state.undo.value?.items?.map { it.id }?.toSet() == setOf("t1", "t9") }
+    }
+
+    @Test
+    fun `clearing the selection or Escape drops the selected bundles`() {
+        val state = loaded()
+        state.selectBundle("Label_1")
+        state.dispatch(ListEvent.ClearSelection)
+        assertEquals(emptyList<String>(), state.selectedBundles.value)
+        state.toggleBundle("Label_1")
+        assertEquals(listOf("Label_1"), state.selectedBundles.value)
+        state.dispatch(ListEvent.Back)
+        assertEquals(emptyList<String>(), state.selectedBundles.value)
+    }
+
+    @Test
+    fun `a selected open bundle holds its rows, and a pick on one unselects the bundle and selects the rest`() {
+        val state = loaded()
+        state.todos.setEnabled(true)
+        val ids = listOf("milk #work", "eggs #work").map { text ->
+            state.todos.start().also { id ->
+                state.todos.edit(id, text)
+                state.todos.setEditing(null)
+            }
+        }
+        awaitTrue("the bundle row") { state.model.value.list.rows.any { it.key == bundleRowKey("Label_1") } }
+        state.dispatch(ListEvent.Tap(bundleRowKey("Label_1")))
+        awaitTrue("the bundle opens") { state.model.value.list.rows.count { it is ListRow.Todo<*> && it.bundle == "Label_1" } == 2 }
+        val (milk, eggs) = ids.map(::todoRowKey)
+        state.dispatch(ListEvent.Pick(milk, range = false))
+        state.selectBundle("Label_1")
+        assertEquals(emptyList<String>(), state.model.value.list.selection)
+        state.dispatch(ListEvent.Pick(milk, range = false))
+        assertEquals(emptyList<String>(), state.selectedBundles.value)
+        assertTrue(eggs in state.model.value.list.selection)
+        assertFalse(milk in state.model.value.list.selection)
+        state.selectAll(listOf("Label_1"))
+        assertEquals(listOf("Label_1"), state.selectedBundles.value)
+        assertFalse(eggs in state.model.value.list.selection)
+        state.selectAll(listOf("Label_1"))
+        assertEquals(emptyList<String>(), state.selectedBundles.value)
+    }
+
+    @Test
+    fun `a label chosen for a todo adds its tag, chosen again takes it off, and undo puts the text back`() {
+        val state = loaded()
+        state.todos.setEnabled(true)
+        val id = state.todos.start()
+        state.todos.edit(id, "buy milk")
+        state.todos.setEditing(null)
+        awaitTrue("the todo") { state.todos.snapshot.value.get(id)?.text == "buy milk" }
+        val work = GmailLabel("Label_1", "Work")
+        state.chooseLabel(emptyList(), listOf(id), work)
+        awaitTrue("tagged") { state.todos.snapshot.value.get(id)?.text == "buy milk #work" }
+        assertEquals(UndoKind.LABEL, state.undo.value?.kind)
+        state.chooseLabel(emptyList(), listOf(id), work)
+        awaitTrue("untagged") { state.todos.snapshot.value.get(id)?.text == "buy milk" }
+        state.chooseLabel(emptyList(), listOf(id), work)
+        awaitTrue("tagged again") { state.todos.snapshot.value.get(id)?.text == "buy milk #work" }
+        state.undoLast()
+        awaitTrue("the text as it was") { state.todos.snapshot.value.get(id)?.text == "buy milk" }
+    }
+
+    @Test
+    fun `a label chosen for a thread and a todo together goes on both, and off both once both carry it`() {
+        val state = loaded()
+        state.todos.setEnabled(true)
+        val id = state.todos.start()
+        state.todos.edit(id, "call ana")
+        state.todos.setEditing(null)
+        awaitTrue("the todo") { state.todos.snapshot.value.get(id)?.text == "call ana" }
+        val work = GmailLabel("Label_1", "Work")
+        // t1 carries Work already, so choosing it adds the tag to the todo alone.
+        state.chooseLabel(listOf("t1"), listOf(id), work)
+        awaitTrue("tagged") { state.todos.snapshot.value.get(id)?.text == "call ana #work" }
+        assertFalse("nothing sent for t1", sent("t1", "Label_1", adds = true))
+        state.chooseLabel(listOf("t1"), listOf(id), work)
+        awaitTrue("off both") { state.todos.snapshot.value.get(id)?.text == "call ana" && sent("t1", "Label_1", adds = false) }
     }
 
     @Test

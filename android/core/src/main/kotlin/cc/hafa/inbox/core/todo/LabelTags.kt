@@ -16,6 +16,28 @@ data class UnlabeledTag(
     val label: String,
 )
 
+/** a label chosen in the label sheet for selected todos: whether their texts name it, and what choosing it writes. */
+data class TagChoice(
+    /** whether every, some or none of the texts name the label */
+    val state: LabelState,
+    /** each todo id whose text changes, with its new text, in the order given */
+    val edits: List<Pair<String, String>>,
+    /** whether there are todos and the label's name can't be a tag (no letter, say), so none changes */
+    val untaggable: Boolean = false,
+) {
+    /** how many of the texts name the label. */
+    enum class LabelState {
+        /** every one */
+        ALL,
+
+        /** some, not all */
+        SOME,
+
+        /** none */
+        NONE,
+    }
+}
+
 /**
  * The user labels a todo's `#tag` names, by the tag's key ([Tags.key]), each key's labels in name
  * order: `#read-later` names "Read Later", `#work/projects` the nested "Work/Projects". Only user
@@ -133,6 +155,67 @@ data class LabelTags(
                 if (parent != null) return (listOf(parent.name) + parts.subList(depth, parts.size)).joinToString("/")
             }
             return parts.joinToString("/")
+        }
+
+        // whether [text] has a tag whose key is [key].
+        private fun hasTagKey(text: String, key: String): Boolean =
+            Tags.parse(text).any { Tags.key(text.substring(it.start + 1, it.end)) == key }
+
+        /**
+         * [text] with a tag naming the label [labelName] added at its end, after a space, spelled
+         * as [labelTag] has it; left as it is when a tag already names the label or the name can't be a tag.
+         */
+        fun addTag(text: String, labelName: String): String {
+            val tag = labelTag(labelName) ?: return text
+            val kept = text.trimEnd()
+            return when {
+                hasTagKey(text, tag) -> text
+                kept.isEmpty() -> "#$tag"
+                else -> "$kept #$tag"
+            }
+        }
+
+        /**
+         * [text] without the tags naming the label [labelName] (a nested label's tags stay), each
+         * taking one space beside it along; left as it is when that would leave no text, or the
+         * name can't be a tag.
+         */
+        fun removeTag(text: String, labelName: String): String {
+            val key = labelTag(labelName) ?: return text
+            var removed = text
+            for (span in Tags.parse(text).asReversed()) {
+                if (Tags.key(text.substring(span.start + 1, span.end)) != key) continue
+                removed = removed.substring(0, span.start) + removed.substring(span.end)
+                val before = removed.getOrNull(span.start - 1)
+                val after = removed.getOrNull(span.start)
+                if (before?.isWhitespace() == true && (after == null || after.isWhitespace())) {
+                    removed = removed.substring(0, span.start - 1) + removed.substring(span.start)
+                } else if (before == null && after?.isWhitespace() == true) {
+                    removed = removed.substring(1)
+                }
+            }
+            return if (removed.isBlank()) text else removed
+        }
+
+        /**
+         * the label [labelName] chosen for [todos] (id to text): when every text names it, choosing
+         * it takes its tags out of each ([removeTag]); otherwise it adds one to each text without it
+         * ([addTag]), as the label sheet does for threads.
+         */
+        fun tagChoice(todos: List<Pair<String, String>>, labelName: String): TagChoice {
+            val key = labelTag(labelName)
+            val carrying = if (key == null) 0 else todos.count { hasTagKey(it.second, key) }
+            val all = todos.isNotEmpty() && carrying == todos.size
+            val edits = todos.mapNotNull { (id, text) ->
+                val changed = if (all) removeTag(text, labelName) else addTag(text, labelName)
+                if (changed == text) null else id to changed
+            }
+            val state = when {
+                all -> TagChoice.LabelState.ALL
+                carrying == 0 -> TagChoice.LabelState.NONE
+                else -> TagChoice.LabelState.SOME
+            }
+            return TagChoice(state, edits, untaggable = key == null && todos.isNotEmpty())
         }
 
         /**
