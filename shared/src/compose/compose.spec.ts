@@ -74,6 +74,21 @@ type Fixtures = {
     body: string;
     quote: string | null;
   }[];
+  largeHtml: ({
+    name: string;
+    before: string;
+    repeat: string;
+    times: number;
+    after: string;
+    afterTimes?: number;
+  } & (
+    | {
+        function: "splitQuotedHtml";
+        bodyLength: number;
+        quoteStart: number | null;
+      }
+    | { function: "quotableHtml"; keptLength: number }
+  ))[];
   replySubject: { subject: string; expect: string }[];
   forwardSubject: { subject: string; expect: string }[];
   replyHeaders: {
@@ -218,6 +233,26 @@ describe("compose fixtures (must match Android)", () => {
         body: fixture.body,
         quote: fixture.quote,
       });
+    });
+  }
+
+  for (const fixture of fixtures.largeHtml) {
+    test(`${fixture.function}, large: ${fixture.name}`, () => {
+      const html =
+        fixture.before +
+        fixture.repeat.repeat(fixture.times) +
+        fixture.after.repeat(fixture.afterTimes ?? 1);
+      const started = performance.now();
+      if (fixture.function === "splitQuotedHtml") {
+        expect(splitQuotedHtml(html)).toEqual({
+          body: html.slice(0, fixture.bodyLength),
+          quote:
+            fixture.quoteStart === null ? null : html.slice(fixture.quoteStart),
+        });
+      } else {
+        expect(quotableHtml(html)).toBe(html.slice(0, fixture.keptLength));
+      }
+      expect(performance.now() - started).toBeLessThan(2000);
     });
   }
 

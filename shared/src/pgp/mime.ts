@@ -78,37 +78,105 @@ export function parseHeaders(headerText: string): MimeHeader[] {
   return headers;
 }
 
-/** A Content-Type value as `{ type, params }`; quoted values unquoted, RFC 2231 `*` forms joined. */
+/** the highest RFC 2231 section number read; a piece numbered higher is ignored. */
+const MAX_PARAMETER_SECTION = 999;
+
+/** whether `char` is whitespace as a regular expression's `\s` reads it. */
+function isSpace(char: string | undefined): boolean {
+  return char !== undefined && /\s/.test(char);
+}
+
+/**
+ * the `name=value` pairs of a Content-Type's parameter list, in order, quoted values unquoted and
+ * plain ones trimmed; a stretch with no `=` is skipped. One pass, so a long value can't stall it.
+ */
+function contentTypeParameters(rest: string): [string, string][] {
+  const pairs: [string, string][] = [];
+  let index = 0;
+  while (index < rest.length) {
+    while (isSpace(rest[index])) index++;
+    const nameStart = index;
+    while (
+      index < rest.length &&
+      rest[index] !== "=" &&
+      rest[index] !== ";" &&
+      !isSpace(rest[index])
+    ) {
+      index++;
+    }
+    const name = rest.slice(nameStart, index);
+    let equals = index;
+    while (isSpace(rest[equals])) equals++;
+    if (name === "") {
+      index++;
+    } else if (rest[equals] !== "=") {
+      index = equals;
+    } else {
+      let valueStart = equals + 1;
+      while (isSpace(rest[valueStart])) valueStart++;
+      let close = -1;
+      if (rest[valueStart] === '"') {
+        let at = valueStart + 1;
+        while (at < rest.length && rest[at] !== '"') {
+          at += rest[at] === "\\" ? 2 : 1;
+        }
+        if (at < rest.length) close = at;
+      }
+      if (close >= 0) {
+        pairs.push([
+          name,
+          rest.slice(valueStart + 1, close).replace(/\\(.)/g, "$1"),
+        ]);
+        index = close + 1;
+      } else {
+        const semicolon = rest.indexOf(";", valueStart);
+        const end = semicolon < 0 ? rest.length : semicolon;
+        pairs.push([name, rest.slice(valueStart, end).trim()]);
+        index = end;
+      }
+    }
+  }
+  return pairs;
+}
+
+/**
+ * a Content-Type value as `{ type, params }`; quoted values unquoted, RFC 2231 `*` forms joined.
+ * `params` has no prototype, so any parameter name is safe as a key.
+ */
 export function parseContentType(value: string | undefined): {
   type: string;
   params: Record<string, string>;
 } {
-  const params: Record<string, string> = {};
+  const params: Record<string, string> = Object.create(null);
   if (value === undefined) return { type: "text/plain", params };
   const semicolon = value.indexOf(";");
   const type = (semicolon < 0 ? value : value.slice(0, semicolon))
     .trim()
     .toLowerCase();
   const rest = semicolon < 0 ? "" : value.slice(semicolon + 1);
-  const pattern = /\s*([^=;\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))\s*;?/g;
-  const continued: Record<string, string[]> = {};
-  for (const match of rest.matchAll(pattern)) {
-    const [, rawName = "", quoted, plain] = match;
+  const continued = new Map<string, Map<number, string>>();
+  for (const [rawName, text] of contentTypeParameters(rest)) {
     const name = rawName.toLowerCase();
-    const text =
-      quoted !== undefined
-        ? quoted.replace(/\\(.)/g, "$1")
-        : (plain ?? "").trim();
     const section = /^([^*]+)\*(\d+)\*?$/.exec(name);
     if (section) {
       const [, base = "", position = "0"] = section;
-      (continued[base] ??= [])[Number(position)] = text;
+      const number = Number(position);
+      if (number > MAX_PARAMETER_SECTION) continue;
+      let pieces = continued.get(base);
+      if (pieces === undefined) {
+        pieces = new Map();
+        continued.set(base, pieces);
+      }
+      pieces.set(number, text);
     } else {
       params[name.replace(/\*$/, "")] = text;
     }
   }
-  for (const [name, pieces] of Object.entries(continued)) {
-    params[name] = pieces.join("");
+  for (const [name, pieces] of continued) {
+    params[name] = [...pieces]
+      .sort(([left], [right]) => left - right)
+      .map(([, text]) => text)
+      .join("");
   }
   return { type: type === "" ? "text/plain" : type, params };
 }

@@ -62,22 +62,60 @@ export function quoteText(quote: QuotedMessage): string {
     : `${attribution}\n\n${lines.join("\n")}`;
 }
 
+// what `quotableHtml` removes: from each opening match to the next closing match after it.
+const UNQUOTED_SPANS: readonly (readonly [RegExp, RegExp])[] = [
+  [/<!doctype/gi, />/g],
+  [/<!--/g, /-->/g],
+  [/<head\b/gi, /<\/head\s*>/gi],
+  [/<script\b/gi, /<\/script\s*>/gi],
+  [/<\/?(?:html|body)\b/gi, />/g],
+];
+
+/**
+ * `html` without each span from a match of `opening` to the next match of `closing` after it: what
+ * replacing `opening[\s\S]*?closing` would give, in linear time, since once one span has no end no
+ * later one has either.
+ */
+function removeSpans(html: string, opening: RegExp, closing: RegExp): string {
+  let kept = "";
+  let from = 0;
+  opening.lastIndex = 0;
+  for (
+    let start = opening.exec(html);
+    start !== null;
+    start = opening.exec(html)
+  ) {
+    closing.lastIndex = start.index + start[0].length;
+    const end = closing.exec(html);
+    if (end === null) break;
+    kept += html.slice(from, start.index);
+    from = end.index + end[0].length;
+    opening.lastIndex = from;
+  }
+  return kept + html.slice(from);
+}
+
 /**
  * The original's HTML as it goes inside the quote: the inside of `<body>` when there is one, with
  * the doctype, `<head>`, comments, scripts and `<html>`/`<body>` tags removed. Styles inside the
- * body stay.
+ * body stay. Takes time linear in the length of `html`.
  */
 export function quotableHtml(html: string): string {
   let inner = html;
-  const body = /<body\b[^>]*>([\s\S]*?)(<\/body\s*>|$)/i.exec(inner);
-  if (body !== null) inner = body[1] ?? "";
-  return inner
-    .replace(/<!doctype[^>]*>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<head\b[\s\S]*?<\/head\s*>/gi, "")
-    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")
-    .replace(/<\/?(html|body)\b[^>]*>/gi, "")
-    .trim();
+  const body = /<body\b/i.exec(html);
+  const bodyTagEnd = body === null ? -1 : html.indexOf(">", body.index);
+  if (bodyTagEnd >= 0) {
+    const bodyEnd = /<\/body\s*>/gi;
+    bodyEnd.lastIndex = bodyTagEnd + 1;
+    inner = html.slice(
+      bodyTagEnd + 1,
+      bodyEnd.exec(html)?.index ?? html.length,
+    );
+  }
+  return UNQUOTED_SPANS.reduce(
+    (text, [opening, closing]) => removeSpans(text, opening, closing),
+    inner,
+  ).trim();
 }
 
 /**
@@ -173,68 +211,118 @@ export function splitQuotedText(text: string): QuoteSplit {
   return split(attribution);
 }
 
-const HTML_QUOTE_START = new RegExp(
-  [
-    String.raw`<(div|blockquote)\b[^>]*\bclass\s*=\s*["'][^"']*\bgmail_quote(?:_container)?\b[^>]*>`,
-    String.raw`<(blockquote)\b[^>]*\btype\s*=\s*["']?cite\b[^>]*>`,
-    String.raw`<(div)\b[^>]*\bclass\s*=\s*["'][^"']*\b(?:moz-cite-prefix|yahoo_quoted)\b[^>]*>`,
-    String.raw`<(div)\b[^>]*\bid\s*=\s*["']?(?:divRplyFwdMsg|appendonsend)\b[^>]*>`,
-  ].join("|"),
-  "gi",
-);
-
-function visibleText(html: string): string {
-  return html
-    .replace(/<(style|script)\b[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;|&#160;| /gi, " ")
-    .trim();
-}
-
-// Opening and closing tags of each element a quote marker can be, `/` captured on a closing tag.
-const ELEMENT_TAGS: Readonly<Record<string, RegExp>> = {
-  div: /<(\/?)div\b[^>]*>/gi,
-  blockquote: /<(\/?)blockquote\b[^>]*>/gi,
+// quote markers, each tried at an opening div or blockquote tag (the sticky index).
+const QUOTE_MARKERS: readonly RegExp[] = [
+  /<(div|blockquote)\b[^>]*\bclass\s*=\s*["'][^"']*\bgmail_quote(?:_container)?\b[^>]*>/iy,
+  /<(blockquote)\b[^>]*\btype\s*=\s*["']?cite\b[^>]*>/iy,
+  /<(div)\b[^>]*\bclass\s*=\s*["'][^"']*\b(?:moz-cite-prefix|yahoo_quoted)\b[^>]*>/iy,
+  /<(div)\b[^>]*\bid\s*=\s*["']?(?:divRplyFwdMsg|appendonsend)\b[^>]*>/iy,
+];
+const OUTLOOK_MARKER = /divRplyFwdMsg|appendonsend/i;
+// a div or blockquote tag at the sticky index, `/` captured on a closing tag.
+const ELEMENT_TAG = /<(\/?)(div|blockquote)\b/iy;
+const RAW_TEXT_TAG = /<(style|script)\b/iy;
+const RAW_TEXT_ENDS: Readonly<Record<string, RegExp>> = {
+  style: /<\/style\s*>/gi,
+  script: /<\/script\s*>/gi,
 };
-
-/** Index just past the tag closing the `name` element opened at `start`, or the end of `html`. */
-function elementEnd(html: string, name: string, start: number): number {
-  const tags = ELEMENT_TAGS[name]!;
-  tags.lastIndex = start;
-  let depth = 0;
-  for (let match = tags.exec(html); match !== null; match = tags.exec(html)) {
-    depth += match[1] === "/" ? -1 : 1;
-    if (depth === 0) return match.index + match[0].length;
-  }
-  return html.length;
-}
+const SPACE_ENTITY = /&nbsp;|&#160;/iy;
 
 type QuoteMarker = {
   /** index of the opening tag */
   start: number;
-  /** element name, lower-case */
-  name: string;
+  /** index just past the tag closing the element, or the end of the body */
+  end: number;
   /** whether the quote runs to the end of the body whatever follows (Outlook) */
   toEnd: boolean;
 };
 
-function quoteMarkers(html: string): QuoteMarker[] {
+/** what `splitQuotedHtml` needs of a body, read in one pass. */
+type HtmlOutline = {
+  /** quote markers in order */
+  markers: QuoteMarker[];
+  /** count of visible characters before each index, one entry past the end */
+  visibleBefore: Int32Array;
+};
+
+/**
+ * read a body's quote markers and visible text in one linear pass. A tag runs from `<` to the next
+ * `>`; `<style>` and `<script>` elements, tags, `&nbsp;` and whitespace are invisible. An element
+ * ends at its matching close tag, counting nested tags of the same name.
+ */
+function outlineHtml(html: string): HtmlOutline {
   const markers: QuoteMarker[] = [];
-  HTML_QUOTE_START.lastIndex = 0;
-  for (
-    let match = HTML_QUOTE_START.exec(html);
-    match !== null;
-    match = HTML_QUOTE_START.exec(html)
-  ) {
-    markers.push({
-      start: match.index,
-      name: (
-        match.slice(1).find((group) => group !== undefined) ?? "div"
-      ).toLowerCase(),
-      toEnd: /divRplyFwdMsg|appendonsend/i.test(match[0]),
-    });
+  const visibleBefore = new Int32Array(html.length + 1);
+  // per element name, the open elements: a marker's index in `markers`, or -1.
+  const open: Record<string, number[]> = { div: [], blockquote: [] };
+  // once a raw-text element has no end, none later has one either.
+  const unclosed = new Set<string>();
+  let visible = 0;
+  let index = 0;
+  // past the last `>`, no `<` starts a tag.
+  const lastTagEnd = html.lastIndexOf(">");
+  const skip = (to: number) => {
+    visibleBefore.fill(visible, index + 1, to + 1);
+    index = to;
+  };
+  while (index < html.length) {
+    const char = html[index]!;
+    if (char === "<" && index < lastTagEnd) {
+      const tagEnd = html.indexOf(">", index) + 1;
+      RAW_TEXT_TAG.lastIndex = index;
+      const rawName = RAW_TEXT_TAG.exec(html)?.[1]?.toLowerCase();
+      if (rawName !== undefined && !unclosed.has(rawName)) {
+        const ends = RAW_TEXT_ENDS[rawName]!;
+        ends.lastIndex = index + rawName.length + 1;
+        const end = ends.exec(html);
+        if (end !== null) {
+          skip(end.index + end[0].length);
+          continue;
+        }
+        unclosed.add(rawName);
+      }
+      ELEMENT_TAG.lastIndex = index;
+      const element = ELEMENT_TAG.exec(html);
+      if (element !== null) {
+        const name = element[2]!.toLowerCase();
+        const stack = open[name]!;
+        if (element[1] === "/") {
+          const closed = stack.pop();
+          if (closed !== undefined && closed >= 0)
+            markers[closed]!.end = tagEnd;
+        } else {
+          let marker: RegExpExecArray | null = null;
+          for (const pattern of QUOTE_MARKERS) {
+            pattern.lastIndex = index;
+            marker ??= pattern.exec(html);
+          }
+          if (marker === null) {
+            stack.push(-1);
+          } else {
+            stack.push(markers.length);
+            markers.push({
+              start: index,
+              end: html.length,
+              toEnd: OUTLOOK_MARKER.test(marker[0]),
+            });
+          }
+        }
+      }
+      skip(tagEnd);
+      continue;
+    }
+    if (char === "&") {
+      SPACE_ENTITY.lastIndex = index;
+      if (SPACE_ENTITY.test(html)) {
+        skip(index + 6);
+        continue;
+      }
+    }
+    if (!/\s/.test(char)) visible++;
+    index++;
+    visibleBefore[index] = visible;
   }
-  return markers;
+  return { markers, visibleBefore };
 }
 
 /**
@@ -250,16 +338,22 @@ function quoteMarkers(html: string): QuoteMarker[] {
  * unbalanced tags; render each through the HTML sanitizer, which balances them. When the body
  * before would have no visible text, there is no quote. Either way the body ends at its last
  * visible content (`trimTrailingBlankHtml`), so the line break mail puts before a quote doesn't
- * show as a blank line.
+ * show as a blank line. Takes time about linear in the body's length, whatever it holds.
  */
 export function splitQuotedHtml(html: string): QuoteSplit {
-  const markers = quoteMarkers(html);
-  // Each element's end is found on first need, and only once.
-  const ends: (number | undefined)[] = [];
-  const endOf = (index: number): number => {
-    const marker = markers[index]!;
-    ends[index] ??= elementEnd(html, marker.name, marker.start);
-    return ends[index];
+  const { markers, visibleBefore } = outlineHtml(html);
+  const hasVisible = (from: number, to: number) =>
+    visibleBefore[to]! > visibleBefore[from]!;
+  // the first marker starting at or after `position`.
+  const markerFrom = (position: number): number => {
+    let low = 0;
+    let high = markers.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (markers[middle]!.start < position) low = middle + 1;
+      else high = middle;
+    }
+    return low;
   };
   // Whether only quotes follow a marker's element. The walk from one marker reaches the next
   // marker after it and then goes on exactly as that marker's own walk does, so answers are shared.
@@ -275,13 +369,12 @@ export function splitQuotedHtml(html: string): QuoteSplit {
         break;
       }
       chain.push(current);
-      const cursor = endOf(current);
-      let next = current + 1;
-      while (next < markers.length && markers[next]!.start < cursor) next++;
+      const cursor = markers[current]!.end;
+      const next = markerFrom(cursor);
       const nextMarker = markers[next];
       if (nextMarker === undefined) {
-        answer = visibleText(html.slice(cursor)) === "";
-      } else if (visibleText(html.slice(cursor, nextMarker.start)) !== "") {
+        answer = !hasVisible(cursor, html.length);
+      } else if (hasVisible(cursor, nextMarker.start)) {
         answer = false;
       } else if (nextMarker.toEnd) {
         answer = true;
@@ -294,10 +387,12 @@ export function splitQuotedHtml(html: string): QuoteSplit {
   };
   for (const [index, marker] of markers.entries()) {
     if (!marker.toEnd && !onlyQuotesAfter(index)) continue;
-    const body = html.slice(0, marker.start);
-    return visibleText(body) === ""
-      ? { body: trimTrailingBlankHtml(html), quote: null }
-      : { body: trimTrailingBlankHtml(body), quote: html.slice(marker.start) };
+    return hasVisible(0, marker.start)
+      ? {
+          body: trimTrailingBlankHtml(html.slice(0, marker.start)),
+          quote: html.slice(marker.start),
+        }
+      : { body: trimTrailingBlankHtml(html), quote: null };
   }
   return { body: trimTrailingBlankHtml(html), quote: null };
 }
@@ -314,58 +409,94 @@ const BLANK_ELEMENTS = new Set([
   "strong",
   "em",
 ]);
-const OPENING_TAG = /^<([a-z]+)\b[^>]*>$/i;
-const CLOSING_TAG = /^<\/([a-z]+)\s*>$/i;
-const LINE_BREAK = /^<br\b[^>]*>$/i;
-const DRAWN_ATTRIBUTE = /\s(?:style|height|bgcolor|background)\s*=/i;
-const SPACE_ENTITIES = ["&nbsp;", "&#160;", "&#xa0;"];
+// tags read at a sticky index; each counts only when it ends where the tag being read does.
+const OPENING_TAG =
+  /<([a-z]+)\b(?:[^>]*?\s(style|height|bgcolor|background)\s*=)?[^>]*>/iy;
+const CLOSING_TAG = /<\/([a-z]+)\s*>/iy;
+const LINE_BREAK = /<br\b[^>]*>/iy;
+// each six characters long.
+const SPACE_ENTITY_BEFORE = /&nbsp;|&#160;|&#xa0;/iy;
 
-/** Whether `tag` opens a blank element named `name` (any such name when omitted). */
-function opensBlank(tag: string, name?: string): boolean {
-  const match = OPENING_TAG.exec(tag);
+/** whether `pattern` matches `html` exactly from `start` to `end`, and the match if so. */
+function tagAt(
+  pattern: RegExp,
+  html: string,
+  start: number,
+  end: number,
+): RegExpExecArray | null {
+  pattern.lastIndex = start;
+  const match = pattern.exec(html);
+  return match !== null && pattern.lastIndex === end ? match : null;
+}
+
+/** whether `html` from `start` to `end` opens a blank element named `name` (any such name when omitted). */
+function opensBlank(
+  html: string,
+  start: number,
+  end: number,
+  name?: string,
+): boolean {
+  const match = tagAt(OPENING_TAG, html, start, end);
   const tagName = match?.[1]?.toLowerCase();
   return (
     tagName !== undefined &&
     BLANK_ELEMENTS.has(tagName) &&
     (name === undefined || tagName === name) &&
-    !DRAWN_ATTRIBUTE.test(tag)
+    match?.[2] === undefined
   );
 }
 
-// Where `html` up to `end` stops once trailing blanks are cut; opening tags only with `cutOpening`.
-function blankStart(html: string, end: number, cutOpening: boolean): number {
+/**
+ * where `html` up to `end` stops once trailing blanks are cut. Walks back without recursion: each
+ * closed blank element entered is a frame holding its name and where the cut stood before it, and
+ * inside one only line breaks, blanks and closed blank elements are cut, not opening tags.
+ */
+function blankStart(html: string, end: number): number {
+  const frames: { name: string; cut: number }[] = [];
   let cut = end;
   for (;;) {
-    while (cut > 0 && /\s/.test(html[cut - 1]!)) cut--;
-    const entity = SPACE_ENTITIES.find(
-      (candidate) =>
-        html.slice(Math.max(0, cut - candidate.length), cut).toLowerCase() ===
-        candidate,
-    );
-    if (entity !== undefined) {
-      cut -= entity.length;
-      continue;
+    for (;;) {
+      while (cut > 0 && /\s/.test(html[cut - 1]!)) cut--;
+      SPACE_ENTITY_BEFORE.lastIndex = cut - 6;
+      if (cut < 6 || !SPACE_ENTITY_BEFORE.test(html)) break;
+      cut -= 6;
     }
-    if (html[cut - 1] !== ">") return cut;
-    const tagStart = html.lastIndexOf("<", cut - 1);
-    if (tagStart < 0) return cut;
-    const tag = html.slice(tagStart, cut);
-    if (LINE_BREAK.test(tag) || (cutOpening && opensBlank(tag))) {
-      cut = tagStart;
-      continue;
+    let reached = cut;
+    const tagStart =
+      html[cut - 1] === ">" ? html.lastIndexOf("<", cut - 1) : -1;
+    if (tagStart >= 0) {
+      if (
+        tagAt(LINE_BREAK, html, tagStart, cut) !== null ||
+        (frames.length === 0 && opensBlank(html, tagStart, cut))
+      ) {
+        cut = tagStart;
+        continue;
+      }
+      const closing = tagAt(
+        CLOSING_TAG,
+        html,
+        tagStart,
+        cut,
+      )?.[1]?.toLowerCase();
+      if (closing !== undefined && BLANK_ELEMENTS.has(closing)) {
+        frames.push({ name: closing, cut });
+        cut = tagStart;
+        continue;
+      }
     }
-    const closing = CLOSING_TAG.exec(tag)?.[1]?.toLowerCase();
-    if (closing === undefined || !BLANK_ELEMENTS.has(closing)) return cut;
-    const inner = blankStart(html, tagStart, false);
-    const openStart = html.lastIndexOf("<", inner - 1);
-    if (
-      html[inner - 1] !== ">" ||
-      openStart < 0 ||
-      !opensBlank(html.slice(openStart, inner), closing)
-    ) {
-      return cut;
+    // the innermost element entered is cut whole when its opening tag ends at the blanks before
+    // its closing tag; otherwise everything is kept from where the cut stood before it.
+    for (;;) {
+      const frame = frames.pop();
+      if (frame === undefined) return reached;
+      const openStart =
+        html[reached - 1] === ">" ? html.lastIndexOf("<", reached - 1) : -1;
+      if (openStart >= 0 && opensBlank(html, openStart, reached, frame.name)) {
+        cut = openStart;
+        break;
+      }
+      reached = frame.cut;
     }
-    cut = openStart;
   }
 }
 
@@ -375,5 +506,5 @@ function blankStart(html: string, end: number, cutOpening: boolean): number {
  * An element with a `style`, `height`, `bgcolor` or `background` attribute counts as drawn and stays.
  */
 export function trimTrailingBlankHtml(html: string): string {
-  return html.slice(0, blankStart(html, html.length, true));
+  return html.slice(0, blankStart(html, html.length));
 }

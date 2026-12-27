@@ -79,9 +79,53 @@ data class ContentType(
     val params: Map<String, String>,
 )
 
-private val PARAMETER = Regex("""\s*([^=;\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))\s*;?""")
 private val QUOTED_PAIR = Regex("""\\(.)""")
 private val SECTION = Regex("""^([^*]+)\*(\d+)\*?$""")
+
+/** the highest RFC 2231 section number read; a piece numbered higher is ignored. */
+private const val MAX_PARAMETER_SECTION = 999
+
+/**
+ * the `name=value` pairs of a Content-Type's parameter list, in order, quoted values unquoted and
+ * plain ones trimmed; a stretch with no `=` is skipped. One pass, so a long value can't stall it.
+ */
+@Suppress("CyclomaticComplexMethod", "NestedBlockDepth", "LoopWithTooManyJumpStatements")
+private fun contentTypeParameters(rest: String): List<Pair<String, String>> {
+    val pairs = mutableListOf<Pair<String, String>>()
+    fun isSpace(at: Int) = at < rest.length && rest[at].isWhitespace()
+    var index = 0
+    while (index < rest.length) {
+        while (isSpace(index)) index++
+        val nameStart = index
+        while (index < rest.length && rest[index] != '=' && rest[index] != ';' && !rest[index].isWhitespace()) index++
+        val name = rest.substring(nameStart, index)
+        var equals = index
+        while (isSpace(equals)) equals++
+        if (name.isEmpty()) {
+            index++
+        } else if (equals >= rest.length || rest[equals] != '=') {
+            index = equals
+        } else {
+            var valueStart = equals + 1
+            while (isSpace(valueStart)) valueStart++
+            var close = -1
+            if (valueStart < rest.length && rest[valueStart] == '"') {
+                var at = valueStart + 1
+                while (at < rest.length && rest[at] != '"') at += if (rest[at] == '\\') 2 else 1
+                if (at < rest.length) close = at
+            }
+            if (close >= 0) {
+                pairs += name to rest.substring(valueStart + 1, close).replace(QUOTED_PAIR, "$1")
+                index = close + 1
+            } else {
+                val end = rest.indexOf(';', valueStart).takeIf { it >= 0 } ?: rest.length
+                pairs += name to rest.substring(valueStart, end).trim()
+                index = end
+            }
+        }
+    }
+    return pairs
+}
 
 /** A Content-Type value as type and parameters; quoted values unquoted, RFC 2231 `*` sections joined. */
 fun parseContentType(value: String?): ContentType {
@@ -91,13 +135,12 @@ fun parseContentType(value: String?): ContentType {
     val type = (if (semicolon < 0) value else value.substring(0, semicolon)).trim().lowercase()
     val rest = if (semicolon < 0) "" else value.substring(semicolon + 1)
     val continued = linkedMapOf<String, MutableMap<Int, String>>()
-    for (match in PARAMETER.findAll(rest)) {
-        val name = match.groupValues[1].lowercase()
-        val quoted = match.groups[2]?.value
-        val text = quoted?.replace(QUOTED_PAIR, "$1") ?: (match.groups[3]?.value ?: "").trim()
+    for ((rawName, text) in contentTypeParameters(rest)) {
+        val name = rawName.lowercase()
         val section = SECTION.find(name)
         if (section != null) {
-            continued.getOrPut(section.groupValues[1]) { sortedMapOf() }[section.groupValues[2].toInt()] = text
+            val number = section.groupValues[2].toIntOrNull()?.takeIf { it <= MAX_PARAMETER_SECTION } ?: continue
+            continued.getOrPut(section.groupValues[1]) { sortedMapOf() }[number] = text
         } else {
             params[name.removeSuffix("*")] = text
         }

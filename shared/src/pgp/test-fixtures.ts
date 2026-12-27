@@ -22,6 +22,14 @@ export const SIGN_DATE = new Date("2026-01-02T00:00:00Z");
 
 const CRLF = "\r\n";
 
+/** a contentType case's value with `{{long}}` written out as `long` letters x. */
+export function contentTypeValue(
+  value: string,
+  long: number | undefined,
+): string {
+  return value.replace("{{long}}", "x".repeat(long ?? 0));
+}
+
 /** A person in the fixture file's `keys`. */
 export type TestPerson = { address: string; name: string };
 

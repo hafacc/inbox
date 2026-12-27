@@ -17,6 +17,7 @@ import {
   generatePhrase,
   keyFromAnswer,
   parseAutocrypt,
+  parseContentType,
   parseMime,
   parsePhrase,
   protectedParts,
@@ -36,6 +37,7 @@ import {
   zbase32,
 } from "./index";
 import {
+  contentTypeValue,
   type DecryptOutcome,
   decryptOutcome,
   fixtureMessage,
@@ -105,6 +107,12 @@ type Fixtures = {
     expect: DecryptOutcome;
   })[];
   headerDecode: { value: string; expect: string }[];
+  contentType: {
+    name: string;
+    value: string;
+    long?: number;
+    expect: { type: string; params: Record<string, string> };
+  }[];
 };
 
 const fixtures: Fixtures = JSON.parse(
@@ -341,6 +349,17 @@ describe("PGP/MIME", () => {
 for (const entry of fixtures.headerDecode) {
   test(`decodeHeaderValue: ${entry.value}`, () => {
     expect(decodeHeaderValue(entry.value)).toBe(entry.expect);
+  });
+}
+
+for (const entry of fixtures.contentType) {
+  test(`parseContentType: ${entry.name}`, () => {
+    const { type, params } = parseContentType(
+      contentTypeValue(entry.value, entry.long),
+    );
+    expect(type).toBe(entry.expect.type);
+    expect({ ...params }).toEqual(entry.expect.params);
+    expect(([] as string[])[0]).toBeUndefined();
   });
 }
 
