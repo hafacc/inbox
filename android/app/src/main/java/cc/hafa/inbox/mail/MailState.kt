@@ -2844,8 +2844,8 @@ class MailState(
 
     /**
      * Enter in a todo with text: a new todo just above it, the newer, open to edit, as [newTodo].
-     * False when it can't have one there (done, snoozed, on an email, or in a list that wouldn't
-     * show it), so Enter only ends the editing.
+     * False when it can't have one there (an existing todo opened to change, done, snoozed, on an
+     * email, or in a list that wouldn't show it), so Enter only ends the editing.
      */
     fun newTodoAbove(id: String): Boolean {
         if (!startsTodoAbove(id)) return false
@@ -2859,13 +2859,14 @@ class MailState(
 
     /**
      * Whether Enter in the todo [id], once it has text, starts the next one above it ([newTodoAbove]):
-     * not on one done, snoozed or on an email, and only where the next one shows, the inbox and the
+     * only while writing new ones (from New todo, or from Enter in the one before), not on one opened
+     * to change, done, snoozed or on an email, and only where the next one shows, the inbox and the
      * Todos view.
      */
     fun startsTodoAbove(id: String): Boolean {
         val todo = todos.snapshot.value.get(id) ?: return false
         val view = state.value.view
-        return todo.matches(TodoFilter.ACTIVE, System.currentTimeMillis()) && (view == View.INBOX || view == View.Todos)
+        return todos.writingNew(id) && todo.matches(TodoFilter.ACTIVE, System.currentTimeMillis()) && (view == View.INBOX || view == View.Todos)
     }
 
     /** The todo of an email (a row's Gmail threads, lead first), or null when it has none. */

@@ -166,6 +166,12 @@ export class TodoState {
     return this.#editingId;
   }
 
+  /** whether the todo `id` is open to edit as one made new for this edit, not one opened to change. */
+  writingNew(id: string): boolean {
+    const start = this.#editStart;
+    return this.#editingId === id && start?.id === id && start.text === null;
+  }
+
   /**
    * Open a todo's text to edit, or none. The one open before ends its edit here, the one place
    * every way of leaving it comes to (a tap away, Enter, Escape, opening something else): its
