@@ -236,6 +236,7 @@ describe("oneClickUnsubscribe", () => {
     for (const location of [
       "https://127.0.0.1/u",
       "http://other.example.com/u",
+      "http://[",
     ]) {
       const blocked = poster({ [URL_TEXT]: { status: 308, location } });
       expect((await oneClickUnsubscribe(start, blocked.post)).ok).toBe(false);

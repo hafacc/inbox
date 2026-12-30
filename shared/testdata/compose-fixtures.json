@@ -24,7 +24,8 @@
     "answerHeaders": "answerHeaders(source, forward): subject is replySubject(source.subject), or forwardSubject with forward; In-Reply-To and References are replyHeaders(source)'s, or null and [] when source.messageId holds no <id> (blank, or a raw value such as one smuggling a line break). mime is the header lines buildMime writes for them, from Subject up to MIME-Version, CRLF-joined, with from {name:'', email:'test@hafa.cc'}, to [{name:'', email:'bob@example.com'}], body 'Hi', no signature, no extra headers, boundary 'b0'.",
     "offersReplyAll": "offersReplyAll(original, own): true when replyRecipients(original, own, replyAll = true) has more than one address in to and cc together. The open thread offers Reply all for its last message only then.",
     "invalidHeader": "buildMime(input) must throw (InvalidHeaderError; Android: its own typed error) when any header value it writes holds a control character other than tab (Unicode Cc: U+0000-U+001F except U+0009, U+007F-U+009F), CR and LF included: In-Reply-To, References, extraHeaders, a file's mimeType or Content-ID, a calendar method. Inputs are as in mime.",
-    "emailAddress": "isEmailAddress(text): whether the trimmed text is local@domain.tld: one '@', a '.' in the domain with text after it, and no whitespace (JavaScript \\s: Unicode spaces too, e.g. U+00A0, U+2003, U+3000), '<', '>', '(', ')', ',', ';', ':' or '\"'."
+    "emailAddress": "isEmailAddress(text): whether the trimmed text is local@domain.tld: one '@', a '.' in the domain with text after it, and no whitespace (JavaScript \\s: Unicode spaces too, e.g. U+00A0, U+2003, U+3000), '<', '>', '(', ')', ',', ';', ':' or '\"'.",
+    "largeHtml": "Hostile HTML every client must handle in about linear time (each case here well under a second; runners fail one that takes 2 s): html is before, then repeat `times` times, then after `afterTimes` times (once when absent). With function splitQuotedHtml, body = html.slice(0, bodyLength) and quote = html.slice(quoteStart), or null; with quotableHtml, the result is html.slice(0, keptLength)."
   },
   "markdown": [
     {
@@ -2228,6 +2229,87 @@
           "content": "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"
         }
       }
+    }
+  ],
+  "largeHtml": [
+    {
+      "name": "unclosed style tags after a quote marker",
+      "function": "splitQuotedHtml",
+      "before": "<p>Hi</p><div class=\"gmail_quote\">On Mon, Maya wrote:</div>",
+      "repeat": "<style ",
+      "times": 20000,
+      "after": "",
+      "bodyLength": 140058,
+      "quoteStart": null
+    },
+    {
+      "name": "unclosed div tags after a quote marker",
+      "function": "splitQuotedHtml",
+      "before": "<p>Hi</p><div class=\"gmail_quote\">On Mon, Maya wrote:</div>",
+      "repeat": "<div ",
+      "times": 28000,
+      "after": "",
+      "bodyLength": 140058,
+      "quoteStart": null
+    },
+    {
+      "name": "unclosed blockquote tags with one > at the end",
+      "function": "splitQuotedHtml",
+      "before": "<p>Hi</p><div class=\"gmail_quote\">On Mon, Maya wrote:</div>",
+      "repeat": "<blockquote ",
+      "times": 12000,
+      "after": ">",
+      "bodyLength": 9,
+      "quoteStart": 9
+    },
+    {
+      "name": "thousands of nested quote markers",
+      "function": "splitQuotedHtml",
+      "before": "<p>Hi</p>",
+      "repeat": "<div class=\"gmail_quote\">",
+      "times": 5000,
+      "after": "</div>",
+      "afterTimes": 5000,
+      "bodyLength": 9,
+      "quoteStart": 9
+    },
+    {
+      "name": "deeply nested blank elements at the end",
+      "function": "splitQuotedHtml",
+      "before": "<p>Hi</p>",
+      "repeat": "<b>",
+      "times": 20000,
+      "after": "</b>",
+      "afterTimes": 20000,
+      "bodyLength": 9,
+      "quoteStart": null
+    },
+    {
+      "name": "unclosed comments",
+      "function": "quotableHtml",
+      "before": "<p>Hi</p>",
+      "repeat": "<!--",
+      "times": 35000,
+      "after": "",
+      "keptLength": 140009
+    },
+    {
+      "name": "unclosed head and script tags",
+      "function": "quotableHtml",
+      "before": "<p>Hi</p>",
+      "repeat": "<head <script ",
+      "times": 10000,
+      "after": "",
+      "keptLength": 140008
+    },
+    {
+      "name": "unclosed body tags",
+      "function": "quotableHtml",
+      "before": "<p>Hi</p>",
+      "repeat": "<body ",
+      "times": 23000,
+      "after": "",
+      "keptLength": 138008
     }
   ]
 }

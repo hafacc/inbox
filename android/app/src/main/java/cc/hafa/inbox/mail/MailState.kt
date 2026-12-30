@@ -709,6 +709,9 @@ class MailState(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ThreadDetail>): Boolean = size > SAVED_BODIES_HELD
     }
 
+    // counts each time saved bodies are let go, so a read begun before doesn't hold on to an old copy.
+    private var bodiesForgotten = 0
+
     /** The account's learned snooze counts. */
     val snoozeStats = SnoozeStatsStore(firestore, uid, scope)
 
@@ -891,6 +894,7 @@ class MailState(
         sending.scheduledSaved = { refresh(force = false) }
         encryption.onLocked = {
             sending.drafts.lock()
+            bodiesForgotten++
             savedBodies.clear()
         }
         sending.start()
@@ -918,6 +922,7 @@ class MailState(
         scope.launch { sending.localDrafts.collect { reloadSavedDrafts() } }
         encryption.start()
         encryption.onUnlocked = {
+            bodiesForgotten++
             savedBodies.clear()
             state.value.openId?.let { scope.launch { loadDetail(it, fromCache = false) } }
             scope.launch { sending.flush() }
@@ -3136,9 +3141,10 @@ class MailState(
     private suspend fun savedDetail(threadIds: List<String>): ThreadDetail? {
         val parts = threadIds.map { threadId ->
             savedBodies[threadId] ?: run {
+                val forgotten = bodiesForgotten
                 val stored = runSuspendCatching { cache.storedThread(threadId) }.getOrNull() ?: return null
                 revealed(stored, encryption.restore(stored.messages + stored.drafts).associateBy { it.id }).also { body ->
-                    savedBodies[threadId] = body
+                    if (bodiesForgotten == forgotten) savedBodies[threadId] = body
                 }
             }
         }
@@ -3147,6 +3153,7 @@ class MailState(
 
     // Saved bodies whose stored copies changed are read again.
     private fun forgetBodies(ids: Collection<String>) {
+        bodiesForgotten++
         savedBodies.keys.removeAll(ids.toSet())
     }
 

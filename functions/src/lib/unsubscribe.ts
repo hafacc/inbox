@@ -78,11 +78,11 @@ export function parseUnsubscribeInput(
   return { messageId, url, post };
 }
 
-/** Parse an https URL the server may POST to, or undefined. */
-function parseHttpsUrl(text: string): URL | undefined {
+/** parse an https URL the server may POST to, relative to `base` if given, or undefined. */
+function parseHttpsUrl(text: string, base?: URL): URL | undefined {
   let url: URL;
   try {
-    url = new URL(text);
+    url = new URL(text, base);
   } catch {
     return undefined;
   }
@@ -193,7 +193,7 @@ export async function oneClickUnsubscribe(
     }
     const { status, location } = response;
     if ((status === 307 || status === 308) && location !== undefined) {
-      const next = parseHttpsUrl(new URL(location, url).href);
+      const next = parseHttpsUrl(location, url);
       if (next === undefined) return { ok: false, status };
       url = next;
     } else {

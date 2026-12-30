@@ -230,6 +230,17 @@ class PgpFixturesTest {
     }
 
     @Test
+    fun contentType() {
+        for (case in cases("contentType")) {
+            val expect = case["expect"] as Map<*, *>
+            val long = (case["long"] as? Number)?.toInt() ?: 0
+            val parsed = parseContentType((case["value"] as String).replace("{{long}}", "x".repeat(long)))
+            assertEquals("${case["name"]}", expect["type"], parsed.type)
+            assertEquals("${case["name"]}", expect["params"], parsed.params)
+        }
+    }
+
+    @Test
     fun generatedKeysCarryTheAddressAndWorkAtOnce() {
         val pair = generateKeyPair("dev@hafa.cc", "")
         assertTrue(pair.publicKey.contains("BEGIN PGP PUBLIC KEY BLOCK"))

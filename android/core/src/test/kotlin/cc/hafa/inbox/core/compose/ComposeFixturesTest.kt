@@ -88,6 +88,34 @@ class ComposeFixturesTest {
     }
 
     @Test
+    fun largeHtmlStaysFast() {
+        for (case in cases("largeHtml")) {
+            val html = (case["before"] as String) +
+                (case["repeat"] as String).repeat((case["times"] as Number).toInt()) +
+                (case["after"] as String).repeat((case["afterTimes"] as Number?)?.toInt() ?: 1)
+            val split = case["function"] == "splitQuotedHtml"
+            if (split) {
+                val quoteStart = (case["quoteStart"] as Number?)?.toInt()
+                assertEquals(
+                    "${case["name"]}",
+                    QuoteSplit(html.substring(0, (case["bodyLength"] as Number).toInt()), quoteStart?.let(html::substring)),
+                    splitQuotedHtml(html),
+                )
+            } else {
+                assertEquals("${case["name"]}", html.substring(0, (case["keptLength"] as Number).toInt()), quotableHtml(html))
+            }
+            val parse: () -> Unit = if (split) ({ splitQuotedHtml(html) }) else ({ quotableHtml(html) })
+            // the fastest of a few runs, so a busy machine's pauses drop out.
+            val millis = (1..3).minOf {
+                val started = System.nanoTime()
+                parse()
+                (System.nanoTime() - started) / 1_000_000
+            }
+            assertTrue("${case["name"]} took $millis ms", millis < 2000)
+        }
+    }
+
+    @Test
     fun subjects() {
         for (case in cases("replySubject")) assertEquals(case["expect"], replySubject(case["subject"] as String))
         for (case in cases("forwardSubject")) assertEquals(case["expect"], forwardSubject(case["subject"] as String))

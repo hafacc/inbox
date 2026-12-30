@@ -958,7 +958,7 @@ private fun MessageList(
                             SignatureNote(lock, displayName(message.from, model.email))
                             MessageContent(state, message)
                         } else {
-                            LockedNote(lock.state, onUnlock)
+                            LockedNote(lock.state, onUnlock, state::retryDetail)
                         }
                     }
                 }
@@ -1280,9 +1280,9 @@ private fun SignatureNote(lock: MessageLock, sender: String) {
     }
 }
 
-/** An encrypted message this phone can't show: why, and the way to unlock when that's the reason. */
+/** an encrypted message this phone can't show: why, and the way to unlock, or to load it again, when that's the reason. */
 @Composable
-private fun LockedNote(state: LockState, onUnlock: () -> Unit) {
+private fun LockedNote(state: LockState, onUnlock: () -> Unit, onRetry: () -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -1293,21 +1293,27 @@ private fun LockedNote(state: LockState, onUnlock: () -> Unit) {
                 when (state) {
                     LockState.WRONG_KEY -> "Can't open: encrypted to another key"
                     LockState.MALFORMED -> "Can't open this encrypted message"
+                    LockState.UNAVAILABLE -> "Couldn't load this encrypted message."
                     else -> "This message is encrypted. Unlock encrypted mail to read it."
                 },
                 color = paper.text,
             )
         }
-        if (state == LockState.LOCKED) {
+        val action = when (state) {
+            LockState.LOCKED -> "Unlock encrypted mail" to onUnlock
+            LockState.UNAVAILABLE -> "Try again" to onRetry
+            else -> null
+        }
+        action?.let { (label, onClick) ->
             Box(
                 contentAlignment = Alignment.CenterStart,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onUnlock)
+                    .clickable(role = Role.Button, onClick = onClick)
                     .padding(end = 8.dp),
             ) {
-                Text("Unlock encrypted mail", color = paper.accent, fontWeight = FontWeight.Medium)
+                Text(label, color = paper.accent, fontWeight = FontWeight.Medium)
             }
         }
     }

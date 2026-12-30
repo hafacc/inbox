@@ -322,15 +322,31 @@ class Encryption(
     private fun lockStateOf(error: PgpException): LockState =
         if (error.code == PgpErrorCode.WRONG_KEY) LockState.WRONG_KEY else LockState.MALFORMED
 
+    // never throws but for cancellation, so one message can't stop a sync: one that can't be fetched
+    // now shows it couldn't load (and is tried again next time), one that fails to read shows damaged.
+    // The key is unlocked here, so a failed fetch is never shown as locked.
     private suspend fun decryptOne(message: GmailMessage, privateKey: String): MessageView {
-        val raw = gmail.getRawMessage(message.id)
-        val verification = verificationKeys(senderAddress(message))
-        return try {
-            val result = withContext(Dispatchers.Default) { decryptMessage(decodeBase64Url(raw.raw), listOf(privateKey), verification) }
-            decryptedView(message, result)
-        } catch (error: PgpException) {
-            if (error.code == PgpErrorCode.NOT_ENCRYPTED) messageView(message) else lockedView(message, lockStateOf(error))
+        val raw = runSuspendCatching { gmail.getRawMessage(message.id) }.getOrElse { error ->
+            Log.w(TAG, "encrypted message fetch failed", error)
+            return lockedView(message, LockState.UNAVAILABLE)
         }
+        val verification = verificationKeys(senderAddress(message))
+        val result = runSuspendCatching {
+            withContext(Dispatchers.Default) { decryptMessage(decodeBase64Url(raw.raw), listOf(privateKey), verification) }
+        }
+        return result.fold(
+            onSuccess = { decryptedView(message, it) },
+            onFailure = { error ->
+                when {
+                    error !is PgpException -> {
+                        Log.w(TAG, "encrypted message unreadable", error)
+                        lockedView(message, LockState.MALFORMED)
+                    }
+                    error.code == PgpErrorCode.NOT_ENCRYPTED -> messageView(message)
+                    else -> lockedView(message, lockStateOf(error))
+                }
+            },
+        )
     }
 
     /**

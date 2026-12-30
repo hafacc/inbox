@@ -56,6 +56,9 @@ enum class LockState {
 
     /** damaged ("Can't open this encrypted message") */
     MALFORMED,
+
+    /** couldn't be fetched just now: offline, Gmail's limits or a lost sign-in ("Couldn't load", with Try again) */
+    UNAVAILABLE,
 }
 
 /** What the thread list shows for an encrypted thread once decrypted: its subject and the start of its newest text. */

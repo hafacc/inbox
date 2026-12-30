@@ -14,7 +14,7 @@ import {
 import { fromHex, toBase64, toHex, utf8Bytes } from "./bytes";
 import { generateKeyPair } from "./keys";
 import { encryptionDecision } from "./lookup";
-import { decodedText, decodeHeaderValue, walk } from "./mime";
+import { decodedText, decodeHeaderValue, parseContentType, walk } from "./mime";
 import {
   assemblePgpMime,
   decryptMessage,
@@ -29,6 +29,7 @@ import {
 } from "./recovery";
 import { seal } from "./seal";
 import {
+  contentTypeValue,
   fixtureMessage,
   KEY_DATE,
   type MessageRecipe,
@@ -473,6 +474,8 @@ const fixtures = {
       "Build the message with this run's keys, signing at 2026-01-02: encrypt pgp.data (binary, or text when format is text) to pgp.to's keys, signed by each of pgp.signers in order; for {{signature}} in data, first put the armored detached binary signature by pgp.signature.by over the UTF-8 of pgp.signature.over. Armored blocks go in with CRLF line breaks and none at the end. In raw, {{pgp}} is that armored message, {{pgp:qp}} the same with each = written =3D, and {{pgp:base64}} the base64 (76-character lines, CRLF) of 'Hi', the fewest '!' that make the UTF-8 byte count 2 mod 3, CRLF CRLF and the armored message. A case with encryptMime instead of raw is encryptMime(mime, to's public keys, signer's private key, boundary). The message is the UTF-8 of the result. Then decryptMessage(message, { decryptionKeys: [keys[k].privateKey], verificationKeys: [keys[k].publicKey…] }). expect: kind, signature status, protectedHeaders (null or the map), mismatchedHeaders, type of the decrypted entity, and text = the decoded first text/plain part. Or error = PgpError code; otherwise also encryptionKind(parseMime(message)) == kind. PGP/MIME is a multipart/encrypted (protocol application/pgp-encrypted) at the root or as a direct child of the root. Signature: the first signature whose key id is one of the verification keys' (primary or subkey) decides valid/invalid; unknown-key (with the first signature's key id) when none is. protectedHeaders: from, reply-to, to and cc come from inside only when the signature is valid and its key has a user id whose address equals the inner From's single address (case-insensitive); otherwise each present inside is replaced by the outer header's decoded value (removed when the outer message has none), and listed in mismatchedHeaders (in the order from, reply-to, to, cc) when the two differ after collapsing whitespace runs to one space and trimming.",
     headerDecode:
       "decodeHeaderValue(value) == expect: RFC 2047 encoded words decoded (whitespace between two adjacent encoded words dropped); a word that fails to decode (bad base64) stays exactly as written.",
+    contentType:
+      "parseContentType(value) == { type, params }: type lower-cased (text/plain when empty); parameter names lower-cased, quoted values unquoted; RFC 2231 sections name*N (or name*N*) joined in number order under name, a section numbered above 999 ignored; any name, __proto__ included, is an ordinary key; a stretch with no = is skipped. In value, {{long}} stands for long letters x; parsing it must take well under a second.",
   },
   keys: people,
   seal: [
@@ -708,7 +711,42 @@ const headerDecode = [
   "=?UTF-8?B?***?= plain",
 ].map((value) => ({ value, expect: decodeHeaderValue(value) }));
 
+const contentType = (
+  [
+    [
+      "a continued title, numbered pieces in any order",
+      'text/plain; title*1="lait"; title*0="Cafe au "',
+    ],
+    [
+      "huge section numbers are ignored",
+      "text/plain; name*99999999999=x; name*1000000000=y; name*0=a; charset=utf-8",
+    ],
+    [
+      "sections above 999 are ignored",
+      "text/plain; name*1000=x; name*999=b; name*0=a",
+    ],
+    [
+      "prototype names are ordinary parameters",
+      "multipart/mixed; __proto__*0=evil; constructor=x; boundary=b",
+    ],
+    [
+      "stray words are skipped, an unclosed quote is read plain",
+      'text/plain; junk ; a = "q\\"x" ; b="unclosed; c=d',
+    ],
+    [
+      "a long stretch with no = is skipped quickly",
+      "text/plain; {{long}}; charset=utf-8",
+      200_000,
+    ],
+  ] as const satisfies readonly (readonly [string, string, number?])[]
+).map(([name, value, long]) => ({
+  name,
+  value,
+  ...(long === undefined ? {} : { long }),
+  expect: parseContentType(contentTypeValue(value, long)),
+}));
+
 await Bun.write(
   FIXTURE_FILE,
-  `${JSON.stringify({ ...output, headerDecode }, null, 2)}\n`,
+  `${JSON.stringify({ ...output, headerDecode, contentType }, null, 2)}\n`,
 );

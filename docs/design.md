@@ -1851,6 +1851,9 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
   the message itself or WKD).
 - Encrypted to a key this account doesn't have (an old key, a different address): shown as "Can't
   open: encrypted to another key".
+- On Android, an encrypted message that can't be fetched while the key is unlocked (offline, Gmail's
+  limits, a lost sign-in) shows "Couldn't load this encrypted message." with Try again, never as
+  locked; it is fetched again at the next open or sync.
 - Attachments inside are decrypted on open, same as the body.
 - Costs: encrypted bodies can't be searched by Gmail, and the subject travels in the clear unless the
   other side supports protected headers.
