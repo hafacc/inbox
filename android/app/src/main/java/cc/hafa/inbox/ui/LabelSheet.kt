@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,8 +75,8 @@ import cc.hafa.inbox.core.mail.CATEGORY_NAMES
 import cc.hafa.inbox.core.mail.LabelState
 import cc.hafa.inbox.core.mail.SelectedThread
 import cc.hafa.inbox.core.mail.SetAction
-import cc.hafa.inbox.core.mail.labelChoice
 import cc.hafa.inbox.core.mail.selectionCategory
+import cc.hafa.inbox.core.mail.selectionLabelChoice
 import cc.hafa.inbox.core.theme.labelTone
 import cc.hafa.inbox.mail.MailState
 import cc.hafa.inbox.ui.theme.fieldFrame
@@ -90,9 +91,11 @@ private sealed interface LabelStep {
 }
 
 /**
- * The label sheet for threads: apply or remove labels (one only some of them carry shows a dash and
- * adds to the rest), create, rename, color and nest them, or move the threads to another of Gmail's
- * categories. [onAction] hears each change applied.
+ * the label sheet for threads and todos ([todoIds]): apply or remove labels (one only some of them
+ * carry shows a dash and adds to the rest; a todo carries a label its text names as a `#tag`, see
+ * [MailState.chooseLabel]), create, rename, color and nest them, or, for threads alone, move them to
+ * another of Gmail's categories. [onAction] hears each change applied. A label chosen for selected
+ * [bundles] (label ids) reaches all of each.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,8 +105,12 @@ fun LabelSheet(
     labels: List<GmailLabel>,
     onDismiss: () -> Unit,
     onAction: (SetAction) -> Unit = {},
+    todoIds: List<String> = emptyList(),
+    bundles: List<String> = emptyList(),
 ) {
     val threadIds = threads.map { it.id }
+    val todoSnapshot by state.todos.snapshot.collectAsStateWithLifecycle()
+    val todoTexts = todoIds.mapNotNull { id -> todoSnapshot.get(id)?.let { id to it.text } }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var step by remember { mutableStateOf<LabelStep>(LabelStep.List) }
     var managing by remember { mutableStateOf(false) }
@@ -140,7 +147,7 @@ fun LabelSheet(
                                 )
                             }
                             for (label in shown) {
-                                val choice = labelChoice(threads, label.id)
+                                val choice = selectionLabelChoice(threads, todoTexts, label.id, label.name)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -152,8 +159,7 @@ fun LabelSheet(
                                                 Modifier.clickable(role = Role.Button, onClickLabel = "Edit") { step = LabelStep.Edit(label) }
                                             } else {
                                                 Modifier.triStateToggleable(state = toggleableState(choice.state), role = Role.Checkbox) {
-                                                    state.changeLabels(choice.remove, emptyList(), listOf(label.id))
-                                                    state.changeLabels(choice.add, listOf(label.id), emptyList())
+                                                    state.chooseLabel(threadIds, todoIds, label, bundles)
                                                     onAction(SetAction.LABEL)
                                                 }
                                             },
@@ -177,7 +183,7 @@ fun LabelSheet(
                                     }
                                 }
                             }
-                            if (!managing && !filtering) {
+                            if (!managing && !filtering && todoIds.isEmpty()) {
                                 CategoryChoice(
                                     current = selectionCategory(threads),
                                     onChoose = { category ->
@@ -209,7 +215,7 @@ fun LabelSheet(
                             val existing = current.label
                             if (existing == null) {
                                 val created = state.createLabel(fullName, color)
-                                state.changeLabels(threadIds, listOf(created.id), emptyList())
+                                state.chooseLabel(threadIds, todoIds, created, bundles)
                                 onAction(SetAction.LABEL)
                             } else {
                                 state.renameLabel(existing.id, fullName)

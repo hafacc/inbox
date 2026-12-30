@@ -4,11 +4,13 @@
 export {
   type LabelTags,
   labelTag,
+  labelTagChoice,
   labelTagNames,
   labelTags,
   labelTodos,
   namesLabelQuery,
   renameTags,
+  type TagChoice,
   type TagLabel,
   taggedFilter,
   taggedThreadIds,

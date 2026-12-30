@@ -92,7 +92,7 @@ import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.formatSize
 import cc.hafa.inbox.core.runSuspendCatching
 import cc.hafa.inbox.core.send.SendSuggestions
-import cc.hafa.inbox.core.menu.CornerSide
+import cc.hafa.inbox.core.hold.CornerSide
 import cc.hafa.inbox.core.theme.ThemePalette
 import cc.hafa.inbox.data.ImagePolicy
 import cc.hafa.inbox.data.ThemeMode

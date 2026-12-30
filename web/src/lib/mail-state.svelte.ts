@@ -22,6 +22,7 @@ import {
   bundlesToFetch,
   bundlesToRemember,
   bundlesToTopUp,
+  bundleUnpinsAll,
   inboxExclusion,
   inboxNextPage,
   inboxThreadIds,
@@ -119,11 +120,15 @@ import {
 } from "@inbox/shared/search-scope";
 import {
   allSelected as everySelected,
+  pickInBundle,
   type SelectedThread,
   type SelectedTodo,
-  type SetAction,
+  type SelectionBarAction,
+  type SelectionLabelChoice,
   selectionActions,
   selectionAfter,
+  selectionLabelChoice,
+  selectionOffer,
   selectionPlan,
   todoSelectionPlan,
 } from "@inbox/shared/selection";
@@ -311,6 +316,7 @@ import {
   userLabelsOf,
 } from "./thread-summary";
 import { TodoState, type TodoUndo } from "./todos/todo-state.svelte";
+import { joinUndoEntries } from "./undo-join";
 import { oneClickUnsubscribe } from "./unsubscribe/unsubscribe-call";
 import { Unsubscribes } from "./unsubscribe/unsubscribes";
 import {
@@ -325,6 +331,11 @@ import {
 
 /** How long the undo pill stays. */
 export const UNDO_MS = 5_000;
+/** build the label sheet's message for when label `name` can't be a todo's `#tag`. */
+export function untaggableText(name: string): string {
+  return `"${name}" can't be a #tag, so the todos keep their text.`;
+}
+
 /** How long a notice pill (a result, or a change Gmail refused) stays. */
 export const NOTICE_MS = 6_000;
 
@@ -410,8 +421,28 @@ export type UndoEntry = {
   pinned?: boolean;
 };
 
+// the bar's actions each action key stands for while bundles are selected, the first it offers taken.
+const BUNDLE_KEY_ACTIONS: Partial<
+  Record<string, readonly SelectionBarAction[]>
+> = {
+  done: ["done", "inbox"],
+  snooze: ["snooze"],
+  pin: ["pin"],
+  label: ["label"],
+  spam: ["spam"],
+  read: ["read"],
+  unread: ["read"],
+  delete: ["delete"],
+};
+
+// one part of an action run in parts (a selection with whole bundles in it): the undo it set, or null.
+type JoinedPart = () => UndoEntry | null | Promise<UndoEntry | null>;
+
+// a snooze pick shared by the parts of one snooze, so the stats count it once.
+type StatsPick = { counted: boolean };
+
 /** An action of the selection bar's that {@link MailState.actOnSelection} applies. */
-export type SelectionBarAction =
+export type SelectionRunAction =
   | "done"
   | "inbox"
   | "wake"
@@ -1207,8 +1238,17 @@ export class MailState {
     layoutSections(this.sections, (labelId) => this.#bundlePaging(labelId)),
   );
 
-  /** The selected rows' keys, in the order picked. */
-  readonly selected = $derived(this.list.selection);
+  /**
+   * the bundles selected whole, by label, in the order picked: each counts as everything its Done
+   * all takes (`doneGroup`). The list's own selection holds only threads and todos.
+   */
+  selectedBundles = $state.raw<string[]>([]);
+
+  /** the selected rows' keys, in the order picked: threads and todos, then whole bundles. */
+  readonly selected = $derived([
+    ...this.list.selection,
+    ...this.selectedBundles.map(bundleRowKey),
+  ]);
 
   /** The selected threads, in the order picked. */
   readonly selectedThreadIds = $derived(selectedThreads(this.list));
@@ -1216,9 +1256,94 @@ export class MailState {
   /** The selected todos' ids, in the order picked. */
   readonly selectedTodoIds = $derived(selectedTodos(this.list));
 
-  /** Whether every row shown that can be selected is. */
+  /** the bundles the list shows, by label. */
+  readonly #listedBundles = $derived(
+    this.list.rows.flatMap((row) =>
+      row.kind === "bundle" ? [row.labelId] : [],
+    ),
+  );
+
+  /** the keys of the threads and todos of selected bundles open in the list. */
+  readonly #bundledKeys = $derived(
+    new Set(
+      this.list.rows.flatMap((row) =>
+        (row.kind === "thread" || row.kind === "todo") &&
+        row.bundle != null &&
+        this.selectedBundles.includes(row.bundle)
+          ? [row.key]
+          : [],
+      ),
+    ),
+  );
+
+  /** the rows that can be selected on their own: those shown, but a selected bundle's. */
+  readonly #ownSelectable = $derived(
+    selectableKeys(this.list).filter((key) => !this.#bundledKeys.has(key)),
+  );
+
+  /** whether row `key` shows as selected: picked, or a row of a selected bundle. */
+  isSelected = (key: string): boolean =>
+    this.selected.includes(key) || this.#bundledKeys.has(key);
+
+  /** whether every row shown that can be selected is, and every bundle listed. */
   readonly allSelected = $derived(
-    everySelected(this.list.selection, selectableKeys(this.list)),
+    everySelected(this.list.selection, this.#ownSelectable) &&
+      this.#listedBundles.every((labelId) =>
+        this.selectedBundles.includes(labelId),
+      ),
+  );
+
+  /** the selected bundles' rows, as the list has them now. */
+  readonly #bundleRows = $derived(
+    this.selectedBundles.flatMap((labelId) => {
+      const row = this.list.rows.find(
+        (candidate) =>
+          candidate.kind === "bundle" && candidate.labelId === labelId,
+      );
+      return row?.kind === "bundle" ? [row] : [];
+    }),
+  );
+
+  /** the threads the selection acts on: those selected, then the selected bundles' loaded ones. */
+  readonly selectionThreadIds = $derived([
+    ...new Set([
+      ...this.selectedThreadIds,
+      ...this.#bundleRows.flatMap((row) => row.threads.map((item) => item.id)),
+    ]),
+  ]);
+
+  /** the todos the selection acts on: those selected, then the selected bundles' ones. */
+  readonly selectionTodoIds = $derived([
+    ...new Set([
+      ...this.selectedTodoIds,
+      ...this.#bundleRows.flatMap((row) => row.todos.map((item) => item.id)),
+    ]),
+  ]);
+
+  /** how many threads and todos are selected, a bundle counting as its loaded ones, each once. */
+  readonly selectedCount = $derived(
+    this.selectionThreadIds.length + this.selectionTodoIds.length,
+  );
+
+  /** what the selection's bars offer (see `selectionOffer`). */
+  readonly selectionOffer = $derived(
+    selectionOffer(
+      this.selectedThreads(this.selectionThreadIds),
+      this.selectedTodos(this.selectionTodoIds),
+      this.#bundleRows.some(
+        (row) =>
+          !bundleUnpinsAll(
+            row.threads.map((item) => ({
+              id: item.id,
+              pinned: isPinned(item.data.thread),
+            })),
+            row.todos.map(
+              (item) => (this.todos.get(item.id) ?? item.data).pinned,
+            ),
+            this.bundleHasMore(row.labelId),
+          ),
+      ),
+    ),
   );
 
   /** The current view's list state. */
@@ -3453,6 +3578,32 @@ export class MailState {
     this.undoExpiresAt = Date.now() + UNDO_MS;
   }
 
+  // the undo `run` (which runs to the end without waiting) sets, or null when it sets none.
+  #undoOf(run: () => void): UndoEntry | null {
+    const before = this.lastUndo;
+    run();
+    return this.lastUndo !== before ? this.lastUndo : null;
+  }
+
+  // count a snooze pick in the stats, once per `pick` when one is given (a selection snoozed in
+  // parts); what takes it back, or undefined when this part doesn't count it.
+  #commitPick(
+    pick: StatsPick | undefined,
+    epoch: number,
+    source: SnoozeSource,
+    pickedKey: string | undefined,
+  ): SnoozeUndo | undefined {
+    if (pick?.counted) return undefined;
+    const undo = this.#stats.commit(
+      Date.now(),
+      epoch,
+      source,
+      pickedKey ?? null,
+    );
+    if (pick !== undefined) pick.counted = true;
+    return undo;
+  }
+
   #clearUndo(): void {
     this.lastUndo = null;
     this.undoExpiresAt = null;
@@ -3575,19 +3726,26 @@ export class MailState {
     else if (action === "inbox") this.moveToInbox([id]);
   };
 
-  /** Mark spam: add `SPAM`, take it out of the inbox, and drop any snooze. */
-  markSpam = (ids: readonly string[]): void => {
-    this.#moveToSpam(ids, true);
+  /**
+   * mark spam: add `SPAM`, take it out of the inbox, and drop any snooze. A thread not read yet
+   * counts for undo as having `assumed` labels, or is skipped without them.
+   */
+  markSpam = (ids: readonly string[], assumed?: readonly string[]): void => {
+    this.#moveToSpam(ids, true, assumed);
   };
 
   /** Not spam: take `SPAM` off and put it back in the inbox. */
-  notSpam = (ids: readonly string[]): void => {
-    this.#moveToSpam(ids, false);
+  notSpam = (ids: readonly string[], assumed?: readonly string[]): void => {
+    this.#moveToSpam(ids, false, assumed);
   };
 
-  #moveToSpam(ids: readonly string[], spam: boolean): void {
+  #moveToSpam(
+    ids: readonly string[],
+    spam: boolean,
+    assumed?: readonly string[],
+  ): void {
     this.#act(this.#fromFor(ids), () => {
-      const items = ids.flatMap((id) => this.#undoItems(id));
+      const items = this.#undoItemsAssuming(ids, assumed);
       if (items.length === 0) return;
       this.#closeIfOpen(ids);
       this.#changeAll(
@@ -3649,17 +3807,22 @@ export class MailState {
     this.changeLabelsAll([id], add, remove);
   };
 
-  /** Add and remove labels on several threads at once (queued while offline). */
+  /**
+   * add and remove labels on several threads at once (queued while offline). A thread not read yet
+   * counts for undo as having `assumed` labels, or is skipped without them.
+   */
   changeLabelsAll = (
     ids: readonly string[],
     add: string[],
     remove: string[],
+    assumed?: readonly string[],
   ): void => {
     if (add.length === 0 && remove.length === 0) return;
     this.#act(this.#fromFor(ids), () =>
       this.#changeWithUndo(
         "label",
         ids.map((threadId) => ({ threadId, add, remove })),
+        assumed,
       ),
     );
   };
@@ -3671,8 +3834,12 @@ export class MailState {
   #changeWithUndo(
     kind: "label" | "move" | "read" | "unread",
     changes: readonly NewLabelChange[],
+    assumed?: readonly string[],
   ): void {
-    const items = changes.flatMap((change) => this.#undoItems(change.threadId));
+    const items = this.#undoItemsAssuming(
+      changes.map((change) => change.threadId),
+      assumed,
+    );
     this.#changeAll(changes);
     if (items.length === 0) return;
     const touched = changes.flatMap((change) => [
@@ -3682,6 +3849,7 @@ export class MailState {
     const previous = this.lastUndo;
     if (kind === "label" && previous?.kind === "label") {
       this.#setUndo({
+        ...previous,
         kind,
         items: mergeUndoItems(previous.items, items),
         labels: undoLabels(kind, [...(previous.labels ?? []), ...touched]),
@@ -4085,14 +4253,16 @@ export class MailState {
     labelId: string,
     shown: readonly string[],
     todoIds: readonly string[] = [],
-  ): Promise<void> => {
+  ): Promise<UndoEntry | null> => {
     const { ids } = await this.#groupSweep(labelId, shown);
-    this.#act(this.#fromFor(ids), () => {
-      const before = this.lastUndo;
-      this.done(ids, [LABEL.inbox, labelId]);
-      for (const id of todoIds) this.#stopEditing(id);
-      this.#joinUndo(before, "done", this.todos.done(todoIds));
-    });
+    return this.#undoOf(() =>
+      this.#act(this.#fromFor(ids), () => {
+        const before = this.lastUndo;
+        this.done(ids, [LABEL.inbox, labelId]);
+        for (const id of todoIds) this.#stopEditing(id);
+        this.#joinUndo(before, "done", this.todos.done(todoIds));
+      }),
+    );
   };
 
   /**
@@ -4103,23 +4273,25 @@ export class MailState {
     labelId: string,
     shown: readonly string[],
     todoIds: readonly string[] = [],
-  ): Promise<void> => {
+  ): Promise<UndoEntry | null> => {
     const { ids } = await this.#groupSweep(labelId, shown);
-    this.#act(this.#fromFor(ids), () => {
-      const before = this.lastUndo;
-      this.setPinned(ids, true, [LABEL.inbox, labelId]);
-      const undos = this.selectedTodos(todoIds)
-        .filter((todo) => !todo.pinned)
-        .flatMap((todo) => this.todos.togglePin(todo.id) ?? []);
-      this.#joinUndo(
-        before,
-        "pin",
-        undos.length === 0
-          ? null
-          : { before: undos.flatMap((undo) => undo.before), spawned: [] },
-        true,
-      );
-    });
+    return this.#undoOf(() =>
+      this.#act(this.#fromFor(ids), () => {
+        const before = this.lastUndo;
+        this.setPinned(ids, true, [LABEL.inbox, labelId]);
+        const undos = this.selectedTodos(todoIds)
+          .filter((todo) => !todo.pinned)
+          .flatMap((todo) => this.todos.togglePin(todo.id) ?? []);
+        this.#joinUndo(
+          before,
+          "pin",
+          undos.length === 0
+            ? null
+            : { before: undos.flatMap((undo) => undo.before), spawned: [] },
+          true,
+        );
+      }),
+    );
   };
 
   /**
@@ -4129,23 +4301,24 @@ export class MailState {
   unpinGroup = (
     threadIds: readonly string[],
     todoIds: readonly string[],
-  ): void => {
-    this.#act(this.#fromFor(threadIds), () => {
-      const before = this.lastUndo;
-      this.setPinned(threadIds, false);
-      const undos = this.selectedTodos(todoIds)
-        .filter((todo) => todo.pinned)
-        .flatMap((todo) => this.todos.togglePin(todo.id) ?? []);
-      this.#joinUndo(
-        before,
-        "pin",
-        undos.length === 0
-          ? null
-          : { before: undos.flatMap((undo) => undo.before), spawned: [] },
-        false,
-      );
-    });
-  };
+  ): UndoEntry | null =>
+    this.#undoOf(() =>
+      this.#act(this.#fromFor(threadIds), () => {
+        const before = this.lastUndo;
+        this.setPinned(threadIds, false);
+        const undos = this.selectedTodos(todoIds)
+          .filter((todo) => todo.pinned)
+          .flatMap((todo) => this.todos.togglePin(todo.id) ?? []);
+        this.#joinUndo(
+          before,
+          "pin",
+          undos.length === 0
+            ? null
+            : { before: undos.flatMap((undo) => undo.before), spawned: [] },
+          false,
+        );
+      }),
+    );
 
   /**
    * Delete all on a label group: every thread Done all would take (see `doneGroup`) to the trash,
@@ -4155,15 +4328,17 @@ export class MailState {
     labelId: string,
     shown: readonly string[],
     todoIds: readonly string[] = [],
-  ): Promise<void> => {
+  ): Promise<UndoEntry | null> => {
     const { ids } = await this.#groupSweep(labelId, shown);
-    this.#act(this.#fromFor(ids), () => {
-      const before = this.lastUndo;
-      this.trash(ids, [LABEL.inbox, labelId]);
-      for (const id of todoIds) this.#stopEditing(id);
-      const kind = this.lastUndo !== before ? this.lastUndo!.kind : "delete";
-      this.#joinUndo(before, kind, this.todos.remove(todoIds));
-    });
+    return this.#undoOf(() =>
+      this.#act(this.#fromFor(ids), () => {
+        const before = this.lastUndo;
+        this.trash(ids, [LABEL.inbox, labelId]);
+        for (const id of todoIds) this.#stopEditing(id);
+        const kind = this.lastUndo !== before ? this.lastUndo!.kind : "delete";
+        this.#joinUndo(before, kind, this.todos.remove(todoIds));
+      }),
+    );
   };
 
   /**
@@ -4178,27 +4353,35 @@ export class MailState {
     source: SnoozeSource,
     pickedKey?: string,
     todoIds: readonly string[] = [],
-  ): Promise<void> => {
+    pick?: StatsPick,
+  ): Promise<UndoEntry | null> => {
     if (this.bundleHasMore(labelId)) this.closeSnoozeMenu();
     const { ids, listed } = await this.#groupSweep(labelId, shown);
-    this.#act(this.#fromFor(ids), () => {
-      const before = this.lastUndo;
-      this.#snoozeAll(ids, epoch, source, pickedKey, listed, [
-        LABEL.inbox,
-        labelId,
-      ]);
-      if (todoIds.length === 0 || epoch <= Date.now()) return;
-      for (const id of todoIds) this.#stopEditing(id);
-      const undo = this.todos.snooze(todoIds, epoch);
-      if (undo === null) return;
-      // The stats count one pick, made by the threads' snooze when there were any.
-      const statsUndo =
-        this.lastUndo !== before
-          ? undefined
-          : this.#stats.commit(Date.now(), epoch, source, pickedKey ?? null);
-      this.#joinUndo(before, "snooze", undo, undefined, statsUndo);
-      this.closeSnoozeMenu();
-    });
+    return this.#undoOf(() =>
+      this.#act(this.#fromFor(ids), () => {
+        const before = this.lastUndo;
+        this.#snoozeAll(
+          ids,
+          epoch,
+          source,
+          pickedKey,
+          listed,
+          [LABEL.inbox, labelId],
+          pick,
+        );
+        if (todoIds.length === 0 || epoch <= Date.now()) return;
+        for (const id of todoIds) this.#stopEditing(id);
+        const undo = this.todos.snooze(todoIds, epoch);
+        if (undo === null) return;
+        // the stats count one pick, made by the threads' snooze when there were any.
+        const statsUndo =
+          this.lastUndo !== before
+            ? undefined
+            : this.#commitPick(pick, epoch, source, pickedKey);
+        this.#joinUndo(before, "snooze", undo, undefined, statsUndo);
+        this.closeSnoozeMenu();
+      }),
+    );
   };
 
   // What Done all, or a swipe, on a label group acts on (`bundleSweepIds`), and the history ids of
@@ -4268,10 +4451,191 @@ export class MailState {
     ]);
   };
 
-  /** Open or close the label menu for a thread. */
+  // whether the selection's label sheet changed a label since it opened, so closing it ends the selection.
+  #selectionLabeled = false;
+
+  /**
+   * open or close the label menu for a thread, or the selection's (`SELECTION_MENU`). Closing the
+   * selection's ends the selection when it changed anything (`selectionAfter`).
+   */
   toggleLabelMenu = (id: string | null): void => {
-    this.labelMenuFor = this.labelMenuFor === id ? null : id;
+    const was = this.labelMenuFor;
+    this.labelMenuFor = was === id ? null : id;
     if (id !== null) this.snoozeMenuFor = null;
+    if (was === SELECTION_MENU && this.labelMenuFor !== SELECTION_MENU) {
+      const labeled = this.#selectionLabeled;
+      this.#selectionLabeled = false;
+      if (labeled) this.dispatch({ type: "clearSelection" });
+    }
+  };
+
+  /**
+   * choose `label` in the label sheet for threads `threadIds` and todos `todoIds`: threads
+   * carry it as a Gmail label, todos as a `#tag` in their text naming it (`selectionLabelChoice`). When
+   * every one carries it already it comes off all of them; otherwise it goes on those lacking it.
+   * Each todo's new text is saved as an edit, and undo takes back the threads and the texts
+   * together. Every label the sheet applies, a new one too, goes through here.
+   */
+  applyLabel = (
+    threadIds: readonly string[],
+    todoIds: readonly string[],
+    label: { id: string; name: string },
+  ): void => {
+    const labelId = label.id;
+    const choice = this.labelChoiceFor(threadIds, todoIds, label);
+    const before = this.lastUndo;
+    if (choice.remove.length > 0) {
+      this.changeLabelsAll(choice.remove, [], [labelId]);
+    }
+    if (choice.add.length > 0) this.changeLabelsAll(choice.add, [labelId], []);
+    if (choice.untaggable) this.#showNotice(untaggableText(label.name));
+    const texts = this.todos.setTexts(choice.edits);
+    if (texts !== null) {
+      const threads = this.lastUndo !== before ? this.lastUndo : null;
+      const entry: UndoEntry = { kind: "label", items: [], todos: texts };
+      // a label change made while another's undo is still on offer joins that undo.
+      const earlier = threads ?? (before?.kind === "label" ? before : null);
+      this.#setUndo(earlier === null ? entry : joinUndoEntries(earlier, entry));
+    }
+    if (this.labelMenuFor === SELECTION_MENU) {
+      this.#selectionLabeled = true;
+      this.#labelBundlesRest(threadIds, labelId, choice.state !== "all");
+    }
+  };
+
+  // the label sweeps under way, by bundle and label, the latest last.
+  readonly #labelSweeps = new Map<string, Promise<void>>();
+
+  // a label chosen for a selection holding bundles Gmail has more of than were fetched reaches
+  // their other threads too, once listed; its undo joins the label's.
+  #labelBundlesRest(
+    done: readonly string[],
+    labelId: string,
+    add: boolean,
+  ): void {
+    for (const bundle of this.#bundleSelection()) {
+      if (!this.bundleHasMore(bundle.labelId)) continue;
+      // one label's sweeps of one bundle go in order, so the last choice is the one that stays.
+      const key = `${bundle.labelId}\n${labelId}`;
+      const next = (this.#labelSweeps.get(key) ?? Promise.resolve())
+        .then(() => this.#groupSweep(bundle.labelId, bundle.threadIds))
+        .then(({ ids }) => {
+          const rest = ids.filter((id) => !done.includes(id));
+          this.changeLabelsAll(
+            rest,
+            add ? [labelId] : [],
+            add ? [] : [labelId],
+            [LABEL.inbox, bundle.labelId],
+          );
+        })
+        .catch((error) => console.error("bundle label sweep failed", error));
+      this.#labelSweeps.set(key, next);
+      void next.finally(() => {
+        if (this.#labelSweeps.get(key) === next) this.#labelSweeps.delete(key);
+      });
+    }
+  }
+
+  /** move threads `ids` to one of Gmail's categories from the label sheet, which then closes. */
+  moveToCategory = (ids: readonly string[], category: string): void => {
+    this.changeCategoryAll(ids, category);
+    if (this.labelMenuFor === SELECTION_MENU) this.#selectionLabeled = true;
+    this.toggleLabelMenu(null);
+  };
+
+  /** label `label` across threads `threadIds` and todos `todoIds`, as the label sheet shows it. */
+  labelChoiceFor(
+    threadIds: readonly string[],
+    todoIds: readonly string[],
+    label: { id: string; name: string },
+  ): SelectionLabelChoice {
+    return selectionLabelChoice(
+      this.selectedThreads(threadIds),
+      todoIds.flatMap((id) => {
+        const todo = this.todos.get(id);
+        return todo === undefined ? [] : [{ id, text: todo.text }];
+      }),
+      label,
+    );
+  }
+
+  /** select a row, as a hold on it or its avatar or dot does; one already selected stays so. */
+  holdSelect = (key: string): void => {
+    if (!this.list.selection.includes(key)) {
+      this.dispatch({ type: "pick", key, range: false });
+    }
+  };
+
+  /**
+   * select a bundle whole, as a hold on its row does: everything its Done all takes (see
+   * `doneGroup`), the bar's actions applying to it all. One already selected stays so.
+   */
+  selectBundle = (labelId: string): void => {
+    if (this.selectedBundles.includes(labelId)) return;
+    if (this.list.bundle?.labelId === labelId) {
+      // its own threads and todos are in it already.
+      const inside = new Set(
+        this.list.rows.flatMap((row) =>
+          (row.kind === "thread" || row.kind === "todo") &&
+          row.bundle === labelId
+            ? [row.key]
+            : [],
+        ),
+      );
+      for (const key of this.list.selection.filter((key) => inside.has(key))) {
+        this.dispatch({ type: "pick", key, range: false });
+      }
+    }
+    this.selectedBundles = [...this.selectedBundles, labelId];
+  };
+
+  // a tap on row `key` of a selected open bundle: the bundle is unselected and its other rows
+  // are selected in its place.
+  #pickInBundle(key: string): void {
+    const row = this.list.rows.find((candidate) => candidate.key === key);
+    if (
+      (row?.kind !== "thread" && row?.kind !== "todo") ||
+      row.bundle == null
+    ) {
+      return;
+    }
+    const labelId = row.bundle;
+    const bundleRows = this.list.rows.flatMap((other) =>
+      (other.kind === "thread" || other.kind === "todo") &&
+      other.bundle === labelId
+        ? [other.key]
+        : [],
+    );
+    const selection = pickInBundle(this.list.selection, bundleRows, key);
+    this.list = { ...this.list, selection, selectAnchor: key };
+    this.toggleBundle(labelId);
+  }
+
+  /** select all: every row shown and every bundle listed, or nothing when all already are. */
+  selectAll = (): void => {
+    if (this.allSelected) {
+      this.dispatch({ type: "clearSelection" });
+      return;
+    }
+    if (!everySelected(this.list.selection, this.#ownSelectable)) {
+      this.dispatch({ type: "pickAll" });
+    }
+    for (const labelId of this.#listedBundles) this.selectBundle(labelId);
+  };
+
+  /** select a bundle whole, or unselect it, as a tap on its row does while anything is selected. */
+  toggleBundle = (labelId: string): void => {
+    if (this.selectedBundles.includes(labelId)) {
+      const kept = this.selectedBundles.filter((id) => id !== labelId);
+      this.selectedBundles = kept;
+      if (kept.length === 0 && this.list.selection.length === 0) {
+        this.#selectionLabeled = false;
+        if (this.snoozeMenuFor === SELECTION_MENU) this.closeSnoozeMenu();
+        if (this.labelMenuFor === SELECTION_MENU) this.labelMenuFor = null;
+      }
+    } else {
+      this.selectBundle(labelId);
+    }
   };
 
   /** Show Filters with the editor open on a new filter made from `editor` (a search or a sender). */
@@ -4329,10 +4693,19 @@ export class MailState {
     epoch: number,
     source: SnoozeSource,
     pickedKey?: string,
+    pick?: StatsPick,
   ): boolean => {
     let snoozed = false;
     this.#act(this.#fromFor(ids), () => {
-      snoozed = this.#snoozeAll(ids, epoch, source, pickedKey);
+      snoozed = this.#snoozeAll(
+        ids,
+        epoch,
+        source,
+        pickedKey,
+        new Map(),
+        [],
+        pick,
+      );
     });
     return snoozed;
   };
@@ -4346,6 +4719,7 @@ export class MailState {
     pickedKey: string | undefined,
     listed: ReadonlyMap<string, string | null> = new Map(),
     assumed: readonly string[] = [],
+    pick?: StatsPick,
   ): boolean {
     const asked = ids.flatMap((id): UndoItem[] => {
       const known = this.#undoItems(id);
@@ -4407,12 +4781,7 @@ export class MailState {
         })),
       );
     }
-    const statsUndo = this.#stats.commit(
-      Date.now(),
-      epoch,
-      source,
-      pickedKey ?? null,
-    );
+    const statsUndo = this.#commitPick(pick, epoch, source, pickedKey);
     this.#setUndo({ kind: "snooze", items, statsUndo });
     this.snoozeMenuFor = null;
     return true;
@@ -4470,8 +4839,15 @@ export class MailState {
     });
   };
 
-  /** Mark threads read, or unread (queued while offline). */
-  setUnread = (ids: readonly string[], unread: boolean): void => {
+  /**
+   * mark threads read, or unread (queued while offline). A thread not read yet counts for undo as
+   * having `assumed` labels, or is skipped without them.
+   */
+  setUnread = (
+    ids: readonly string[],
+    unread: boolean,
+    assumed?: readonly string[],
+  ): void => {
     this.#act(this.#fromFor(ids), () => {
       // Opening a thread reads it, so one marked unread goes back to the list.
       if (unread) this.#closeIfOpen(ids);
@@ -4482,25 +4858,159 @@ export class MailState {
           add: unread ? [LABEL.unread] : [],
           remove: unread ? [] : [LABEL.unread],
         })),
+        assumed,
       );
     });
   };
 
-  /** Apply one of the selection bar's actions to every selected thread and todo it fits. */
-  actOnSelection = (action: SelectionBarAction): void => {
-    this.#act(
-      "selection",
-      () => this.#actOnSelection(action),
-      () =>
-        action === "delete" ||
-        selectionAfter(action === "inbox" ? "done" : action) === "clear",
-    );
+  /**
+   * apply one of the selection bar's actions to every selected thread and todo it fits, and to each
+   * selected bundle whole: Done, Pin and Delete as its Done all, Pin all and Delete all do, Mark read
+   * and Spam to every thread Done all would take (Gmail's other ones listed first when it has more
+   * than were fetched). It ends the selection, and undo takes it all back at once.
+   */
+  actOnSelection = (action: SelectionRunAction): void => {
+    const bundles = this.#bundleSelection();
+    if (bundles.length === 0) {
+      this.#act(
+        "selection",
+        () => this.#actOnSelection(action),
+        () =>
+          action === "delete" ||
+          selectionAfter(action === "inbox" ? "done" : action) === "clear",
+      );
+    } else {
+      void this.#actWithBundles(action, bundles);
+    }
   };
 
+  // each selected bundle: its label, and the threads and todos its row lists.
+  #bundleSelection(): {
+    labelId: string;
+    threadIds: string[];
+    todoIds: string[];
+  }[] {
+    return this.#bundleRows.map((row) => ({
+      labelId: row.labelId,
+      threadIds: row.threads.map((item) => item.id),
+      todoIds: row.todos.map((item) => item.id),
+    }));
+  }
+
+  // a selection action with bundles in it: the selection ends at once, then the threads and todos
+  // selected and each bundle (whose sweep may first list Gmail's) are acted on, as one undo.
+  async #actWithBundles(
+    action: SelectionRunAction,
+    bundles: { labelId: string; threadIds: string[]; todoIds: string[] }[],
+    unread: boolean = this.selectionOffer.unreadOn,
+  ): Promise<void> {
+    const threadIds = this.selectedThreadIds;
+    const todoIds = this.selectedTodoIds;
+    const everyThread = this.selectionThreadIds;
+    const everyTodo = this.selectionTodoIds;
+    const { pinOn, spamOn } = this.selectionOffer;
+    this.dispatch({ type: "clearSelection" });
+    // the selected rows' threads, then each bundle's every thread, changed by `change`.
+    const wholeBundles = (
+      change: (ids: readonly string[], assumed?: readonly string[]) => void,
+    ): JoinedPart[] => [
+      () => this.#undoOf(() => change(threadIds)),
+      ...bundles.map((bundle) => async () => {
+        const { ids } = await this.#groupSweep(
+          bundle.labelId,
+          bundle.threadIds,
+        );
+        return this.#undoOf(() => change(ids, [LABEL.inbox, bundle.labelId]));
+      }),
+    ];
+    const own =
+      (run: SelectionRunAction, threads = threadIds, todos = todoIds) =>
+      () =>
+        this.#undoOf(() =>
+          this.#act("selection", () =>
+            this.#actOnSelection(run, threads, todos),
+          ),
+        );
+    let parts: JoinedPart[];
+    switch (action) {
+      case "done":
+        parts = [
+          own("done"),
+          ...bundles.map(
+            (bundle) => () =>
+              this.doneGroup(bundle.labelId, bundle.threadIds, bundle.todoIds),
+          ),
+        ];
+        break;
+      case "delete":
+        parts = [
+          own("delete"),
+          ...bundles.map(
+            (bundle) => () =>
+              this.trashGroup(bundle.labelId, bundle.threadIds, bundle.todoIds),
+          ),
+        ];
+        break;
+      case "pin": {
+        // pin pins those not pinned yet; only with every one pinned does it unpin them all.
+        const ownPins = todoSelectionPlan(
+          this.selectedThreads(threadIds),
+          this.selectedTodos(todoIds),
+        ).pin.on;
+        parts = pinOn
+          ? [
+              ...(ownPins ? [own("pin")] : []),
+              ...bundles.map(
+                (bundle) => () =>
+                  this.pinGroup(
+                    bundle.labelId,
+                    bundle.threadIds,
+                    bundle.todoIds,
+                  ),
+              ),
+            ]
+          : [() => this.unpinGroup(everyThread, everyTodo)];
+        break;
+      }
+      case "unread":
+        parts = wholeBundles((ids, assumed) =>
+          this.setUnread(ids, unread, assumed),
+        );
+        break;
+      case "spam":
+        parts = wholeBundles((ids, assumed) =>
+          spamOn ? this.markSpam(ids, assumed) : this.notSpam(ids, assumed),
+        );
+        break;
+      default:
+        parts = [own(action, everyThread, everyTodo)];
+    }
+    await this.#runJoined(parts);
+  }
+
+  // run actions one after another, the undos they report joined into one; an action taken
+  // meanwhile (while a bundle's threads are listed) keeps its own.
+  async #runJoined(parts: readonly JoinedPart[]): Promise<void> {
+    const entries: UndoEntry[] = [];
+    for (const part of parts) {
+      const entry = await part();
+      if (entry !== null) entries.push(entry);
+    }
+    const [first, ...rest] = entries;
+    // an undo set meanwhile by something else is newer, and stays.
+    const ours = this.lastUndo !== null && entries.includes(this.lastUndo);
+    if (first !== undefined && rest.length > 0 && ours) {
+      this.#setUndo(rest.reduce(joinUndoEntries, first));
+    }
+  }
+
   /** Done and Move to inbox across the selected threads (see `inboxPlan`). */
-  selectionInboxPlan(): { done: string[]; inbox: string[] } {
+  selectionInboxPlan(threadIds: readonly string[] = this.selectedThreadIds): {
+    done: string[];
+    inbox: string[];
+  } {
     return inboxPlan(
-      this.selectedThreads(this.selectedThreadIds).map((thread) => ({
+      this.selectedThreads(threadIds).map((thread) => ({
         id: thread.id,
         labelIds: thread.labelIds,
         snoozed: thread.status === "snoozed",
@@ -4508,23 +5018,24 @@ export class MailState {
     );
   }
 
-  #actOnSelection(action: SelectionBarAction): void {
-    const threads = this.selectedThreads(this.selectedThreadIds);
+  #actOnSelection(
+    action: SelectionRunAction,
+    threadIds: readonly string[] = this.selectedThreadIds,
+    todoIds: readonly string[] = this.selectedTodoIds,
+  ): void {
+    const threads = this.selectedThreads(threadIds);
     const plan = selectionPlan(threads);
-    const todoPlan = todoSelectionPlan(
-      threads,
-      this.selectedTodos(this.selectedTodoIds),
-    );
+    const todoPlan = todoSelectionPlan(threads, this.selectedTodos(todoIds));
     switch (action) {
       case "done": {
         const before = this.lastUndo;
-        this.done(this.selectionInboxPlan().done);
+        this.done(this.selectionInboxPlan(threadIds).done);
         for (const id of todoPlan.done) this.#stopEditing(id);
         this.#joinUndo(before, "done", this.todos.done(todoPlan.done));
         break;
       }
       case "inbox":
-        this.moveToInbox(this.selectionInboxPlan().inbox);
+        this.moveToInbox(this.selectionInboxPlan(threadIds).inbox);
         break;
       case "wake":
         this.wakeAll(plan.wake);
@@ -4568,12 +5079,52 @@ export class MailState {
     }
   }
 
-  /** Snooze every selected thread and open todo until `epoch`; false when `epoch` already passed. */
+  /**
+   * snooze every selected thread and open todo until `epoch`, and every selected bundle as its
+   * Snooze all does; false when `epoch` already passed.
+   */
   snoozeSelection = (
     epoch: number,
     source: SnoozeSource,
     pickedKey?: string,
   ): boolean => {
+    const bundles = this.#bundleSelection();
+    if (bundles.length > 0) {
+      if (epoch <= Date.now()) return false;
+      const threadIds = this.selectedThreadIds;
+      const todoIds = this.selectedTodoIds;
+      this.dispatch({ type: "clearSelection" });
+      // one pick for the whole selection, which its one undo takes back.
+      const pick: StatsPick = { counted: false };
+      void this.#runJoined([
+        () =>
+          this.#undoOf(() =>
+            this.#act("selection", () => {
+              this.#snoozeSelection(
+                epoch,
+                source,
+                pickedKey,
+                threadIds,
+                todoIds,
+                pick,
+              );
+            }),
+          ),
+        ...bundles.map(
+          (bundle) => () =>
+            this.snoozeGroup(
+              bundle.labelId,
+              bundle.threadIds,
+              epoch,
+              source,
+              pickedKey,
+              bundle.todoIds,
+              pick,
+            ),
+        ),
+      ]);
+      return true;
+    }
     let snoozed = false;
     this.#act(
       "selection",
@@ -4589,18 +5140,16 @@ export class MailState {
     epoch: number,
     source: SnoozeSource,
     pickedKey: string | undefined,
+    threadIds: readonly string[] = this.selectedThreadIds,
+    selectedTodoIds: readonly string[] = this.selectedTodoIds,
+    pick?: StatsPick,
   ): boolean {
     const todoIds = todoSelectionPlan(
       [],
-      this.selectedTodos(this.selectedTodoIds),
+      this.selectedTodos(selectedTodoIds),
     ).snooze;
     const before = this.lastUndo;
-    let snoozed = this.snoozeAll(
-      this.selectedThreadIds,
-      epoch,
-      source,
-      pickedKey,
-    );
+    let snoozed = this.snoozeAll(threadIds, epoch, source, pickedKey, pick);
     if (todoIds.length > 0 && epoch > Date.now()) {
       for (const id of todoIds) this.#stopEditing(id);
       const undo = this.todos.snooze(todoIds, epoch);
@@ -4609,7 +5158,7 @@ export class MailState {
         const statsUndo =
           this.lastUndo !== before
             ? undefined
-            : this.#stats.commit(Date.now(), epoch, source, pickedKey ?? null);
+            : this.#commitPick(pick, epoch, source, pickedKey);
         this.#joinUndo(before, "snooze", undo, undefined, statsUndo);
         this.closeSnoozeMenu();
         snoozed = true;
@@ -4648,13 +5197,6 @@ export class MailState {
       return [{ id, done: todo.state === "DONE", pinned: todo.pinned }];
     });
   }
-
-  /** End the selection when `action` is one that ends it (see `selectionAfter`). */
-  settleSelection = (action: SetAction): void => {
-    if (selectionAfter(action) === "clear") {
-      this.dispatch({ type: "clearSelection" });
-    }
-  };
 
   /** Threads as the selection bar's rules see them. */
   selectedThreads(ids: readonly string[]): SelectedThread[] {
@@ -5557,7 +6099,36 @@ export class MailState {
    */
   dispatch = (event: ListEvent<Row, Todo>): MailList => {
     const before = this.list;
+    const bundlesBefore = this.selectedBundles;
+    // a row of a selected open bundle shows as selected with it: a tap takes it out.
+    const picked =
+      event.type === "pick"
+        ? event.key
+        : event.type === "select"
+          ? before.focus
+          : null;
+    if (picked !== null && this.#bundledKeys.has(picked)) {
+      if (event.type !== "pick" || !event.range) this.#pickInBundle(picked);
+      return this.list;
+    }
+    if (bundlesBefore.length > 0 && before.menu === null) {
+      // the list's own steps know only its threads and todos: with a bundle selected, Back and an
+      // action key act on the selection, as with a thread selected.
+      if (event.type === "back" && before.open === null) {
+        return this.dispatch({ type: "clearSelection" });
+      } else if (event.type === "command" && before.open === null) {
+        this.#selectionCommand(event.action);
+        return before;
+      }
+    }
     let after = listStep(before, event);
+    // a range picks around a selected bundle's rows, which it holds already.
+    if (event.type === "pick" && event.range && this.#bundledKeys.size > 0) {
+      after = {
+        ...after,
+        selection: after.selection.filter((key) => !this.#bundledKeys.has(key)),
+      };
+    }
     // An open thread the layout joined into another row opens as that row.
     const lead =
       event.type === "layout"
@@ -5589,7 +6160,29 @@ export class MailState {
     if (opened !== undefined && opened !== before.bundle?.labelId) {
       this.#openedBundle(opened);
     }
-    if (before.selection.length > 0 && after.selection.length === 0) {
+    if (bundlesBefore.length > 0) {
+      const ends =
+        event.type === "clearSelection" ||
+        (event.type === "pickAll" && after.selection.length === 0) ||
+        (event.type === "act" &&
+          event.from === "selection" &&
+          event.clearSelection);
+      const listed = new Set(
+        after.rows.flatMap((row) =>
+          row.kind === "bundle" ? [row.labelId] : [],
+        ),
+      );
+      const kept = ends
+        ? []
+        : bundlesBefore.filter((labelId) => listed.has(labelId));
+      if (kept.length !== bundlesBefore.length) this.selectedBundles = kept;
+    }
+    const hadSelection =
+      before.selection.length > 0 || bundlesBefore.length > 0;
+    const hasSelection =
+      after.selection.length > 0 || this.selectedBundles.length > 0;
+    if (hadSelection && !hasSelection) {
+      this.#selectionLabeled = false;
       if (this.snoozeMenuFor === SELECTION_MENU) this.closeSnoozeMenu();
       if (this.labelMenuFor === SELECTION_MENU) this.labelMenuFor = null;
     }
@@ -5708,9 +6301,13 @@ export class MailState {
   }
 
   #selectionCommand(action: string): void {
+    if (this.selectedBundles.length > 0) {
+      this.#bundleSelectionCommand(action);
+      return;
+    }
     const offered = selectionActions(
-      this.selectedThreadIds.length,
-      this.selectedTodoIds.length,
+      this.selectionThreadIds.length,
+      this.selectionTodoIds.length,
     );
     const asOffered = action === "unread" ? "read" : action;
     if (!offered.some((name) => name === asOffered)) return;
@@ -5731,7 +6328,7 @@ export class MailState {
         break;
       case "read":
       case "unread": {
-        const ids = this.selectedThreadIds;
+        const ids = this.selectionThreadIds;
         if (ids.length === 0) return;
         this.#act(
           "selection",
@@ -5740,6 +6337,43 @@ export class MailState {
         );
         break;
       }
+    }
+  }
+
+  // an action key while bundles are selected acts as the bar's action does, and only where the bar
+  // offers it: Done stands for Move to inbox where the bar offers that instead.
+  #bundleSelectionCommand(action: string): void {
+    const available = this.selectionOffer.available;
+    const picked = (BUNDLE_KEY_ACTIONS[action] ?? []).find((wanted) =>
+      available.includes(wanted),
+    );
+    switch (picked) {
+      case undefined:
+        return;
+      case "snooze":
+        this.openSnoozeMenu(SELECTION_MENU);
+        return;
+      case "label":
+        this.toggleLabelMenu(SELECTION_MENU);
+        return;
+      case "read":
+        // the bar's Mark read follows the selection; the keys say which.
+        void this.#actWithBundles(
+          "unread",
+          this.#bundleSelection(),
+          action === "unread",
+        );
+        return;
+      case "done":
+      case "inbox":
+      case "pin":
+      case "spam":
+      case "delete":
+        this.actOnSelection(picked);
+        return;
+      default:
+        // wake now has no key of its own.
+        return;
     }
   }
 

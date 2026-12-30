@@ -1,4 +1,4 @@
-<!-- @component An open thread, in place of its row: subject, actions, its email's todo (a new, empty one from Add todo), and its messages, opened at the first unread one with every unread one and the last expanded and a long thread's older read ones folded into one row; Reply, Reply all and Forward at the bottom. At phone width the top bar holds Back, the subject and the importance marker, every other action the thread offers (`threadActions`, placed by `threadActionPlaces`) is a wedge of the round corner button or on the line above the messages, and a sideways swipe slides in the thread before or after it in the list, drawn beside it all along. -->
+<!-- @component an open thread, in place of its row: subject, actions, its email's todo (a new, empty one from Add todo), and its messages, opened at the first unread one with every unread one and the last expanded and a long thread's older read ones folded into one row; Reply, Reply all and Forward at the bottom (at phone width, round buttons in Compose's corner instead). At phone width the top bar holds Back, the subject and the importance marker, every other action the thread offers (`threadActions`, placed by `threadActionPlaces`) is on the bar of actions at the bottom (Done, Snooze, Pin, Label, and More with the rest) or on the line above the messages, and a sideways swipe slides in the thread before or after it in the list, drawn beside it all along. -->
 <script lang="ts" module>
   // How many phone threads hold the page behind them still.
   let pageLocks = 0;
@@ -28,8 +28,10 @@
   } from "@inbox/shared/view-filter";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import Check from "@lucide/svelte/icons/check";
-  import EllipsisVertical from "@lucide/svelte/icons/ellipsis-vertical";
+  import Forward from "@lucide/svelte/icons/forward";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Reply from "@lucide/svelte/icons/reply";
+  import ReplyAll from "@lucide/svelte/icons/reply-all";
   import { onDestroy, tick, untrack } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { innerWidth } from "svelte/reactivity/window";
@@ -43,12 +45,8 @@
   import { swipeReveals } from "../neighbor-preview";
   import { openMark } from "../open-timing";
   import { rowText } from "../pgp/message-crypto";
-  import {
-    ACTION_ICONS,
-    type HoldMenuItemLook,
-    threadActionTone,
-    threadActionWords,
-  } from "../thread-action-look";
+  import { keyTitle } from "../shortcuts";
+  import { ACTION_ICONS, threadActionWords } from "../thread-action-look";
   import { type ThreadDetail, threadItems } from "../thread-detail";
   import {
     mayPull as canPull,
@@ -59,7 +57,15 @@
     pullTravel,
     setThreadTouches,
   } from "../thread-pull";
+  import ActionBar, { type ActionSlot } from "./action-bar.svelte";
+  import ActionSheet, { type SheetAction } from "./action-sheet.svelte";
   import AnswerButtons from "./answer-buttons.svelte";
+  import {
+    type ScrollInput,
+    scrolledTo,
+    USER_SCROLL_EVENTS,
+    UserScrolls,
+  } from "./button-tuck";
   import CornerButton from "./corner-button.svelte";
   import DraftItem from "./draft-item.svelte";
   import EmailTodoLine from "./email-todo-line.svelte";
@@ -69,6 +75,7 @@
   import OlderMessages from "./older-messages.svelte";
   import { openDuration, openScrolled, resizeFrom } from "./open-motion.svelte";
   import { phoneWidth, portal } from "./phone";
+  import { replyButtons } from "./reply-tuck.svelte";
   import ScheduledItem from "./scheduled-item.svelte";
   import SnoozePopover from "./snooze-popover.svelte";
   import { stuck } from "./sticky";
@@ -218,6 +225,61 @@
   let layer: HTMLDivElement;
   let scroller: HTMLDivElement;
   let scrolledUnder = $state(false);
+  // the phone's reply buttons step aside while the user scrolls the messages down, as Compose does
+  // over the list, and come back on a scroll up.
+  let replyTuck = $state({ hidden: false, lastY: 0 });
+  const replyScrolls = new UserScrolls();
+
+  function onThreadScroll() {
+    scrolledUnder = scroller.scrollTop > 0;
+    replyTuck = scrolledTo(
+      replyTuck,
+      scroller.scrollTop,
+      replyScrolls.byUser(performance.now()),
+    );
+  }
+
+  // which scrolls of the messages are the user's, so a scroll the browser makes tucks nothing.
+  function noteScrollInput(node: HTMLElement) {
+    const note = (event: Event) => {
+      replyScrolls.note(event as ScrollInput, performance.now());
+    };
+    const release = () => replyScrolls.release();
+    for (const name of USER_SCROLL_EVENTS) {
+      node.addEventListener(name, note, { capture: true, passive: true });
+    }
+    window.addEventListener("blur", release);
+    return () => {
+      for (const name of USER_SCROLL_EVENTS) {
+        node.removeEventListener(name, note, { capture: true });
+      }
+      window.removeEventListener("blur", release);
+    };
+  }
+
+  // they show again on another thread, as a swipe pages to it.
+  $effect(() => {
+    void thread.id;
+    untrack(() => {
+      replyTuck = { hidden: false, lastY: scroller?.scrollTop ?? 0 };
+    });
+  });
+
+  // the undo pill narrows beside the reply buttons while they show and widens once they slide away.
+  $effect(() => {
+    replyButtons.shown =
+      phoneWidth.current &&
+      detail !== null &&
+      detail.messages.length > 0 &&
+      !replyTuck.hidden;
+    return () => {
+      replyButtons.shown = false;
+    };
+  });
+
+  const replyAllOffered = $derived(
+    detail !== null && hub.offersReplyAll(detail),
+  );
   // The layer shrinking back into its row, held there until the thread is gone.
   let layerShrink: Animation | null = null;
 
@@ -729,19 +791,51 @@
     runThreadAction(mail, thread.id, action, sender);
   }
 
-  // An action as a wedge of the phone's corner button.
-  function discItem(action: ThreadAction): HoldMenuItemLook {
+  // whether the phone's More sheet of the thread's actions is open.
+  let actionsMoreOpen = $state(false);
+
+  // an action as a slot of the phone's bar of actions, or an item of its More sheet.
+  function actionLook(action: ThreadAction): ActionSlot & SheetAction {
     return {
       id: action,
-      label: actionWords(action),
+      // a slot's name stays short; a snoozed thread's Snooze changes its time.
+      label: action === "snooze" ? "Snooze" : actionWords(action),
+      title: action === "snooze" ? actionWords(action) : undefined,
       icon: ACTION_ICONS[action] ?? Check,
-      tone: threadActionTone(action),
+      done: action === "done",
+      danger: action === "delete",
+      ...(action === "snooze"
+        ? { popup: "menu" as const, open: snoozeOpen }
+        : action === "label"
+          ? { popup: "dialog" as const, open: labelMenuOpen }
+          : {}),
     };
   }
 
   const linePill =
     "h-8 flex items-center gap-1.5 px-3 rounded-full border border-border text-sm font-medium hover:bg-surface-hover transition-colors";
 </script>
+
+{#snippet smallAnswer(
+  name: string,
+  tooltip: string,
+  Icon: typeof Reply,
+  onAnswer: () => void,
+)}
+  <button
+    type="button"
+    aria-label={name}
+    title={tooltip}
+    onclick={onAnswer}
+    class="w-12 h-12 mx-1 flex items-center justify-center"
+  >
+    <span
+      class="w-10 h-10 flex items-center justify-center rounded-full bg-surface text-accent-strong shadow-pop"
+    >
+      <Icon class="w-5 h-5" aria-hidden="true" />
+    </span>
+  </button>
+{/snippet}
 
 {#snippet labelChips()}
   {#each labels as label (label.id)}
@@ -766,7 +860,8 @@
 >
   <div
     bind:this={scroller}
-    onscroll={() => (scrolledUnder = scroller.scrollTop > 0)}
+    onscroll={onThreadScroll}
+    {@attach noteScrollInput}
     class="contents max-sm:block max-sm:flex-1 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overflow-x-hidden max-sm:overscroll-y-contain"
   >
     <article
@@ -781,7 +876,7 @@
         ? undefined
         : pageOpacity(page, innerWidth.current ?? 0)}
       class={[
-        "relative bg-surface scroll-mt-20 rounded-raised shadow-raised max-sm:min-h-full max-sm:bg-transparent max-sm:rounded-none max-sm:shadow-none max-sm:pb-[calc(var(--thread-corner)+56px)] max-sm:[--thread-corner:calc(5.5rem+var(--safe-bottom))]",
+        "relative bg-surface scroll-mt-20 rounded-raised shadow-raised max-sm:min-h-full max-sm:bg-transparent max-sm:rounded-none max-sm:shadow-none max-sm:pb-[calc(var(--thread-corner)+56px+7.5rem)] max-sm:[--thread-corner:calc(5.5rem+var(--safe-bottom))]",
         menuOpen && "z-20",
         !dragging &&
           !paging &&
@@ -867,15 +962,53 @@
           </div>
         {/if}
         {#if phoneOpen}
-          <CornerButton
-            label="Thread actions"
-            icon={EllipsisVertical}
-            bottom="calc(1rem + var(--safe-bottom))"
-            menu={() => ({
-              inner: places.inner.map(discItem),
-              outer: places.outer.map(discItem),
-            })}
+          <div class="contents">
+            <div {@attach portal} class="contents">
+              <ActionBar
+                label="Thread actions"
+                slots={places.bar.map(actionLook)}
+                moreOpen={actionsMoreOpen}
+                onPick={(id) => runAction(id as ThreadAction)}
+                onMore={places.more.length > 0
+                  ? () => (actionsMoreOpen = true)
+                  : undefined}
+                class="z-[17]"
+              />
+            </div>
+          </div>
+          {#if detail !== null && detail.messages.length > 0}
+            <CornerButton
+              label="Reply"
+              title={keyTitle("Reply", "r", hub.settings.shortcuts)}
+              icon={Reply}
+              bottom="calc(5.5rem + var(--safe-bottom))"
+              hidden={replyTuck.hidden}
+              onTap={() => void hub.answer("reply")}
+            >
+              {#snippet above()}
+                {@render smallAnswer(
+                  "Forward",
+                  keyTitle("Forward", "f", hub.settings.shortcuts),
+                  Forward,
+                  () => void hub.answer("forward"),
+                )}
+                {#if replyAllOffered}
+                  {@render smallAnswer(
+                    "Reply all",
+                    keyTitle("Reply all", "a", hub.settings.shortcuts),
+                    ReplyAll,
+                    () => void hub.answer("replyAll"),
+                  )}
+                {/if}
+              {/snippet}
+            </CornerButton>
+          {/if}
+          <ActionSheet
+            open={actionsMoreOpen}
+            title={subject}
+            actions={places.more.map(actionLook)}
             onPick={(id) => runAction(id as ThreadAction)}
+            onClose={() => (actionsMoreOpen = false)}
           />
           {#if snoozeOpen}
             <SnoozePopover
@@ -1061,7 +1194,7 @@
               {/await}
             </div>
           {/key}
-        {:else if detail.messages.length > 0}
+        {:else if detail.messages.length > 0 && !phoneWidth.current}
           <AnswerButtons {detail} />
         {/if}
       {:else if mail.detailError && phoneWidth.current}

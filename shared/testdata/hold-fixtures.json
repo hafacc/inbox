@@ -1,0 +1,13 @@
+{
+  "_doc": "Moving the round corner buttons (shared/src/hold.ts, Android :core Hold.kt). Points are px (dp) with y down. `drag`: cornerDragStarts(press y, at y); x is shown only for the picture. `side`: cornerSide(x, width).",
+  "drag": [
+    { "name": "more than 24 down drags", "press": [300, 700], "at": [300, 730], "expect": true },
+    { "name": "24 or less down is still a press", "press": [300, 700], "at": [300, 724], "expect": false },
+    { "name": "sideways and up don't drag", "press": [300, 700], "at": [200, 600], "expect": false }
+  ],
+  "side": [
+    { "name": "left of the middle", "x": 100, "width": 360, "expect": "left" },
+    { "name": "right of the middle", "x": 300, "width": 360, "expect": "right" },
+    { "name": "the middle goes right", "x": 180, "width": 360, "expect": "right" }
+  ]
+}

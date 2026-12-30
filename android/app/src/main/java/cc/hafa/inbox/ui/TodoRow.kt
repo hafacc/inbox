@@ -91,9 +91,7 @@ import cc.hafa.inbox.core.mail.formatWakeTime
 import cc.hafa.inbox.core.mail.isoToEpoch
 import cc.hafa.inbox.core.mail.lapsedMarker
 import cc.hafa.inbox.core.mail.todoSwipeAction
-import cc.hafa.inbox.core.menu.HOLD_MS
-import cc.hafa.inbox.core.menu.HOLD_TAP
-import cc.hafa.inbox.core.menu.rowHoldWedges
+import cc.hafa.inbox.core.hold.HOLD_MS
 import cc.hafa.inbox.core.todo.EmailTodo
 import cc.hafa.inbox.core.todo.Tags
 import cc.hafa.inbox.core.todo.Todo
@@ -178,12 +176,11 @@ private fun todoSwipe(action: TodoSwipeAction): TodoSwipe = when (action) {
 
 /**
  * One todo in a list: its select dot (which selects it when given a [selection], or else marks it
- * done; held, it offers Pin and Delete for this todo alone), its styled text (edited in place on a
+ * done), its styled text (edited in place on a
  * tap), its repeat and its snooze. A swipe right snoozes (or makes a done or snoozed one active),
  * left marks it done (or makes a done one active again), on this todo alone even while rows are selected. A
- * long press anywhere on the row opens the dot's hold menu, as holding the dot does; [selection]'s
- * select, run by the dot, joins the list's selection, and a selected row is tinted, with a bar down
- * its left edge.
+ * long press anywhere on the row selects it; [selection]'s select, run by the dot or the hold,
+ * joins the list's selection, and a selected row is tinted.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -249,14 +246,10 @@ private fun TodoRowBody(
     val selectLabel = if (selected) "Unselect" else "Select"
     val doneLabel = if (done) "Mark not done" else "Mark done"
     val highlighted = selected || context.highlightId == todo.id
-    val menu = LocalHoldMenu.current
-    // The hold menu this row opened, so the row stays tinted while it is open, as while editing.
-    var shownMenu by remember { mutableStateOf<HoldMenuSpec?>(null) }
-    val held = shownMenu != null && menu?.spec === shownMenu
     val fill by animateColorAsState(
         when {
             highlighted -> paper.accentSoft
-            editing || held -> paper.hover
+            editing -> paper.hover
             else -> paper.card
         },
         label = "todoHighlight",
@@ -276,10 +269,14 @@ private fun TodoRowBody(
             }
         }
     }
-    var dot by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val openHold = rememberTodoHold(todo, actions, onShown = { shownMenu = it }) { dot }
-    val holdLabel = if (todo.pinned) "Unpin or delete" else "Pin or delete"
+    // a hold selects the todo; one selected already stays so.
+    val hold: () -> Boolean = {
+        if (selection != null && !selected) selection.select()
+        selection != null
+    }
+    // the gesture below is set up once, so it reads the latest hold, not the first composition's.
+    val currentHold by rememberUpdatedState(hold)
     // Where in the text the last press landed, for the editor's cursor; null past the text.
     var pressCaret by remember { mutableStateOf<Int?>(null) }
     val androidContext = LocalContext.current
@@ -303,26 +300,22 @@ private fun TodoRowBody(
                 if (editing) {
                     Modifier
                 } else {
-                    // The menu key opens the hold menu, as a right click or the menu key does on the web.
-                    Modifier.onKeyEvent { event ->
-                        val press = event.type == KeyEventType.KeyUp && event.key == Key.Menu
-                        press && openHold(true, null)
-                    }.clickable(onClickLabel = if (selecting) selectLabel else "Edit") {
+                    Modifier.clickable(onClickLabel = if (selecting) selectLabel else "Edit") {
                         if (selecting) selection.select() else actions.startEditing(todo.id)
                     }
                 },
             )
             .then(
-                if (editing || menu == null) {
+                if (editing || selection == null) {
                     Modifier
                 } else {
-                    // Inside the click, so a hold that opened the menu takes the finger's lift from it.
+                    // inside the click, so a hold that selected takes the finger's lift from it.
                     Modifier
                         .onGloballyPositioned { placed = it }
-                        .pointerInput(menu) {
-                            holdMenuGestures(menu, haptics, claim = false, onTap = null, open = { openHold(false, it) }) { placed }
+                        .pointerInput(Unit) {
+                            holdGestures(haptics, claim = false, onTap = null, onHold = { currentHold() }) { placed }
                         }
-                        .semantics { onLongClick(holdLabel) { openHold(true, null) } }
+                        .semantics { onLongClick("Select") { hold() } }
                 },
             )
             .semantics {
@@ -347,10 +340,8 @@ private fun TodoRowBody(
         // In a list the dot selects, as a thread's avatar does; done is a swipe, the row's action or the selection bar.
         SelectDot(
             label = if (selection != null) selectLabel else doneLabel,
-            holdLabel = holdLabel,
             onTap = { selection?.select?.invoke() ?: toggleDone() },
-            onPlaced = { dot = it },
-            openHold = openHold,
+            onHold = hold,
         ) {
             TodoCheck(tick.value, snoozed && !done, todo.pinned && !done, selected, label = null)
         }
@@ -444,170 +435,26 @@ private fun TodoCheck(filled: Float, snoozed: Boolean, pinned: Boolean, selected
 private val MARK_SIZE = 20.dp
 
 /**
- * How to open [todo]'s hold menu, around a press at a root point, or on its select dot ([dot]) for
- * TalkBack and the menu key: Pin (or Unpin) and Delete for this todo alone,
- * placed by [rowHoldWedges]. The returned function opens it, waiting for a tap when sticky, and
- * says whether it opened; [onShown] gets the menu it shows.
- */
-@Composable
-private fun rememberTodoHold(
-    todo: Todo,
-    actions: TodoActions,
-    onShown: (HoldMenuSpec) -> Unit,
-    dot: () -> LayoutCoordinates?,
-): (sticky: Boolean, pressedAt: Offset?) -> Boolean {
-    val menu = LocalHoldMenu.current
-    val shownTo by rememberUpdatedState(onShown)
-    val density = LocalDensity.current
-    val acts by rememberUpdatedState(actions)
-    val shown by rememberUpdatedState(todo)
-    val place by rememberUpdatedState(dot)
-    return remember(menu, density) {
-        { sticky, pressedAt ->
-            val placed = place()
-            if (menu != null && placed != null && placed.isAttached) {
-                val center = pressedAt ?: placed.localToRoot(Offset(placed.size.width / 2f, placed.size.height / 2f))
-                val screen = placed.findRootCoordinates().size
-                val scale = density.density
-                val current = shown
-                val items = listOf(
-                    if (current.pinned) {
-                        HoldMenuItem("pin", "Unpin", Icons.Filled.PushPin, HoldTone.ON)
-                    } else {
-                        HoldMenuItem("pin", "Pin", Icons.Outlined.PushPin)
-                    },
-                    HoldMenuItem("delete", "Delete", Icons.Outlined.Delete, HoldTone.DANGER),
-                )
-                val spec = HoldMenuSpec(
-                    center = center,
-                    wedges = holdWedges(
-                        items,
-                        rowHoldWedges(listOf("pin", "delete"), center.x / scale, center.y / scale, screen.width / scale),
-                    ),
-                    pill = current.text.lineSequence().firstOrNull().orEmpty().ifBlank { "Todo" },
-                    url = false,
-                    label = "Todo actions",
-                    onPick = { item -> if (item.id == "pin") acts.togglePin(current.id) else acts.delete(current.id) },
-                )
-                menu.show(spec, sticky = sticky)
-                shownTo(spec)
-                true
-            } else {
-                false
-            }
-        }
-    }
-}
-
-/**
- * Each press in turn: a tap runs [onTap] (when given; otherwise it is left to a click around it), a
- * drag or a lost finger is left to the list and the row's swipe, and a hold of [HOLD_MS] runs
- * [open], then moves [menu] with the finger until it lets go, the list and the swipe no longer
- * seeing it; [open] gets where the press went down, in root pixels (null when this input is no longer
- * placed). Letting go where the press began keeps the menu open for a tap. [claim] takes every
- * press from the list at once, so it never scrolls. [throughChildren] also holds on a press a
- * button inside took (a row's avatar), as the web's row does; a hold there doesn't tap it. [takes]
- * says whether a press going down there (local pixels) is this input's at all; one it doesn't take
- * is left alone. [pass] is the pass the press is first seen in, before the hold: [PointerEventPass.Initial]
- * sees it before what is inside. [placed] is where this input sits, to put the finger on the screen.
- */
-internal suspend fun PointerInputScope.holdMenuGestures(
-    menu: HoldMenuState,
-    haptics: HapticFeedback,
-    claim: Boolean,
-    onTap: (() -> Unit)?,
-    open: (pressedAt: Offset?) -> Boolean,
-    throughChildren: Boolean = false,
-    takes: (Offset) -> Boolean = { true },
-    pass: PointerEventPass = PointerEventPass.Main,
-    placed: () -> LayoutCoordinates?,
-) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = !throughChildren, pass = pass)
-        if (!takes(down.position)) return@awaitEachGesture
-        if (claim) down.consume()
-        // True for a tap, false for a drag or a lost finger, null once the hold lasted.
-        val before = withTimeoutOrNull(HOLD_MS) {
-            var outcome: Boolean? = null
-            while (outcome == null) {
-                val change = awaitPointerEvent(pass).changes.firstOrNull { it.id == down.id }
-                // A gesture the system cancels ends in an up that comes already consumed.
-                outcome = when {
-                    change == null || change.isConsumed -> false
-                    !change.pressed -> {
-                        if (onTap != null) change.consume()
-                        true
-                    }
-                    (change.position - down.position).getDistance() > viewConfiguration.touchSlop -> false
-                    else -> null
-                }
-            }
-            outcome
-        }
-        when (before) {
-            true -> onTap?.invoke()
-            false -> Unit
-            null -> {
-                val coordinates = placed()
-                val pressedAt = coordinates?.takeIf { it.isAttached }?.localToRoot(down.position)
-                if (open(pressedAt)) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    // The disc may sit away from the finger: only a slide from the press picks.
-                    var slid = false
-                    val tapRadius = HOLD_TAP * density
-                    while (true) {
-                        // Taken before anything inside sees it (a row's avatar, a todo's text), so the
-                        // lift ends the hold rather than also tapping what is under the finger.
-                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                        if (change == null || change.isConsumed || coordinates == null || pressedAt == null || !coordinates.isAttached) {
-                            menu.cancel()
-                            break
-                        }
-                        change.consume()
-                        val at = coordinates.localToRoot(change.position)
-                        val near = (at - pressedAt).getDistance() < tapRadius
-                        slid = slid || !near
-                        if (change.pressed) {
-                            if (slid) menu.move(at)
-                        } else {
-                            menu.release(if (slid) at else menu.spec?.center ?: at, nearPress = near)
-                            break
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The select dot left of a todo in a list: a tap runs [onTap]; a hold of [HOLD_MS] runs
- * [openHold] at the finger, as a long press anywhere on the row does, TalkBack's on the dot. A press
- * here never scrolls the list.
+ * the select dot left of a todo in a list: a tap runs [onTap]; a hold of [HOLD_MS] runs [onHold]
+ * (selecting the todo), as a long press anywhere on the row does. A press here never scrolls the list.
  */
 @Composable
 private fun SelectDot(
     label: String,
-    holdLabel: String,
     onTap: () -> Unit,
-    onPlaced: (LayoutCoordinates) -> Unit,
-    openHold: (sticky: Boolean, pressedAt: Offset?) -> Boolean,
+    onHold: () -> Boolean,
     mark: @Composable () -> Unit,
 ) {
-    val menu = LocalHoldMenu.current
     val haptics = LocalHapticFeedback.current
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val tap by rememberUpdatedState(onTap)
-    val open by rememberUpdatedState(openHold)
+    val hold by rememberUpdatedState(onHold)
     val interactions = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .onGloballyPositioned {
-                coordinates = it
-                onPlaced(it)
-            }
+            .onGloballyPositioned { coordinates = it }
             // Reachable by keyboard, as a button: Enter or Space taps it.
             .onKeyEvent { event ->
                 val press = event.type == KeyEventType.KeyUp && (event.key == Key.Enter || event.key == Key.Spacebar || event.key == Key.NumPadEnter)
@@ -616,12 +463,8 @@ private fun SelectDot(
             }
             .focusable(interactionSource = interactions)
             .indication(interactions, ripple(bounded = false, radius = 20.dp))
-            .pointerInput(menu) {
-                if (menu != null) {
-                    holdMenuGestures(menu, haptics, claim = true, onTap = { tap() }, open = { open(false, it) }) { coordinates }
-                } else {
-                    detectTapGestures { tap() }
-                }
+            .pointerInput(Unit) {
+                holdGestures(haptics, claim = true, onTap = { tap() }, onHold = { hold() }) { coordinates }
             }
             .semantics(mergeDescendants = true) {
                 role = Role.Button
@@ -629,9 +472,6 @@ private fun SelectDot(
                 onClick(label) {
                     tap()
                     true
-                }
-                if (menu != null) {
-                    onLongClick(holdLabel) { open(true, null) }
                 }
             },
     ) {

@@ -297,24 +297,29 @@ export function threadActions(state: ThreadActionState): ThreadAction[] {
 
 /** Where a phone shows an open thread's actions. */
 export type ThreadActionPlaces = {
-  /** the corner button's ring next to it, from the top: Done or Move to inbox, Snooze, and Pin or Unpin only when one of those is missing */
-  inner: ThreadAction[];
-  /** the corner button's ring beyond, from the top: Pin or Unpin, Label, Add or Edit todo, Mark read or unread, Report spam or Not spam, Delete or Move to inbox */
-  outer: ThreadAction[];
+  /** the bottom bar's slots, left to right: Done or Move to inbox, Snooze, Pin or Unpin, Label */
+  bar: ThreadAction[];
+  /** the bar's More sheet, top to bottom: Add or Edit todo, Mark read or unread, Report spam or Not spam, Delete or Move to inbox */
+  more: ThreadAction[];
   /** the marker beside the subject: Mark important or not */
   marker: "important" | "unimportant" | null;
   /** the line above the messages: Wake now and Filter mail like this */
   line: ThreadAction[];
 };
 
-// The actions a phone shows on the line above the messages rather than on the corner button.
+// the actions a phone shows on the line above the messages rather than on the bottom bar.
 const LINE_ACTIONS: readonly ThreadAction[] = ["wake", "filter"];
 
-// The corner button's rings, each from the top.
-const DISC_INNER: readonly ThreadAction[] = ["done", "inbox", "snooze"];
-const DISC_PIN: readonly ThreadAction[] = ["pin", "unpin"];
-const DISC_OUTER: readonly ThreadAction[] = [
+// the bottom bar's slots, left to right, and its More sheet's items, top to bottom.
+const BAR_ACTIONS: readonly ThreadAction[] = [
+  "done",
+  "inbox",
+  "snooze",
+  "pin",
+  "unpin",
   "label",
+];
+const MORE_ACTIONS: readonly ThreadAction[] = [
   "addTodo",
   "editTodo",
   "read",
@@ -327,11 +332,10 @@ const DISC_OUTER: readonly ThreadAction[] = [
 
 /**
  * Where a phone shows each of `actions` (from `threadActions`): Mark important as a marker
- * beside the subject, Wake now and Filter mail like this on the line above the messages, and on
- * the corner button's two rings: Done (Move to inbox) and Snooze next to it, then Pin (Unpin),
- * Label, Add or Edit todo, Mark read or unread, Report spam (Not spam) and Delete (Move to inbox
- * from the trash) beyond, in the selection's order. Where Done has no place (spam, trash) Pin
- * stays next to Snooze, so neither ring holds a lone action.
+ * beside the subject, Wake now and Filter mail like this on the line above the messages, Done
+ * (Move to inbox), Snooze, Pin (Unpin) and Label on the bottom bar, the selection's slots, and
+ * Add or Edit todo, Mark read or unread, Report spam (Not spam) and Delete (Move to inbox from the
+ * trash) in the bar's More sheet. Where Done has no place (spam, trash) the bar has one slot fewer.
  */
 export function threadActionPlaces(
   actions: readonly ThreadAction[],
@@ -341,21 +345,19 @@ export function threadActionPlaces(
       (action): action is "important" | "unimportant" =>
         action === "important" || action === "unimportant",
     ) ?? null;
-  const inner = DISC_INNER.filter((action) => actions.includes(action));
-  const pin = DISC_PIN.filter((action) => actions.includes(action));
-  const outer = DISC_OUTER.filter((action) => actions.includes(action));
   return {
-    inner: inner.length < 2 ? [...inner, ...pin] : inner,
-    outer: inner.length < 2 ? outer : [...pin, ...outer],
+    bar: BAR_ACTIONS.filter((action) => actions.includes(action)),
+    more: MORE_ACTIONS.filter((action) => actions.includes(action)),
     marker,
     line: actions.filter((action) => LINE_ACTIONS.includes(action)),
   };
 }
 
 /**
- * What an email row's round menu offers of `actions` (from `threadActions`), left to right across
- * its fan: Label, Pin or Unpin, Delete (Move to inbox from the trash) and Report spam (Not spam in
- * spam). Every other action is on its swipes, the open thread and the selection bar.
+ * what an email row offers of `actions` (from `threadActions`) beside its swipes, to screen
+ * readers and in the iPhone's context menu: Label, Pin or Unpin, Delete (Move to inbox from the
+ * trash) and Report spam (Not spam in spam). Every other action is on its swipes, the open thread
+ * and the selection bar.
  */
 export function rowHoldActions(
   actions: readonly ThreadAction[],

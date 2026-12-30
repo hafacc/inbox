@@ -7,6 +7,14 @@
   import { getMailState } from "../mail-state.svelte";
   import Avatar from "./avatar.svelte";
   import IndicatorDot from "./indicator-dot.svelte";
+  import {
+    menuDivider,
+    menuHeading,
+    menuIcon,
+    menuItem,
+    menuPanel,
+    moveMenuFocus,
+  } from "./menu";
   import { closeMenu } from "./menu-motion";
   import NotificationsToggle from "./notifications-toggle.svelte";
   import { popover } from "./popover";
@@ -25,6 +33,7 @@
   );
   let open = $state(false);
   let root: HTMLDivElement;
+  let menu = $state<HTMLDivElement>();
 
   // A collapsed sidebar shrinks back when the pointer leaves it; close with it.
   $effect(() => {
@@ -44,6 +53,7 @@
     onclick={() => {
       open = !open;
     }}
+    aria-haspopup="dialog"
     aria-expanded={open}
     aria-label={`Account: ${mail.email}${addressTrouble === null ? "" : ". Your @hafa.cc address isn't set up"}`}
     title={mail.email}
@@ -63,45 +73,59 @@
   </button>
   {#if open}
     <div
+      bind:this={menu}
       out:closeMenu
       {@attach popover({
         onClose: () => {
           open = false;
         },
+        onKey: (event) => {
+          if (menu) moveMenuFocus(event, menu);
+        },
       })}
-      class="absolute bottom-full mb-2 left-0 w-56 rounded-raised bg-surface-raised shadow-pop z-30 animate-rise p-2 flex flex-col gap-2"
+      role="dialog"
+      aria-label="Account"
+      class={[
+        menuPanel,
+        "absolute bottom-full mb-2 left-0 w-56 z-30 flex flex-col",
+      ]}
     >
-      <div class="px-2.5 pt-1 text-xs text-text-secondary truncate">
-        {mail.email}
+      <div class={menuHeading}>
+        <span class="truncate">{mail.email}</span>
       </div>
-      <ThemeSegmented />
-      <NotificationsToggle class="h-10 pointer-coarse:h-12 gap-2.5 px-2.5" />
+      <div class="px-1 pb-1">
+        <ThemeSegmented />
+      </div>
+      <hr class={menuDivider}>
+      <NotificationsToggle />
       <button
         type="button"
+        data-menu-row
         onclick={() => {
           open = false;
           onSettings();
         }}
-        class="w-full h-10 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover transition-colors"
+        class={menuItem}
       >
         <IndicatorDot
           show={addressTrouble !== null}
           tone="warning"
           ring="var(--color-surface-raised)"
         >
-          <Settings class="w-4 h-4 text-text-secondary" aria-hidden="true" />
+          <Settings class={menuIcon} aria-hidden="true" />
         </IndicatorDot>
         Settings
       </button>
       <button
         type="button"
+        data-menu-row
         onclick={() => {
           open = false;
           onSignOut();
         }}
-        class="w-full h-10 pointer-coarse:h-12 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover transition-colors"
+        class={menuItem}
       >
-        <LogOut class="w-4 h-4 text-text-secondary" aria-hidden="true" />
+        <LogOut class={menuIcon} aria-hidden="true" />
         Sign out
       </button>
     </div>

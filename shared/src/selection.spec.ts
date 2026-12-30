@@ -5,17 +5,22 @@ import {
   keepShown,
   type LabelChoice,
   labelChoice,
+  pickInBundle,
   type SelectedThread,
   type SelectedTodo,
   type SelectionAction,
-  type SelectionDiscAction,
+  type SelectionBarAction,
+  type SelectionLabelChoice,
+  type SelectionOffer,
   type SelectionPlan,
   type SetAction,
   selectAll,
   selectionActions,
   selectionAfter,
+  selectionBar,
   selectionCategory,
-  selectionDisc,
+  selectionLabelChoice,
+  selectionOffer,
   selectionPlan,
   selectRange,
   type TodoSelectionPlan,
@@ -65,18 +70,38 @@ type Fixtures = {
     all: boolean;
     expect: string[];
   }[];
+  bundlePick: {
+    name: string;
+    selected: string[];
+    bundleRows: string[];
+    id: string;
+    expect: string[];
+  }[];
   actions: {
     name: string;
     threads: number;
     todos: number;
     expect: SelectionAction[];
   }[];
-  disc: {
+  bar: {
     name: string;
-    todosAlone: boolean;
-    available: SelectionDiscAction[];
-    inner: SelectionDiscAction[];
-    outer: SelectionDiscAction[];
+    available: SelectionBarAction[];
+    bar: SelectionBarAction[];
+    more: SelectionBarAction[];
+  }[];
+  offer: {
+    name: string;
+    threads: SelectedThread[];
+    todos: SelectedTodo[];
+    bundlePins: boolean;
+    expect: SelectionOffer;
+  }[];
+  selectionLabel: {
+    name: string;
+    threads: SelectedThread[];
+    texts: string[];
+    label: { id: string; name: string };
+    expect: SelectionLabelChoice;
   }[];
 };
 
@@ -141,14 +166,51 @@ describe("selection fixtures (must match Android)", () => {
       expect(selectAll(selected, shown)).toEqual(want);
     });
   }
+  for (const {
+    name,
+    selected,
+    bundleRows,
+    id,
+    expect: want,
+  } of fixtures.bundlePick) {
+    test(`bundlePick: ${name}`, () => {
+      expect(pickInBundle(selected, bundleRows, id)).toEqual(want);
+    });
+  }
   for (const { name, threads, todos, expect: want } of fixtures.actions) {
     test(`actions: ${name}`, () => {
       expect(selectionActions(threads, todos)).toEqual(want);
     });
   }
-  for (const { name, todosAlone, available, inner, outer } of fixtures.disc) {
-    test(`disc: ${name}`, () => {
-      expect(selectionDisc(available, todosAlone)).toEqual({ inner, outer });
+  for (const { name, available, bar, more } of fixtures.bar) {
+    test(`bar: ${name}`, () => {
+      expect(selectionBar(available)).toEqual({ bar, more });
+    });
+  }
+  for (const {
+    name,
+    threads,
+    todos,
+    bundlePins,
+    expect: want,
+  } of fixtures.offer) {
+    test(`offer: ${name}`, () => {
+      expect(selectionOffer(threads, todos, bundlePins)).toEqual(want);
+    });
+  }
+  for (const {
+    name,
+    threads,
+    texts,
+    label,
+    expect: want,
+  } of fixtures.selectionLabel) {
+    test(`selectionLabel: ${name}`, () => {
+      const todos = texts.map((text, position) => ({
+        id: `t${position}`,
+        text,
+      }));
+      expect(selectionLabelChoice(threads, todos, label)).toEqual(want);
     });
   }
 });

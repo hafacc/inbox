@@ -19,6 +19,7 @@ import {
   withReactivated,
   withRepeat,
   withSnoozed,
+  withText,
   withTyping,
 } from "@inbox/shared/todos";
 import type { Firestore } from "firebase/firestore";
@@ -32,8 +33,11 @@ import {
 } from "./todo-docs";
 import type { TagOffer } from "./todo-editor";
 
-/** What undoing a todo action writes back: the todos as they were, and the copies it made. */
-export type TodoUndo = { before: AnyTodo[]; spawned: Todo[] };
+/**
+ * what undoing a todo action writes back: the todos as they were, and the copies it made; with
+ * `text`, their text as it was too (a label's tag added or taken out).
+ */
+export type TodoUndo = { before: AnyTodo[]; spawned: Todo[]; text?: boolean };
 
 /** Where the arrow keys put the caret in the todo they move to. */
 export type CaretHint = { id: string; x: number; edge: "first" | "last" };
@@ -432,6 +436,27 @@ export class TodoState {
     if (existing) this.#write([withRepeat(existing, draft, Date.now())]);
   }
 
+  /**
+   * give todos of either kind new text (as choosing a label in the label sheet adds or takes out its
+   * tag), changing nothing else: not their modified time, so none moves. Typing not yet saved is
+   * saved first.
+   */
+  setTexts(edits: readonly { id: string; text: string }[]): TodoUndo | null {
+    this.flush();
+    const texts = new Map(edits.map((edit) => [edit.id, edit.text]));
+    const before = this.#foundAny([...texts.keys()]).filter(
+      (todo) => texts.get(todo.id) !== todo.text,
+    );
+    if (before.length === 0) return null;
+    const now = Date.now();
+    this.#write(
+      before.map((todo) =>
+        retexted(todo, texts.get(todo.id) ?? todo.text, now),
+      ),
+    );
+    return { before, spawned: [], text: true };
+  }
+
   /** Delete todos of either kind, leaving tombstones. */
   remove(ids: readonly string[]): TodoUndo | null {
     const before = this.#foundAny(ids);
@@ -478,11 +503,15 @@ export class TodoState {
     }
   }
 
-  /** Take an action back: the todos as they were, keeping text typed since, and the copies it made deleted. */
+  /**
+   * take an action back: the todos as they were, keeping text typed since (a text change put back
+   * whole), and the copies it made deleted.
+   */
   restore(undo: TodoUndo): void {
     const now = Date.now();
     this.#write([
       ...undo.before.map((todo) => {
+        if (undo.text) return todo;
         if (!isEmailTodo(todo)) return undoneTodo(todo, this.get(todo.id), now);
         const current = this.#any(todo.id);
         return current === undefined
@@ -492,6 +521,13 @@ export class TodoState {
       ...undo.spawned.map((todo) => withDeleted(todo, now)),
     ]);
   }
+}
+
+// a todo with `text` in place of its own, its modified time kept (one snoozed till now still wakes).
+function retexted(todo: AnyTodo, text: string, now: number): AnyTodo {
+  return isEmailTodo(todo)
+    ? withEmailTodoText(todo, text)
+    : withText(todo, text, now);
 }
 
 function isOwnTodo(todo: AnyTodo): todo is Todo {

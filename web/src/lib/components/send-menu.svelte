@@ -11,6 +11,15 @@
   import { freshSeed, sendMenuItems } from "../compose/send-menu";
   import CustomPicker from "./custom-picker.svelte";
   import { TIME_ROW_ICONS } from "./icons";
+  import {
+    menuDivider,
+    menuHeading,
+    menuHighlight,
+    menuHint,
+    menuIcon,
+    menuItem,
+    menuSide,
+  } from "./menu";
   import { type StepDirection, slideStep } from "./menu-motion";
   import MenuSheet from "./menu-sheet.svelte";
 
@@ -109,9 +118,6 @@
       event.stopPropagation();
     }
   }
-
-  const rowClass =
-    "w-full h-10 max-sm:h-12 flex items-center gap-3 px-2 rounded-full text-sm text-left text-text outline-none transition-colors hover:bg-surface-muted focus-visible:bg-surface-muted";
 </script>
 
 <MenuSheet
@@ -123,7 +129,7 @@
   anchored={(above) => [
     "absolute z-40 left-0 rounded-raised bg-surface-raised shadow-pop animate-rise",
     step === "menu" && "w-[296px]",
-    above ? "bottom-full mb-2" : "top-full mt-2",
+    menuSide(above),
   ]}
 >
   <div class="grid overflow-hidden">
@@ -152,11 +158,7 @@
           />
         {:else}
           <div class="p-2">
-            <div
-              class="h-8 flex items-center px-2 text-[13px] font-semibold text-text-secondary"
-            >
-              Send at
-            </div>
+            <div class={menuHeading}>Send at</div>
             {#each items as item, index (item.keyId)}
               {@const Icon = TIME_ROW_ICONS[item.icon]}
               <button
@@ -167,16 +169,11 @@
                 onmouseenter={() => {
                   highlight = index;
                 }}
-                class={[rowClass, highlight === index && "bg-surface-muted"]}
+                class={[menuItem, highlight === index && menuHighlight]}
               >
-                <Icon
-                  class="w-[18px] h-[18px] shrink-0 text-text-secondary"
-                  aria-hidden="true"
-                />
+                <Icon class={menuIcon} aria-hidden="true" />
                 <span class="flex-1 min-w-0 truncate">{item.text}</span>
-                <span
-                  class="text-[13px] text-text-secondary tabular-nums shrink-0"
-                >
+                <span class={menuHint}>
                   {formatWakeTime(item.sendAt, now)}
                 </span>
               </button>
@@ -189,24 +186,16 @@
                 onmouseenter={() => {
                   highlight = items.length;
                 }}
-                class={[
-                  rowClass,
-                  highlight === items.length && "bg-surface-muted",
-                ]}
+                class={[menuItem, highlight === items.length && menuHighlight]}
               >
-                <History
-                  class="w-[18px] h-[18px] shrink-0 text-text-secondary"
-                  aria-hidden="true"
-                />
+                <History class={menuIcon} aria-hidden="true" />
                 <span class="flex-1 min-w-0 truncate">{last.text}</span>
-                <span
-                  class="text-[13px] text-text-secondary tabular-nums shrink-0"
-                >
+                <span class={menuHint}>
                   {formatWakeTime(last.time, now)}
                 </span>
               </button>
             {/if}
-            <hr class="h-px border-0 bg-border my-1">
+            <hr class={menuDivider}>
             <button
               type="button"
               role="menuitem"
@@ -217,15 +206,9 @@
               onmouseenter={() => {
                 highlight = choices - 1;
               }}
-              class={[
-                rowClass,
-                highlight === choices - 1 && "bg-surface-muted",
-              ]}
+              class={[menuItem, highlight === choices - 1 && menuHighlight]}
             >
-              <CalendarClock
-                class="w-[18px] h-[18px] shrink-0 text-text-secondary"
-                aria-hidden="true"
-              />
+              <CalendarClock class={menuIcon} aria-hidden="true" />
               <span class="flex-1 min-w-0">{PICK_DATE_TIME_LABEL}</span>
             </button>
           </div>

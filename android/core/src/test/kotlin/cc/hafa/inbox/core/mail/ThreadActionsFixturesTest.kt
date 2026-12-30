@@ -31,8 +31,8 @@ class ThreadActionsFixturesTest {
             assertEquals(case["name"] as String, expected, actions.map { it.name })
             val places = case["places"] as Map<*, *>
             val placed = threadActionPlaces(actions)
-            assertEquals(case["name"] as String, (places["inner"] as List<*>).map { constantName(it as String) }, placed.inner.map { it.name })
-            assertEquals(case["name"] as String, (places["outer"] as List<*>).map { constantName(it as String) }, placed.outer.map { it.name })
+            assertEquals(case["name"] as String, (places["bar"] as List<*>).map { constantName(it as String) }, placed.bar.map { it.name })
+            assertEquals(case["name"] as String, (places["more"] as List<*>).map { constantName(it as String) }, placed.more.map { it.name })
             assertEquals(case["name"] as String, (places["marker"] as String?)?.let(::constantName), placed.marker?.name)
             assertEquals(case["name"] as String, (places["line"] as List<*>).map { constantName(it as String) }, placed.line.map { it.name })
         }

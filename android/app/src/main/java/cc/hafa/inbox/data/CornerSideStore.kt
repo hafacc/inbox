@@ -2,7 +2,7 @@ package cc.hafa.inbox.data
 
 import android.content.Context
 import androidx.core.content.edit
-import cc.hafa.inbox.core.menu.CornerSide
+import cc.hafa.inbox.core.hold.CornerSide
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 

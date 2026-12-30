@@ -13,6 +13,14 @@
   import type { IconType } from "./icons";
   import ImportantMark from "./important-mark.svelte";
   import LabelMenu from "./label-menu.svelte";
+  import {
+    menuHint,
+    menuIconSize,
+    menuItem,
+    menuPanel,
+    menuSide,
+    moveMenuFocus,
+  } from "./menu";
   import { closeMenu } from "./menu-motion";
   import { popover } from "./popover";
   import SnoozePopover from "./snooze-popover.svelte";
@@ -147,18 +155,8 @@
   }
 
   function onMenuKey(event: KeyboardEvent) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const items = [
-      ...document.querySelectorAll<HTMLElement>(
-        "[data-more-menu] [role=menuitem]",
-      ),
-    ];
-    if (items.length === 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    items[(at + step + items.length) % items.length]?.focus();
+    const menu = document.querySelector<HTMLElement>("[data-more-menu]");
+    if (menu !== null) moveMenuFocus(event, menu);
   }
 </script>
 
@@ -344,7 +342,11 @@
             fit: true,
           })}
           {@attach focusFirst}
-          class="absolute z-30 right-0 top-full mt-2 w-64 overflow-y-auto p-2 flex flex-col rounded-raised bg-surface-raised shadow-pop animate-rise"
+          class={[
+            menuPanel,
+            "absolute z-30 right-0 w-64 overflow-y-auto flex flex-col",
+            menuSide(false),
+          ]}
         >
           {#each collapsed as action (action)}
             {@const key = threadActionKey(action)}
@@ -352,14 +354,14 @@
               type="button"
               role="menuitem"
               onclick={() => pick(action)}
-              class="w-full h-10 shrink-0 flex items-center gap-2.5 px-2.5 rounded-full text-sm text-text hover:bg-surface-hover focus-visible:bg-surface-hover outline-none transition-colors"
+              class={menuItem}
             >
-              <span class="text-text-secondary">
-                {@render face(action, "w-4 h-4")}
+              <span class="shrink-0 flex text-text-secondary">
+                {@render face(action, menuIconSize)}
               </span>
-              <span class="flex-1 text-left truncate">{words(action)}</span>
+              <span class="flex-1 min-w-0 truncate">{words(action)}</span>
               {#if keysShown && key !== null}
-                <kbd class="font-sans text-xs text-text-secondary">{key}</kbd>
+                <kbd class={["font-sans", menuHint]}>{key}</kbd>
               {/if}
             </button>
           {/each}

@@ -5,15 +5,18 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -46,17 +49,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import cc.hafa.inbox.core.menu.CornerSide
-import cc.hafa.inbox.core.menu.HOLD_TAP
-import cc.hafa.inbox.core.menu.cornerDragStarts
-import cc.hafa.inbox.core.menu.cornerHoldWedges
-import cc.hafa.inbox.core.menu.cornerSide
+import cc.hafa.inbox.core.hold.CornerSide
+import cc.hafa.inbox.core.hold.HOLD_TAP
+import cc.hafa.inbox.core.hold.cornerDragStarts
+import cc.hafa.inbox.core.hold.cornerSide
 import cc.hafa.inbox.ui.theme.paper
 import kotlinx.coroutines.launch
 
@@ -72,20 +75,40 @@ internal data class CornerPlacement(
 /** The round buttons' corner; the right one, fixed, outside the app's screens (as in tests). */
 internal val LocalCornerPlacement = staticCompositionLocalOf { CornerPlacement(CornerSide.RIGHT) {} }
 
-/** A corner button's actions: the ring next to it and the ring beyond, each from the top. */
-@Immutable
-internal data class CornerMenu(
-    /** Done and Snooze, or what takes their places */
-    val inner: List<HoldMenuItem>,
-    /** the rest */
-    val outer: List<HoldMenuItem>,
-    /** run a picked action */
-    val onPick: (HoldMenuItem) -> Unit,
-)
-
 /** The alignment of a stack of round buttons in [side]. */
 internal fun cornerAlignment(side: CornerSide): Alignment =
     if (side == CornerSide.LEFT) Alignment.BottomStart else Alignment.BottomEnd
+
+/** a small round button's tap square, stacked over a corner button. */
+internal val SMALL_CORNER_BUTTON = 48.dp
+
+/**
+ * a small round button stacked over a corner button (its `above`), named [label] for TalkBack. It
+ * takes taps on a 48 dp square around it, as on web, so it is easy to hit.
+ */
+@Composable
+internal fun SmallCornerButton(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(SMALL_CORNER_BUTTON)
+            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+    ) {
+        // the button shows the press of the whole square; its own taps go to the same place.
+        SmallFloatingActionButton(
+            onClick = onClick,
+            shape = CircleShape,
+            containerColor = paper.card,
+            contentColor = paper.accentStrong,
+            interactionSource = interactions,
+            modifier = Modifier.clearAndSetSemantics {},
+        ) {
+            Icon(icon, contentDescription = null)
+        }
+    }
+}
 
 /** A round corner button's size. */
 internal val CORNER_BUTTON = 56.dp
@@ -97,24 +120,19 @@ private const val SNAP_MS = 200
 
 /**
  * A round 56 dp button for a bottom corner ([LocalCornerPlacement]), with [above] stacked over it
- * and moving with it. With [menu], a press grows its actions out of it as a two-ring round menu
- * (the window's [HoldMenuHost]): slide to one and let go, or tap to keep the menu open and tap one.
- * Without, a tap runs [onTap]. A press dragged down from it, before reaching a wedge
- * ([cornerDragStarts]), lifts the button to follow the finger, and letting go snaps it to the
- * nearer bottom corner; TalkBack offers the move as an action. Place it with [cornerAlignment].
+ * and moving with it; a tap runs [onTap]. A press dragged down from it ([cornerDragStarts]) lifts
+ * the button to follow the finger, and letting go snaps it to the nearer bottom corner; TalkBack
+ * offers the move as an action. Place it with [cornerAlignment].
  */
 @Composable
 internal fun CornerButton(
     label: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    menuLabel: String = label,
-    menu: (() -> CornerMenu)? = null,
     onTap: () -> Unit = {},
     above: @Composable () -> Unit = {},
 ) {
     val placement = LocalCornerPlacement.current
-    val holdMenu = LocalHoldMenu.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
@@ -129,35 +147,7 @@ internal fun CornerButton(
     val liftShadow by animateDpAsState(if (lifted) 12.dp else 6.dp, tween(LIFT_MS), label = "liftShadow")
     var button by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val current by rememberUpdatedState(placement)
-    val actions by rememberUpdatedState(menu)
     val tap by rememberUpdatedState(onTap)
-    // The menu this button showed, while it shows.
-    var shown by remember { mutableStateOf<HoldMenuSpec?>(null) }
-
-    fun openMenu(sticky: Boolean): Boolean {
-        val build = actions ?: return false
-        val placed = button?.takeIf { it.isAttached } ?: return false
-        if (holdMenu == null) return false
-        val built = build()
-        val items = built.inner + built.outer
-        val spec = HoldMenuSpec(
-            center = placed.localToRoot(Offset(placed.size.width / 2f, placed.size.height / 2f)),
-            wedges = holdWedges(items, cornerHoldWedges(built.inner.map { it.id }, built.outer.map { it.id }, current.side)),
-            pill = "Slide to an action",
-            url = false,
-            label = menuLabel,
-            onPick = built.onPick,
-            stickyPill = "Tap an action",
-        )
-        holdMenu.show(spec, sticky = sticky)
-        shown = spec
-        return true
-    }
-
-    fun activate() {
-        if (actions != null) openMenu(sticky = true) else tap()
-    }
-
     // Where the stack is drawn now.
     fun drawnAt(): Offset = heldAt?.let { held -> lerp(held, stackAt, snap.value) } ?: stackAt
 
@@ -197,40 +187,31 @@ internal fun CornerButton(
                 .onKeyEvent { event ->
                     val press = event.type == KeyEventType.KeyUp &&
                         (event.key == Key.Enter || event.key == Key.Spacebar || event.key == Key.NumPadEnter)
-                    if (press) activate()
+                    if (press) tap()
                     press
                 }
                 .focusable()
-                .pointerInput(holdMenu) {
+                .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
                         val placed = button?.takeIf { it.isAttached } ?: return@awaitEachGesture
                         val pressedAt = placed.localToRoot(down.position)
-                        val center = placed.localToRoot(Offset(placed.size.width / 2f, placed.size.height / 2f))
-                        val menuShown = actions != null && openMenu(sticky = false)
-                        if (menuShown) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         var slid = false
-                        var reachedWedge = false
                         var dragging = false
                         var dragFrom = Offset.Zero
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                             if (change == null || !placed.isAttached) {
-                                if (dragging) settle(null) else holdMenu?.cancel()
+                                if (dragging) settle(null)
                                 break
                             }
                             val at = placed.localToRoot(change.position)
                             if (!slid && (at - pressedAt).getDistance() >= HOLD_TAP * density) slid = true
                             change.consume()
                             if (change.pressed) {
-                                if (!dragging && menuShown) {
-                                    holdMenu?.move(at)
-                                    reachedWedge = reachedWedge || (holdMenu?.active ?: -1) >= 0
-                                }
-                                if (!dragging && cornerDragStarts(pressedAt.y / density, at.y / density, reachedWedge)) {
-                                    // Down, away from the wedges: the menu fades away and the button follows the finger.
-                                    if (menuShown && holdMenu?.spec === shown) holdMenu?.close(fade = true)
+                                if (!dragging && cornerDragStarts(pressedAt.y / density, at.y / density)) {
+                                    // down: the button follows the finger.
                                     dragging = true
                                     lifted = true
                                     dragFrom = drawnAt()
@@ -241,8 +222,6 @@ internal fun CornerButton(
                             } else {
                                 if (dragging) {
                                     settle(at)
-                                } else if (menuShown) {
-                                    holdMenu?.release(if (slid) at else center, nearPress = (at - pressedAt).getDistance() < HOLD_TAP * density)
                                 } else if (!slid) {
                                     tap()
                                 }
@@ -255,7 +234,7 @@ internal fun CornerButton(
                     role = Role.Button
                     contentDescription = label
                     onClick {
-                        activate()
+                        tap()
                         true
                     }
                     customActions = listOf(

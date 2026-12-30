@@ -10,6 +10,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,13 +22,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,7 +61,6 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material.icons.outlined.MarkEmailUnread
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Report
@@ -107,7 +106,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -125,12 +123,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -219,7 +213,8 @@ private const val PAGE_SETTLE_MS = 200
 
 /**
  * The open thread: Back, its subject and the important marker on top, its messages with the last
- * one expanded, and its actions on the round corner button (see [threadActionPlaces]). Pulling
+ * one expanded, and its actions on the action bar at the bottom and its More sheet (see [threadActionPlaces]), with
+ * Reply as the round corner button over the bar, Reply all and Forward stacked above it, shown while [buttonsShown]. Pulling
  * well past the top or end, starting there, closes it as Back does, with a tick as the pull crosses
  * the point where letting go closes. A sideways swipe, started away from the screen's edges, slides
  * in the thread after it in the list (leftward) or before it (rightward), which stay drawn either
@@ -238,6 +233,7 @@ fun ThreadScreen(
     todos: TodoSnapshot = TodoSnapshot(),
     todoActions: TodoActions? = null,
     onPage: (String) -> Boolean = { false },
+    buttonsShown: Boolean = true,
 ) {
     val id = model.openId ?: return
     val summary = model.rowSummary(id)
@@ -278,6 +274,7 @@ fun ThreadScreen(
     }
     ScreenBackHandler(onBack = state::close)
     val pull = rememberEdgePull(state::close)
+    var moreOpen by rememberSaveable(id) { mutableStateOf(false) }
     val neighbors = openNeighbors(model.list)
     // The saved copies of the threads either side, and of the open one until its own detail shows;
     // a key held with null has no saved copy.
@@ -370,24 +367,38 @@ fun ThreadScreen(
                 }
             }
         }
-        if (summary != null && places.inner.size + places.outer.size > 0) {
-            CornerButton(
-                label = "Thread actions",
-                icon = Icons.Outlined.MoreVert,
-                menu = {
-                    val item = { action: ThreadAction ->
-                        val tool = threadTool(action, snoozedNow)
-                        HoldMenuItem(action.name, tool.label, tool.icon, holdTone(tool.tone))
-                    }
-                    CornerMenu(places.inner.map(item), places.outer.map(item)) { picked -> runAction(ThreadAction.valueOf(picked.id)) }
-                },
-                modifier = Modifier
-                    .align(cornerAlignment(LocalCornerPlacement.current.side))
-                    .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        if (summary != null && places.bar.size + places.more.size > 0) {
+            BottomBarFrame(Modifier.align(Alignment.BottomCenter)) {
+                ActionBar(
+                    actions = places.bar.map { threadBarAction(it, snoozedNow, inBar = true) },
+                    onPick = { picked -> runAction(ThreadAction.valueOf(picked.id)) },
+                    onMore = if (places.more.isEmpty()) null else ({ moreOpen = true }),
+                )
+            }
+        }
+        detail?.messages?.lastOrNull()?.let { last ->
+            ReplyCorner(state, detail, last, buttonsShown, Modifier.align(cornerAlignment(LocalCornerPlacement.current.side)))
+        }
+        if (moreOpen) {
+            ListMenu("thread-more", onEvent = state::dispatch)
+            ActionSheet(
+                title = subject,
+                actions = places.more.map { threadBarAction(it, snoozedNow, inBar = false) },
+                onPick = { picked -> runAction(ThreadAction.valueOf(picked.id)) },
+                onDismiss = { moreOpen = false },
             )
         }
     }
+}
+
+/**
+ * [action] of the open thread on its action bar (a short name, [inBar]) or in the bar's More sheet:
+ * its id is the action's name.
+ */
+internal fun threadBarAction(action: ThreadAction, snoozed: Boolean, inBar: Boolean): BarAction {
+    val tool = threadTool(action, snoozed)
+    val label = if (inBar && action == ThreadAction.SNOOZE) "Snooze" else tool.label
+    return BarAction(action.name, label, tool.icon, tool.tone)
 }
 
 /** What the line above an open thread's messages offers besides its labels: Wake now, Filter mail like this. */
@@ -434,7 +445,7 @@ internal fun threadTool(action: ThreadAction, snoozed: Boolean): ThreadTool = wh
     ThreadAction.UNIMPORTANT -> ThreadTool("Mark not important", Icons.AutoMirrored.Filled.LabelImportant, ToolTone.ON)
     ThreadAction.READ -> ThreadTool("Mark read", Icons.Outlined.MarkEmailRead)
     ThreadAction.UNREAD -> ThreadTool("Mark unread", Icons.Outlined.MarkEmailUnread)
-    ThreadAction.SPAM -> ThreadTool("Report spam", Icons.Outlined.Report, ToolTone.DANGER)
+    ThreadAction.SPAM -> ThreadTool("Report spam", Icons.Outlined.Report)
     ThreadAction.NOT_SPAM -> ThreadTool("Not spam", Icons.Outlined.VerifiedUser)
     ThreadAction.DELETE -> ThreadTool("Delete", Icons.Outlined.Delete, ToolTone.DANGER)
     ThreadAction.UNTRASH -> ThreadTool("Move to inbox", Icons.Outlined.MoveToInbox)
@@ -519,14 +530,6 @@ private val TOP_BAR_SHADOW_SPREAD = (-12).dp
 private val TOP_BAR_SHADOW_DROP = 6.dp
 private const val TOP_BAR_SHADOW_ALPHA = 0.35f
 private const val TOP_BAR_SHADOW_MS = 200
-
-/** A tone as a wedge's colors. */
-internal fun holdTone(tone: ToolTone): HoldTone = when (tone) {
-    ToolTone.PLAIN -> HoldTone.PLAIN
-    ToolTone.DONE -> HoldTone.DONE
-    ToolTone.ON -> HoldTone.ON
-    ToolTone.DANGER -> HoldTone.DANGER
-}
 
 /** A small pill on the line above the messages: Wake now, Filter mail like this. */
 @Composable
@@ -961,18 +964,6 @@ private fun MessageList(
                 }
             }
         }
-        detail.messages.lastOrNull()?.let { last ->
-            item(key = "reply") {
-                val senders by state.sending.senders.collectAsStateWithLifecycle()
-                val replyAll = offersReplyAll(ReplyParticipants(listOf(last.from), last.replyTo, last.to, last.cc), senders.map { it.email })
-                // A joined row's reply goes in the newest message's own Gmail thread.
-                val replyThread = detail.threadOf(last)
-                ReplyButtons(
-                    replyAll = replyAll,
-                    onOpen = { kind -> state.sending.answer(kind, replyThread, last, rowThreads = detail.threadIds) },
-                )
-            }
-        }
     }
 }
 
@@ -1156,65 +1147,33 @@ private fun DraftRow(snippet: String, sending: Boolean, onEdit: () -> Unit) {
 }
 
 /**
- * The answers at the foot of a thread, each opening the full composer: Reply, Reply all when the
- * last message reached more than one other person, and Forward. They share the width equally, the
- * row's edges lined up with the message card's.
+ * the open thread's answers in Compose's corner, each opening the full composer: Reply as the round
+ * button, with small Reply all (when the last message reached more than one other person) and
+ * Forward above it. They slide away while the messages scroll down ([visible] false).
  */
 @Composable
-private fun ReplyButtons(replyAll: Boolean, onOpen: (ComposeKind) -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .padding(start = MESSAGE_CARD_INSET, end = MESSAGE_CARD_INSET, top = 16.dp, bottom = 12.dp),
+private fun ReplyCorner(state: MailState, detail: ThreadDetail, last: MessageView, visible: Boolean, modifier: Modifier) {
+    val senders by state.sending.senders.collectAsStateWithLifecycle()
+    val replyAll = offersReplyAll(ReplyParticipants(listOf(last.from), last.replyTo, last.to, last.cc), senders.map { it.email })
+    // a joined row's reply goes in the newest message's own Gmail thread.
+    val open: (ComposeKind) -> Unit = { kind -> state.sending.answer(kind, detail.threadOf(last), last, rowThreads = detail.threadIds) }
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(tween(BUTTONS_MS)) { it / 2 } + fadeIn(tween(BUTTONS_MS)),
+        exit = slideOutVertically(tween(BUTTONS_MS)) { it / 2 } + fadeOut(tween(BUTTONS_MS)),
+        modifier = modifier.navigationBarsPadding().padding(start = CORNER_GAP, end = CORNER_GAP, bottom = CORNER_BOTTOM),
     ) {
-        val share = Modifier.weight(1f).fillMaxHeight()
-        ReplyButton(Icons.AutoMirrored.Outlined.Reply, "Reply", share) { onOpen(ComposeKind.REPLY) }
-        if (replyAll) ReplyButton(Icons.AutoMirrored.Outlined.ReplyAll, "Reply all", share) { onOpen(ComposeKind.REPLY_ALL) }
-        ReplyButton(Icons.AutoMirrored.Outlined.Forward, "Forward", share) { onOpen(ComposeKind.FORWARD) }
-    }
-}
-
-@Composable
-private fun ReplyButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Layout(
-        content = {
-            Icon(icon, contentDescription = null, tint = paper.textSecondary, modifier = Modifier.size(18.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = paper.text, textAlign = TextAlign.Center)
-        },
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .border(1.dp, paper.border, RoundedCornerShape(24.dp))
-            .background(paper.card)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-    ) { measurables, constraints ->
-        val (iconPart, labelPart) = measurables
-        val iconPlaced = iconPart.measure(Constraints())
-        val gap = 6.dp.roundToPx()
-        val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
-        // A label too long to sit beside its icon goes under it, wrapping at spaces, rather than overflowing.
-        val besideRoom = if (constraints.hasBoundedWidth) room - iconPlaced.width - gap else Constraints.Infinity
-        val beside = labelPart.maxIntrinsicWidth(Constraints.Infinity) <= besideRoom
-        val labelPlaced = labelPart.measure(Constraints(maxWidth = (if (beside) besideRoom else room).coerceAtLeast(0)))
-        val contentWidth = if (beside) iconPlaced.width + gap + labelPlaced.width else maxOf(iconPlaced.width, labelPlaced.width)
-        val stackGap = 2.dp.roundToPx()
-        val contentHeight = if (beside) maxOf(iconPlaced.height, labelPlaced.height) else iconPlaced.height + stackGap + labelPlaced.height
-        val width = constraints.constrainWidth(if (constraints.hasBoundedWidth) constraints.maxWidth else contentWidth)
-        val height = constraints.constrainHeight(contentHeight)
-        layout(width, height) {
-            val left = (width - contentWidth) / 2
-            val top = (height - contentHeight) / 2
-            if (beside) {
-                iconPlaced.place(left, (height - iconPlaced.height) / 2)
-                labelPlaced.place(left + iconPlaced.width + gap, (height - labelPlaced.height) / 2)
-            } else {
-                iconPlaced.place((width - iconPlaced.width) / 2, top)
-                labelPlaced.place((width - labelPlaced.width) / 2, top + iconPlaced.height + stackGap)
-            }
-        }
+        CornerButton(
+            label = "Reply",
+            icon = Icons.AutoMirrored.Outlined.Reply,
+            onTap = { open(ComposeKind.REPLY) },
+            above = {
+                val small = Modifier.padding(horizontal = 4.dp)
+                // top to bottom: Forward, then Reply all directly above Reply, as on the web.
+                SmallCornerButton("Forward", Icons.AutoMirrored.Outlined.Forward, { open(ComposeKind.FORWARD) }, small)
+                if (replyAll) SmallCornerButton("Reply all", Icons.AutoMirrored.Outlined.ReplyAll, { open(ComposeKind.REPLY_ALL) }, small)
+            },
+        )
     }
 }
 

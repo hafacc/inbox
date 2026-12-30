@@ -4,7 +4,7 @@ import type { MailState } from "../mail-state.svelte";
 
 /**
  * Run thread action `action` on thread `id`, wherever it was picked: an open thread's header,
- * menu or corner button, a row's round menu or swipe, or a row's screen-reader buttons. `sender`
+ * menu or bar of actions, a row's swipe, or a row's screen-reader buttons. `sender`
  * is whom "Filter mail like this" filters by; without one that action does nothing.
  */
 export function runThreadAction(

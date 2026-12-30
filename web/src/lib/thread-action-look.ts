@@ -1,4 +1,4 @@
-// How a thread's actions look wherever they are drawn as icons or wedges: their icons, names and colors.
+// how a thread's actions look wherever they are drawn: their icons and names.
 import type { ThreadAction } from "@inbox/shared/view-filter";
 import AlarmClockOff from "@lucide/svelte/icons/alarm-clock-off";
 import Check from "@lucide/svelte/icons/check";
@@ -16,19 +16,6 @@ import ShieldCheck from "@lucide/svelte/icons/shield-check";
 import Tag from "@lucide/svelte/icons/tag";
 import Trash2 from "@lucide/svelte/icons/trash-2";
 import type { IconType } from "./components/icons";
-import type { HoldTone } from "./hold-menu.svelte";
-
-/** One action as a round menu's wedge, before it is placed. */
-export type HoldMenuItemLook = {
-  /** the action */
-  id: string;
-  /** its name */
-  label: string;
-  /** its glyph */
-  icon: IconType;
-  /** its colors */
-  tone?: HoldTone;
-};
 
 /** Each thread action's icon; the importance marker draws its own. */
 export const ACTION_ICONS: Record<ThreadAction, IconType | null> = {
@@ -95,12 +82,4 @@ export function threadActionWords(
     case "filter":
       return "Filter mail like this";
   }
-}
-
-/** A thread action's colors as a wedge: Done's green, the danger color for spam and delete, the accent for Unpin. */
-export function threadActionTone(action: ThreadAction): HoldTone {
-  if (action === "done") return "done";
-  else if (action === "spam" || action === "delete") return "danger";
-  else if (action === "unpin") return "on";
-  else return "plain";
 }

@@ -1,7 +1,6 @@
 package cc.hafa.inbox.ui
 
 import android.content.Context
-import android.view.View
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -51,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import cc.hafa.inbox.core.compose.LinkMode
 import cc.hafa.inbox.core.compose.LinkRequest
 import cc.hafa.inbox.core.mail.linkAddress
-import cc.hafa.inbox.core.menu.rowHoldWedges
 import cc.hafa.inbox.mail.BodyLink
 import cc.hafa.inbox.mail.CODE_INDENT
 import cc.hafa.inbox.mail.QUOTE_INDENT
@@ -64,7 +61,7 @@ private val CODE_CHIP_PADDING = TextPaddingValues(horizontal = 2.sp, vertical = 
 
 /**
  * The composer's body field (and the signature's, named by [label]): rich text, with the quote bar and code background drawn behind its
- * lines. A hold on a link opens the round menu with Open, Edit and Remove (TalkBack lists them
+ * lines. A hold on a link opens a popup menu at the finger with Open, Edit and Remove link (TalkBack lists them
  * among the field's actions), and a tap on one still puts the caret there; Edit and the toolbar's
  * Link button open the link dialog ([RichBody.linkDialog]).
  */
@@ -80,9 +77,8 @@ fun RichBodyField(
     val colors = paper
     val focus = focusRequester ?: remember { FocusRequester() }
     val context = LocalContext.current
-    val root = LocalView.current
     val haptics = LocalHapticFeedback.current
-    val menu = LocalHoldMenu.current
+    val menu = LocalLinkMenu.current
     var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
     LaunchedEffect(body, colors) {
         body.state.config.linkColor = colors.accent
@@ -118,8 +114,7 @@ fun RichBodyField(
                         Modifier.pointerInput(body, menu) {
                             // The link pressed and where in the text, from the press going down to the tap or hold it becomes.
                             var pressed: Pair<BodyLink, Int>? = null
-                            holdMenuGestures(
-                                menu ?: HoldMenuState(),
+                            holdGestures(
                                 haptics,
                                 claim = true,
                                 // The field never saw the press, so the caret goes where it landed here.
@@ -129,12 +124,12 @@ fun RichBodyField(
                                         body.state.selection = TextRange(offset)
                                     }
                                 },
-                                open = { pressedAt ->
+                                onHold = { pressedAt ->
                                     val link = pressed?.first
                                     if (menu == null || link == null || pressedAt == null) {
                                         false
                                     } else {
-                                        menu.show(composerLinkMenu(context, root, pressedAt, body, link))
+                                        menu.show(composerLinkMenu(context, pressedAt, body, link))
                                         true
                                     }
                                 },
@@ -208,29 +203,14 @@ private fun runComposerLinkAction(context: Context, body: RichBody, link: BodyLi
 }
 
 private val COMPOSER_LINK_ITEMS = listOf(
-    HoldMenuItem("open", "Open", Icons.AutoMirrored.Outlined.OpenInNew),
-    HoldMenuItem("edit", "Edit", Icons.Outlined.Edit),
-    HoldMenuItem("remove", "Remove", Icons.Outlined.LinkOff),
+    LinkMenuItem("open", "Open", Icons.AutoMirrored.Outlined.OpenInNew),
+    LinkMenuItem("edit", "Edit", Icons.Outlined.Edit),
+    LinkMenuItem("remove", "Remove link", Icons.Outlined.LinkOff),
 )
 
-// The round menu of [link] in the composer held at [finger] (pixels in [root]), laid out as a row's is.
-private fun composerLinkMenu(context: Context, root: View, finger: Offset, body: RichBody, link: BodyLink): HoldMenuSpec {
-    val density = root.resources.displayMetrics.density
-    val arcs = rowHoldWedges(
-        COMPOSER_LINK_ITEMS.map { it.id },
-        finger.x / density,
-        finger.y / density,
-        root.width / density,
-    )
-    return HoldMenuSpec(
-        center = finger,
-        wedges = holdWedges(COMPOSER_LINK_ITEMS, arcs),
-        pill = pillOf(link.link.href),
-        url = true,
-        label = "Link actions",
-        onPick = { item -> runComposerLinkAction(context, body, link, item.id) },
-    )
-}
+/** the popup menu of [link] in the composer held at [finger] (root pixels): its address on top, then Open, Edit and Remove link. */
+internal fun composerLinkMenu(context: Context, finger: Offset, body: RichBody, link: BodyLink): LinkMenuSpec =
+    LinkMenuSpec(at = finger, address = link.link.href, items = COMPOSER_LINK_ITEMS, onPick = { item -> runComposerLinkAction(context, body, link, item.id) })
 
 // TalkBack's Open, Edit and Remove for each link in the composer, naming the link when there are several.
 private fun composerLinkActions(context: Context, body: RichBody): List<CustomAccessibilityAction> {

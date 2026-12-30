@@ -334,14 +334,20 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
   for one action, 5 seconds, as in latr. On a phone (Android, and the web at phone width) the undo
   bar sits just above the bottom bar on the line of the Compose button, narrowed to stop short of it on both
   sides while the button shows, its text wrapping to two lines; the button never moves for it. With
-  no Compose button on screen the bar may take the full width, less the margins. While an open thread's or
-  the selection's round corner button shows, the bar sits above that button, never under it.
+  no Compose button on screen the bar may take the full width, less the margins; while rows are
+  selected or a thread is open, it sits just above the action bar that takes the bottom bar's place.
+  In an open thread the Reply button counts as Compose: the bar narrows beside it and widens again
+  once the reply buttons slide away on a scroll.
 - **Reply** opens the full composer on every width, as Reply all and Forward do (a reply started on
-  the device opens again as it was); there is no short reply field under the thread. Under the last
+  the device opens again as it was); there is no short reply field under the thread. On a phone
+  (Android and the web at phone width) Reply is the open thread's round corner button, in Compose's
+  place and look with a reply arrow for the pen, and Reply all and Forward are small round buttons
+  always shown above it (Reply all directly above Reply, Forward above that), as New todo sits above Compose (Reply all only when it is offered, below),
+  each with its name for screen readers (and a tooltip on the web); the three slide away while the
+  messages scroll down and come back on a scroll up, as Compose does. On the wide web, under the last
   message an open thread shows Reply, Reply all and Forward buttons, one row sharing its width equally
-  with equal gaps, each button's icon and label centered in it. The row's edges line up with the
-  messages' card on a phone (Android and the web at phone width) and with the messages' content,
-  24 in from the thread card's edges, on the wide web. A label too long to sit beside its icon goes
+  with equal gaps, each button's icon and label centered in it, its edges lined up with the
+  messages' content, 24 in from the thread card's edges. A label too long to sit beside its icon goes
   under it, wrapping at spaces, so a large font never overflows a button. On a phone, Reply, Reply all
   and Forward open the full-screen composer a new message uses, over the thread (the web at phone
   width too, rather than inside the thread card), so they can be parked like it (see "Parking a
@@ -388,7 +394,7 @@ except where the list says.
   into or out of a bundle, under the user: that move waits until focus goes elsewhere
   (`shared/src/held-places.ts`, a todo held by its row key). In focus mode, unpinning it likewise
   leaves it showing in place until focus leaves (`shared/src/focus.ts`). A row focused by a click or
-  tap (a todo being edited, a row whose button or hold menu was used) holds nothing: pinning or
+  tap (a todo being edited, a row whose button was used) holds nothing: pinning or
   unpinning it moves it at once.
   Only the pinning waits; a reply, a new label or a refetch moves the focused thread at once, as
   any other. Closing a thread lets go of what its being open held, so it moves where it belongs
@@ -459,24 +465,41 @@ except where the list says.
   with a dot when selected; a selected row (a thread, a todo, an email with a todo) is marked by its tint and its
   avatar's check (a todo's ring) alone, with no bar along its edge. While rows are selected, a swipe on any thread or todo acts on that row
   alone, as it does otherwise, never on the selection (`threadSwipeAction` and `todoSwipeAction`
-  take no selection; `shared/testdata/swipe-fixtures.json`). On a phone (Android, and the web at
-  phone width) the selection bar takes the bottom bar's place at the bottom of the screen, and
-  Compose and New todo hide while rows are selected. The bar is 56 dp (px) tall and the same on both: Clear,
-  the count and Select all (or none). Every action that would change something is on a round corner
-  button (below) 12 above the bar: on its inner ring Done and Snooze, Move to inbox taking
-  Done's place and Wake now Snooze's wherever they apply; on its outer ring Pin (Unpin) first, then a
-  Done or Snooze so displaced, Label, Mark read or unread, Report spam or Not spam and Delete (Move to
-  inbox when every selected thread is in the trash and no todo is selected), in the open thread's
-  order (below), the same icons for the same actions. For todos alone the inner ring holds Done alone,
-  and the outer ring Snooze, Pin (Unpin) and Delete. An outer ring of one joins the inner ring, and so
-  does every action when the inner ring would be empty; otherwise, with Done or Snooze missing, Pin
-  joins the inner ring, as in the open thread, so threads and todos together have Done and Snooze
-  inside and Pin and Delete beyond (`selectionDisc` in `shared/src/selection.ts`, same
-  fixtures). The undo bar rises above the button. Above phone width the
-  web's bar keeps every action in the header: Wake now as a ringed pill, Snooze, Pin, Label, Mark read,
-  Spam and Delete as icons, then Move to inbox as a ringed pill and Done as a green pill. A selection of
-  threads and todos together offers only
-  the actions both have (Done, Snooze, Pin, Delete); labels, move, category, read and spam show only
+  take no selection; `shared/testdata/swipe-fixtures.json`). Holding a row selects it (below), so
+  a selection can be started without finding the avatar or dot.
+- **The selection on a phone** (Android, and the web at phone width). A top bar takes the large
+  title's place, moving the list down rather than covering its top: Clear (×), the count ("3
+  selected") and Select all (or none). The bottom bar's
+  floating pill turns into the selection's actions and takes the full width, the round Search
+  button gone, and Compose and New todo hide: Done, Snooze, Pin, Label and More, each an icon over
+  its name, the same five for threads, todos or both. Move to inbox takes Done's slot and Wake now
+  Snooze's wherever they apply, and Pin is Unpin when every selected row is pinned; a slot whose
+  action wouldn't change anything drops out (`selectionBar` in `shared/src/selection.ts`, `bar` in
+  `shared/testdata/selection-fixtures.json`). More opens a bottom sheet like the bottom bar's More,
+  titled with the count ("3 selected"; an open thread's with its subject): a Done or Snooze so displaced, Mark read or unread, Report spam or Not spam, and Delete last, in
+  the danger color (Move to inbox when every selected thread is in the trash and no todo is
+  selected). A slot's name too long for it ("Move to inbox") shrinks to fit rather than being cut.
+  The action keys act as the bar does, on selected bundles too. A sideways swipe on the pill does
+  nothing while rows are selected, and Back (and Escape) clears the selection. After any action the selection ends, the pill turns back into the
+  views, and the usual undo bar shows; undo puts the rows back without selecting them again. Label
+  is the exception while its sheet is open: it takes several choices, and the selection ends as it
+  closes if anything changed (`selectionAfter`, `after` in the same fixtures).
+- **Label on a selection.** Threads get the label sheet as anywhere else. A todo's `#tags` name
+  labels, so for todos Label adds or removes that label's tag in each todo's text: a label shows
+  checked when every selected thread carries it and every selected todo's text names it, and
+  choosing it then takes it off all of them (each todo losing every tag naming it, a nested
+  label's tags kept, with one space beside it, unless that would leave no text); otherwise it is
+  added to each one without it (a todo gaining ` #tag`, spelled as `labelTag` has the label's name,
+  at its end). Each change touches only the todo's text, not its modified time, so no todo moves;
+  undo puts each todo back as it was. A label whose name can't be a tag (no letter, as "2024") still
+  goes on the threads, the todos keep their text, and a short message says so; the threads alone
+  then decide whether it shows checked (`selectionLabelChoice` in `shared/src/selection.ts`,
+  `selectionLabel` in the selection fixtures; `labelTagChoice` in
+  `shared/src/todos/label-tags.ts`, `choose` in `shared/testdata/label-tag-fixtures.json`).
+- **The selection's actions on a wide web screen** stay in its header: Wake now as a ringed pill,
+  Snooze, Pin, Label, Mark read, Spam and Delete as icons, then Move to inbox as a ringed pill and
+  Done as a green pill. A selection of threads and todos together offers only
+  the actions both have (Done, Snooze, Pin, Label, Delete); move, category, read and spam show only
   when the selection is all threads (`selectionActions` in
   `shared/src/selection.ts`, fixtures in `shared/testdata/selection-fixtures.json`). Delete moves the
   selected threads to the trash and deletes the selected todos, as one undo; with only threads, all
@@ -484,14 +507,6 @@ except where the list says.
   Add todo: an email's Add todo opens its own todo to write, saved only once it has text, which
   several emails at once have no way to give.
 - Undo puts back the rows the action took out and the focus it had.
-- **Round menus.** Every round menu, on both platforms, is one element (web `hold-menu.svelte`, Android
-  `HoldMenu.kt`), its geometry and hit-testing shared (`shared/src/hold-menu.ts`, Android
-  `core/menu/HoldMenu.kt`; fixtures in `shared/testdata/hold-menu-fixtures.json`): wedges on one or two
-  rings, the danger color for destructive ones and Done's green for Done when lit, the 30% scrim, the
-  grow-in, the finger's ring, a haptic tick as the finger enters a wedge, and a pill naming the wedge under
-  the finger. A finger up to 28 past the outermost wedge at its angle still counts for it. Not spam is
-  a shield with a check on both platforms, apart from Report spam's octagon, and Move to inbox an
-  inbox tray, out of the trash as well.
 - **The phone's bottom bar.** On a phone (Android, and the web at phone width; wider web screens
   keep the sidebar and header search) views and search sit at the bottom, in the thumb's reach, and
   there is no top bar. A floating pill on the card color, 16 from the sides and above the
@@ -504,9 +519,9 @@ except where the list says.
   it while the finger is down; it takes a third of the screen's width or a flick, and does nothing
   past the first or last tab or while More is lit. Swipes on the list never switch views. Beside
   the pill, the same height, a round Search button. The list fades to the page color behind them,
-  and its end scrolls clear of them and the corner buttons. The bar shows only over a list: the
-  selection bar takes its place while rows are selected, and the open thread, the composer and full
-  pages cover it.
+  and its end scrolls clear of them and the corner buttons. The bar shows only over a list: while
+  rows are selected it holds the selection's actions instead (above), the open thread has the same
+  action bar at the bottom (below), and the composer and full pages cover it.
   Screen readers read the tabs as a tab row ("Inbox", selected), More as opening a sheet.
 - **The large title.** The view's name ("Search" in search) is a large bold title at the top of the
   list that scrolls away with it, over a page-colored strip that keeps the status bar readable. On
@@ -525,20 +540,16 @@ except where the list says.
   beside it; its suggestions (people, operators, recent searches) open upward above the field, and
   results fill the list. Compose and New todo hide while search is open. Closing works as in Search
   (below).
-- **Round corner buttons.** On a phone the Compose button, the selection's actions button and the open
-  thread's actions button are round 56 dp (px) buttons in a bottom corner, 16 from the side, Compose
-  12 above the bottom bar, the selection's 12 above its bar and the open thread's 16 from the bottom. The actions buttons show vertical dots on the accent color,
-  as Compose shows its pen. A press on an actions button grows its round menu out of it: a quarter disc
-  opening up and inward, the inner ring 44 to 130 from the button's middle and the outer 130 to 212, each
-  ring's wedges sharing 90° equally from the top, its pill saying "Slide to an action". Sliding onto a
-  wedge and letting go picks it; letting go on the button keeps the menu open ("Tap an action") for a
-  tap, the arrow keys and Enter; Enter or Space on the focused button opens it so, focus on its first
-  wedge. The menu stays as long as the finger rests; Escape, Back or a tap away (the button too) closes
-  it. Dragging down from any corner button, more than 24 below where the press began and before reaching
-  any wedge (`cornerDragStarts`), lifts the button: its menu fades away over 150 ms, it grows a little
+- **Round corner buttons.** On a phone the Compose button (and in an open thread Reply, above) is a
+  round 56 dp (px) button in a bottom corner, 16 from the side and 12 above the bottom bar (the
+  thread's action bar), its icon on the accent color. Nothing round
+  opens a menu: every action is on a bar or a sheet. Dragging down from a corner button, more than
+  24 below where the press began (`cornerDragStarts` in `shared/src/hold.ts`, fixtures in
+  `shared/testdata/hold-fixtures.json`), lifts the button: it grows a little
   with a deeper shadow, a haptic marks it, and it follows the finger, sideways too; letting go snaps it
   over 200 ms to the nearer bottom corner (the middle counts as right), and every
-  corner button moves there, New todo with Compose, the disc mirrored (`cornerSide`). The side is one
+  corner button moves there, New todo with Compose and Reply all and Forward with Reply
+  (`cornerSide`). The side is one
   setting on the device (web localStorage, kept across sign-out; Android preferences), right by
   default, also set under Settings, "Round buttons": Left or Right; TalkBack offers the move as an
   action on each button. Compose keeps its tap. While the on-screen keyboard is up the corner buttons
@@ -547,62 +558,37 @@ except where the list says.
   web on a phone) slide away while the user scrolls the list down and come back on a scroll up; they show
   again whenever the app is opened or returned to and whenever the view or the open thread changes. A
   scroll the user didn't make (the browser or the app keeping a place) never hides them.
-- **Holding an email row** (Android, iOS, and the web on touch) for 450 ms anywhere on it, its
-  avatar too, opens its round menu where the finger is, rather than selecting it: a half disc (180°)
-  on the row ring opening straight up, four equal wedges left to right: Label, Pin (Unpin when
-  pinned) just left of straight up, Delete (Move to inbox from the trash) just right of it, and
-  Report spam (Not spam in spam) (`rowHoldActions` in `shared/src/view-filter.ts`, fixtures in
-  `shared/testdata/thread-action-fixtures.json`), the subject (an email drawn as its todo: the
-  todo's text) in the pill. Near a side it turns inward just enough, in whole degrees, that every
-  wedge stays on screen, up to 90° at the very edge, where it opens sideways (Label above on the
-  left, Report spam above on the right). Within 190 px (dp) of the top it opens right and down, or
-  within 110 of the right edge left and down, mirrored, turning further inward the same way near a
-  side (`emailHoldWedges` in `shared/src/hold-menu.ts`, `email` in the hold-menu fixtures). Label opens the same label picker as the open thread. Done, Snooze, Wake now
-  and Mark read are on its swipes, the open thread's round menu and the selection bar instead. It
-  acts on that email alone, even while others are selected. Sliding, letting go, taps and Back work
-  as on a todo's. Selecting stays on the avatar (and, while anything is selected, a tap on any row;
-  shift-click on a desktop). TalkBack's long press on the row opens the menu on its avatar for taps,
-  and the row's actions for TalkBack (Android), VoiceOver (iOS) and screen readers (the web) are its
-  swipes' and then the menu's: Done (Move to inbox), Snooze (Wake now), Label, Pin (Unpin), Delete
-  (Move to inbox) and Report spam (Not spam).
-- **Holding a bundle's row** (Android, and the web on touch) for 450 ms, closed or the open bundle's
-  header, opens a round menu centered where the finger is, placed as a todo's,
-  its name in the pill: Pin all
-  and Delete all, acting on every thread and todo Done all takes (those shown and the rest Gmail
-  lists, with one undo that covers those listed later): Pin all pins them, so they leave the bundle
-  for the inbox, and Delete all moves the threads to the trash and deletes the todos. When every
-  thread and todo it shows is pinned and Gmail has no more, Pin all is Unpin all (Unpin's icon and
-  color), unpinning them all with one undo, there and wherever Pin all shows
-  (`bundleUnpinsAll` in `shared/src/bundles.ts`, `unpinAll` in the bundle fixtures). The bundle's swipes stay Done all and Snooze all. Sliding,
-  letting go, taps and Back work as on a todo's; TalkBack's long press on the row opens it on the
-  label's mark for taps, and the row's actions for TalkBack and screen readers are Done all, Snooze
-  all, Pin all and Delete all, on an open bundle's header too (the web's screen readers find its
-  Done all among its buttons).
-- **Hold menu.** Holding a todo for 450 ms, on its select dot or anywhere else on the row, opens a
-  third of a disc (120°) centered where the finger is, cut into equal wedges, with a pill above naming the todo: Pin
-  (Unpin when pinned; on a done todo too, as on an archived email) and Delete, with the usual undo,
-  acting on that todo only, even while others are selected. A right click on the dot, the menu key
-  (on the dot or a focused row) and TalkBack's long press open it on the dot instead. A todo's and a
-  bundle's disc are placed alike (an email's half disc is above) (`rowHoldWedges` in
-  `shared/src/hold-menu.ts`, `row` in the hold-menu fixtures): straight up, Pin up and to the left
-  (90° to 150°, counterclockwise from rightward) and Delete up and to the right (30° to 90°); right
-  and down within 190 px (dp) of the top, Pin to the right and Delete below; within 110 of the left
-  edge turned 45° right, Pin above and Delete to the right, at the bottom too; and within 110 of the
-  right edge the same, mirrored, opening leftward, so it stays on screen wherever the finger is.
-  Sliding onto a wedge lights it (the pill
-  names it, with a haptic tick) and letting go picks it; letting go without sliding keeps the disc
-  open for a tap, and on the web for the arrow keys and Enter; Escape, Back or a tap away closes it.
-  A press on the dot never scrolls the list, so sliding to a wedge moves only the disc; a quick tap
-  on a wedge right after letting go picks it; and while the disc is open it takes every key, so no
-  list shortcut acts under it. It is a menu to assistive tech, each wedge an item. The disc grows in
-  from 15% of its size at the finger while fading in, over 200 ms, and the scrim fades in to 30% over
-  150 ms; the finger ring and pill show at once. With reduced motion (animations off on Android) it
-  shows at once. A press elsewhere on the row that moves before the hold scrolls or swipes, and once
-  the disc opens the finger slides from where it is, letting go where it pressed keeping the disc
-  open for a tap. A long press never selects: the dot does. Android shows the same disc when a link
-  in an email is held: Open (as a tap does), Copy link and Share, with the link's full address in the
-  pill, and TalkBack lists Copy link and Share among a link's actions (opening is its own tap); the
-  web keeps the browser's own link menu on a phone and its right-click menu on a desktop.
+- **Holding a row** (Android, and the web on touch) for 450 ms (`HOLD_MS`), an email's, a todo's or an
+  email drawn as its todo, anywhere on it, selects it with a haptic tick (on the web where the
+  device can vibrate), so the selection's bar appears; holding a row already selected keeps it so.
+  The avatar and the todo's dot still select on a tap, and while anything is selected a tap on any
+  row toggles it (shift-click selects a range on a desktop). A press that moves before the hold
+  scrolls or swipes instead. TalkBack's long press (and the web's screen readers' select action)
+  does the same, and a row's actions for TalkBack and screen readers are its swipes' and then
+  Label, Pin (Unpin), Delete (Move to inbox) and Report spam (Not spam) (`rowHoldActions` in
+  `shared/src/view-filter.ts`, fixtures in `shared/testdata/thread-action-fixtures.json`; a todo's:
+  Pin and Delete).
+- **Holding a bundle** (Android, and the web on touch), its closed row or the open bundle's header,
+  selects the whole bundle: its row gets the check and counts as every thread and todo Done all
+  takes, the set its swipe acts on (those shown and the rest Gmail lists, with one undo that covers
+  those listed later; `bundleSweepIds` in `shared/src/bundles.ts`). The bar's actions apply to all
+  of it, beside any other rows selected: Pin pins them, so they leave the bundle for the inbox, and
+  is Unpin when every thread and todo it shows is pinned and Gmail has no more (`bundleUnpinsAll`,
+  `unpinAll` in the bundle fixtures); More's Delete moves the threads to the trash and deletes the
+  todos; Mark read, Spam and Label reach every thread Done all takes too, Gmail's other ones once
+  listed, under the same undo. The bar offers what the bundle's loaded threads and todos would take,
+  with the rest of the selection (`selectionOffer` in `shared/src/selection.ts`, `offer` in the
+  selection fixtures). The selected bundle's header keeps its tint while it is open, and a tap on
+  one of its rows leaves it as it is: it is selected with the bundle already. The count says each
+  thread and todo once. Select all takes the bundles the list shows too. A tap on the open bundle's
+  header still closes it, and its swipes stay Done all and Snooze all. TalkBack's long press selects it, and the row's actions for TalkBack and screen readers are
+  Done all, Snooze all, Pin all and Delete all, on an open bundle's header too (the web's screen
+  readers find its Done all among its buttons).
+- **Holding a link.** On Android a link held in an email or a todo opens the system's popup menu at
+  the finger: the link's full address on top, then Open (as a tap does), Copy link and Share; TalkBack
+  lists Copy link and Share among a link's actions (opening is its own tap). The web keeps the
+  browser's own link menu on a phone and its right-click menu on a desktop. Links being written are
+  under "Sending" (below).
 - An action takes a row out of a list only when the list's own filter no longer matches the thread:
   Done leaves the inbox (and a search asking for `in:inbox`, or `-is:done`) but stays, archived, in a
   label, Sent, Done-filtered views and any search that doesn't ask for the inbox; Move to inbox
@@ -652,13 +638,13 @@ except where the list says.
   shows a longer one whole, another cuts it again) and the importance marker, when the thread offers
   Mark important or not (web and Android alike). On a wide web screen
   the subject is cut to one line in the header, and a click on it shows it whole the same way
-  rather than closing the thread. Its other actions are on a round corner button (above), where Compose
-  sits in the list: Done (Move to inbox once done) and Snooze on the inner ring, Pin (Unpin), Label, Add
-  todo (Edit todo), Mark read or unread, Report spam (Not spam in spam) and Delete (Move to inbox in
-  the trash) on the outer, the selection's order with Add todo after Label;
-  in spam and the trash, with no Done, Pin stays on the inner ring beside Snooze
+  rather than closing the thread. Its other actions are on the selection's action bar, the same
+  floating pill at the bottom where the bottom bar sits in the list: Done (Move to inbox once done),
+  Snooze, Pin (Unpin) and Label, then More, whose sheet holds Add todo (Edit todo), Mark read or
+  unread, Report spam (Not spam in spam) and Delete (Move to inbox in the trash), Delete last in
+  the danger color; in spam and the trash, with no Done, the bar has one slot fewer
   (`threadActionPlaces` in `shared/src/view-filter.ts`, same fixtures). The messages scroll
-  under the button, their end kept clear of it and of the undo bar above it. Wake now (when snoozed)
+  under the bar, their end kept clear of it and of the undo bar above it. Wake now (when snoozed)
   and Filter mail like this are buttons on the line above the messages, with the label chips and
   the message count ("3 messages"), each in a 48 dp (px) tall tap area, the line 16 in from the
   sides. Below it, on the page color, the messages scroll on a card 4 in from the screen's edges
@@ -836,8 +822,8 @@ On the web, with Show todos on:
   side), its first line in Geist at the weight of a new email's subject (semibold; bold above it), edited in place (Shift+Enter for a
   new line, ⌘B/⌘I, known tags offered for the `#tag` at the cursor: a dropdown, or at phone width a
   row on top of the keyboard, as latr has it), a repeat line, and the hover actions; on touch,
-  latr's swipes, a long press for the hold menu, and no buttons under the text being edited (the
-  swipes and the hold menu cover them). A tap on the text opens it with the cursor where it landed;
+  latr's swipes, a long press to select, and no buttons under the text being edited (the
+  swipes and the selection's bar cover them). A tap on the text opens it with the cursor where it landed;
   a tap elsewhere on the row (above, below or beside the text) opens it with the cursor at the end.
   Web addresses in the text are links that work as an email's do (see *Web addresses* under
   *Images and trackers*): a tap opens one rather than the editor, and a hold gives a link's menu
@@ -910,20 +896,20 @@ as the web, from the same `:core` logic (`todo/` ports `list.ts`, `tags.ts` and 
 their fixtures), and:
 
 - **Rows.** A tap opens the text to edit, with no buttons under it (as on the web at phone width:
-  snoozing and waking are the rightward swipe, Pin and Delete the hold menu, from a long press on
-  the row or its select dot);
+  snoozing and waking are the rightward swipe, Pin and Delete the selection's bar, from a long
+  press on the row or a tap on its select dot);
   the keyboard's action key (or a typed line break) acts as Enter does on the web, and shows Next
   or Done as on the web. Known tags show
   as a row on top of the keyboard while a `#tag` is typed. A swipe right snoozes (or makes a done or snoozed todo active again), left marks
   it done (or makes a done one active again, as a done thread's moves it back to the inbox); no
-  swipe deletes (Delete is on the hold menu). A swipe goes by the row's own state wherever it is
+  swipe deletes (Delete is in the selection's More). A swipe goes by the row's own state wherever it is
   listed, so in search, which lists every state together, each thread and todo swipes as it does
   in its own view (`threadSwipeAction`, `todoSwipeAction`).
 - **New todo** is a small button above Compose, as on the web, taking taps on a 48 dp square around
   it. The phone's bottom bar has Todos between Snoozed and Done; the web's sidebar lists it after Done.
 - **Reminders** when a todo's snooze ends, as for threads (Notifications, below); a todo on an
   email has none, its email's reminder is the one.
-- **Todos on an email** as on the web: Add todo (or Edit todo) on the open thread's corner button, the
+- **Todos on an email** as on the web: Add todo (or Edit todo) in the open thread's More, the
   todo's line under the snippet of its email's row and at the top of the open email's messages,
   with no actions of its own, and the Todos view's row of its own for an active email's todo.
 
@@ -982,8 +968,9 @@ All sends go one way:
    be saved (the dialog says why). On web the dialog sits outside the composer's form, so its Save,
    Enter and Escape are its own: Enter saves, Escape closes only the dialog. Only the cursor in a
    link or at either of its edges counts as in it. A hold on a link (and a right click on
-   web, or the menu key with the cursor in one) opens the round menu, laid out as a row's, with Open,
-   Edit (the same dialog) and Remove (back to plain text, the words kept); a tap still places the
+   web, or the menu key with the cursor in one) opens a popup menu at the link (Android's system
+   popup; the web's own menu style), with Open, Edit (the same dialog) and Remove link (back to
+   plain text, the words kept); a tap still places the
    cursor. TalkBack lists Open link, Edit link and Remove link among the field's actions. Web runs
    Tiptap's commands (`rich-doc.ts`), Android the same edits on a line's runs (`:core`
    `compose/RichLinks.kt`); both pass the `links` cases of `rich-fixtures.json`. The HTML part comes from the rich text; the plain-text part is it as markdown,
@@ -1207,7 +1194,7 @@ Android) both happen at once. TalkBack and the keyboard reach Minimize and the s
 ("Draft: Re: Lunch Friday"; on the web focus moves to the strip). The strip is no layer: Back passes
 it by and closes what is under it as usual, and Back in the reopened composer closes it as before,
 keeping the draft. The strip sits at the very bottom, and everything else at the bottom of the
-screen (the round corner buttons, the undo and sending bars, the selection bar, the ends of lists
+screen (the round corner buttons, the undo and sending bars, the action bars, the ends of lists
 and of the open thread) sits above it while it shows (web `--safe-bottom` in `app.css`), the
 bottom bar too; the More sheet, other sheets and menus cover it. One message is parked at a time: opening another composer
 (Compose, Reply, a draft, a shortcut or a share) keeps the parked one as a draft, with the usual
@@ -1440,7 +1427,7 @@ web or mail address; a scheme is put in lower case (`Https://` opens), and Andro
 app opens a link.
 Markers and `#` inside an address don't style it, while a style around one does. They behave as
 links in HTML mail: on web a click opens a new tab and a hold or right click gives the browser's own
-menu; on Android a tap opens the browser and a hold opens the link disc (Open, Copy link, Share),
+menu; on Android a tap opens the browser and a hold opens the link's popup menu (Open, Copy link, Share),
 with TalkBack offering the same. `findWebLinks` in `shared/src/web-links.ts` and `:core`
 `mail/WebLinks.kt`, fixtures `shared/testdata/web-link-fixtures.json`; a todo's links are
 `styledTree`'s link nodes (`todo-list-fixtures.json`). The composer's bare URLs follow the same

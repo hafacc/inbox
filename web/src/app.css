@@ -208,6 +208,32 @@ html {
   --shadow-sheet: 0 0 0 1px var(--color-border), 0 -8px 32px rgb(0 0 0 / 0.5);
 }
 
+/*
+ * a menu's hover tint and divider (components/menu.ts). In light they are the theme's own; in dark
+ * the theme's match a menu's raised surface, so they are mixed from the text color to show in every
+ * theme.
+ */
+@theme inline {
+  --color-menu-hover: var(--menu-hover);
+  --color-menu-divider: var(--menu-divider);
+}
+:root {
+  --menu-hover: var(--color-surface-hover);
+  --menu-divider: var(--color-separator);
+}
+.dark {
+  --menu-hover: color-mix(
+    in srgb,
+    var(--color-text) 10%,
+    var(--color-surface-raised)
+  );
+  --menu-divider: color-mix(
+    in srgb,
+    var(--color-text) 14%,
+    var(--color-surface-raised)
+  );
+}
+
 html,
 body {
   background-color: var(--color-bg);

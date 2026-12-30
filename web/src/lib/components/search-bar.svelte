@@ -35,6 +35,14 @@
   import { getComposeHub } from "../compose/compose-hub.svelte";
   import { getMailState } from "../mail-state.svelte";
   import { searchPlan } from "../search/search-plan";
+  import {
+    menuHeading,
+    menuHighlight,
+    menuIcon,
+    menuItem,
+    menuItemTall,
+    menuPanel,
+  } from "./menu";
   import { closeMenu } from "./menu-motion";
 
   let {
@@ -561,18 +569,14 @@
       role="listbox"
       aria-label={heading}
       class={[
-        "absolute left-0 z-30 p-2 rounded-raised bg-surface-raised shadow-pop animate-rise",
+        menuPanel,
+        "absolute left-0 z-30",
         above
           ? "bottom-[calc(100%+0.75rem)] w-full max-h-[45dvh] overflow-y-auto overscroll-contain"
           : "top-12 w-[320px]",
       ]}
     >
-      <div
-        aria-hidden="true"
-        class="h-7 flex items-center px-2.5 text-[13px] font-semibold text-text-secondary"
-      >
-        {heading}
-      </div>
+      <div aria-hidden="true" class={menuHeading}>{heading}</div>
       {#each listed as candidate, index (candidate.value + candidate.label)}
         <!-- svelte-ignore a11y_click_events_have_key_events: the field handles the keys (Tab, arrows) -->
         <div
@@ -585,8 +589,9 @@
             complete(candidate);
           }}
           class={[
-            "min-h-9 flex items-center gap-3 px-2.5 py-1 rounded-xl text-sm cursor-pointer hover:bg-surface-hover",
-            index === highlight && "bg-surface-muted",
+            candidate.detail ? menuItemTall : menuItem,
+            "cursor-pointer",
+            index === highlight && menuHighlight,
           ]}
         >
           <span class="flex-1 min-w-0">
@@ -619,7 +624,7 @@
             event.preventDefault();
             mail.setView({ kind: "settings", section: "shortcuts" });
           }}
-          class="mt-1 w-full h-9 flex items-center px-2 rounded-full text-[13px] font-semibold text-accent-strong hover:bg-surface-hover"
+          class={[menuItem, "mt-1 font-semibold text-accent-strong!"]}
         >
           All search operators
         </button>
@@ -632,23 +637,19 @@
       role="listbox"
       aria-label="Recent searches"
       class={[
-        "absolute left-0 z-30 p-2 rounded-raised bg-surface-raised shadow-pop animate-rise",
+        menuPanel,
+        "absolute left-0 z-30",
         above
           ? "bottom-[calc(100%+0.75rem)] w-full max-h-[45dvh] overflow-y-auto overscroll-contain"
           : "top-12 w-[min(360px,calc(100vw-2rem))]",
       ]}
     >
-      <div
-        aria-hidden="true"
-        class="h-7 flex items-center px-2.5 text-[13px] font-semibold text-text-secondary"
-      >
-        Recent searches
-      </div>
+      <div aria-hidden="true" class={menuHeading}>Recent searches</div>
       {#each recent as query, index (query)}
         <div
           class={[
-            "flex items-center rounded-full",
-            index === recentHighlight && "bg-surface-muted",
+            "flex items-center rounded-full transition-colors hover:bg-menu-hover",
+            index === recentHighlight && menuHighlight,
           ]}
         >
           <!-- svelte-ignore a11y_click_events_have_key_events: the field handles the keys (arrows, Enter) -->
@@ -661,12 +662,12 @@
               event.preventDefault();
               run(query);
             }}
-            class="flex-1 min-w-0 min-h-12 flex items-center gap-3 pl-3 text-sm cursor-pointer"
+            class={[
+              menuItem,
+              "flex-1 min-w-0 cursor-pointer hover:bg-transparent",
+            ]}
           >
-            <History
-              class="w-4 h-4 shrink-0 text-text-secondary"
-              aria-hidden="true"
-            />
+            <History class={menuIcon} aria-hidden="true" />
             <span class="truncate">{query}</span>
           </div>
           <button
@@ -677,7 +678,7 @@
               event.preventDefault();
               keepRecent(removeRecentSearch(recent, query));
             }}
-            class="w-12 h-12 shrink-0 flex items-center justify-center rounded-full text-text-secondary hover:bg-surface-hover"
+            class="w-10 h-10 pointer-coarse:w-12 pointer-coarse:h-12 max-sm:w-12 max-sm:h-12 shrink-0 flex items-center justify-center rounded-full text-text-secondary hover:bg-menu-hover hover:text-text transition-colors"
           >
             <X class="w-4 h-4" aria-hidden="true" />
           </button>

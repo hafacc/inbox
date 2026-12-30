@@ -1,4 +1,4 @@
-<!-- @component One todo in a list: its select dot (a tap selects the row, as a thread's avatar does; a hold opens a round menu with its own Pin and Delete around the finger, a right click around the dot), its text (edited in place on a click or Enter; its web addresses are links, a click on one opening it and a long touch giving the browser's link menu), its repeat and snooze, and actions on hover or focus. On touch, a swipe right snoozes (or makes it active again) and left marks it done (or makes a done one active again); a long press anywhere on it opens the same round menu around the finger. While anything is selected, a click selects or unselects it, shift-click selects a range, and a swipe still acts on this todo alone. -->
+<!-- @component one todo in a list: its select dot (a tap selects the row, as a thread's avatar does), its text (edited in place on a click or Enter; its web addresses are links, a click on one opening it and a long touch giving the browser's link menu), its repeat and snooze, and actions on hover or focus. On touch, a swipe right snoozes (or makes it active again) and left marks it done (or makes a done one active again); a long press anywhere on it selects it. While anything is selected, a click selects or unselects it, shift-click selects a range, and a swipe still acts on this todo alone. -->
 <script lang="ts" module>
   import { MediaQuery } from "svelte/reactivity";
 
@@ -8,7 +8,6 @@
 
 <script lang="ts">
   import { EditorView } from "@codemirror/view";
-  import { rowHoldWedges } from "@inbox/shared/hold-menu";
   import { rowTodoId, todoRowKey } from "@inbox/shared/list-state";
   import { isoToEpoch } from "@inbox/shared/local-time";
   import { type TodoSwipeAction, todoSwipeAction } from "@inbox/shared/swipe";
@@ -34,11 +33,8 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import { flushSync, onDestroy, untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
   import type { ClassValue } from "svelte/elements";
   import { getComposeHub } from "../compose/compose-hub.svelte";
-  import { HoldPress } from "../hold-menu";
-  import { type HoldMenuItem, holdMenu } from "../hold-menu.svelte";
   import { inputMode } from "../input-mode.svelte";
   import { hasModifier, isEditableTarget } from "../keyboard";
   import { getMailState } from "../mail-state.svelte";
@@ -103,7 +99,7 @@
   const woke = $derived(!isDone && !snoozed && todo.snoozeUntil !== null);
   const doneLabel = $derived(isDone ? "Mark not done" : "Mark done");
   const selecting = $derived(mail.selected.length > 0);
-  const selected = $derived(selecting && mail.selected.includes(focusKey));
+  const selected = $derived(selecting && mail.isSelected(focusKey));
 
   // While the editor has focus its text is kept here, so a list update can't move the caret.
   let draft = $state("");
@@ -116,7 +112,6 @@
   // Where a press on the text landed, and the row's top then: opening this todo can end another's
   // edit and move that one, shifting this row before its editor places the caret.
   let pendingCaret: { x: number; y: number; top: number } | null = null;
-  let dot = $state<HTMLButtonElement>();
 
   const text = $derived(editing && editorFocused ? draft : todo.text);
   const actionsShown = $derived(
@@ -131,12 +126,12 @@
   const endAction = $derived(todoSwipeAction("end", swipeRow));
   // Under a slid-off row stays the move it was let go with until it snaps back: the action
   // changes the todo at once (Done would turn the move under it into Restore). A long press
-  // anywhere on it, but in the open editor (the browser's text selection there), opens the dot's
-  // menu, the finger sliding to a wedge from where it is.
+  // anywhere on it, but in the open editor (the browser's text selection there) or on a link (the
+  // browser's link menu), selects it.
   const swipe = new RowSwipe<TodoSwipeAction>(
     () => ({ start: startAction, end: endAction }),
     (action) => runSwipe(action),
-    (pointerId, press) => openHoldMenu(press, pointerId, press, false),
+    () => mail.holdSelect(focusKey),
     () => !editing && !pressOnLink,
   );
   const startStyle = $derived(
@@ -326,114 +321,9 @@
   // A press on a link in the text, which a long touch leaves to the browser's link menu.
   let pressOnLink = false;
 
-  // A press on the select dot that may become a hold, opening the todo's own Pin and Delete.
-  const dotPress = new HoldPress();
-  let held = $state(false);
-
   onDestroy(() => {
-    dotPress.cancel();
     endTextDrag?.();
   });
-
-  // The middle of the select dot, where the menu key and a right click open its menu.
-  function middleOf(control: HTMLElement): { x: number; y: number } {
-    const rect = control.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  }
-
-  function openHoldMenu(
-    center: { x: number; y: number },
-    pointerId: number | null,
-    press: { x: number; y: number },
-    focusFirst: boolean,
-  ) {
-    const { x, y } = center;
-    const id = todo.id;
-    const items: HoldMenuItem[] = rowHoldWedges(
-      ["pin", "delete"] as const,
-      x,
-      y,
-      window.innerWidth,
-    ).map((wedge) =>
-      wedge.id === "pin"
-        ? todo.pinned
-          ? { ...wedge, label: "Unpin", icon: PinOff, tone: "on" }
-          : { ...wedge, label: "Pin", icon: Pin }
-        : { ...wedge, label: "Delete", icon: Trash2, tone: "danger" },
-    );
-    held = true;
-    holdMenu.open({
-      x,
-      y,
-      items,
-      pill: todo.text.split("\n")[0]?.trim() || "Todo",
-      label: "Todo actions",
-      pointerId,
-      press,
-      focusFirst,
-      onPick: (action) => {
-        // The action then sees the text as typed, as leaving the editor saves it.
-        if (editing) editor?.blur();
-        if (action === "pin") mail.toggleTodoPin(id);
-        else mail.deleteTodos([id]);
-      },
-      onClose: () => {
-        held = false;
-        swipe.endHold();
-      },
-    });
-  }
-
-  function onDotPointerDown(
-    event: PointerEvent & { currentTarget: HTMLButtonElement },
-  ) {
-    // The row's own swipe and long press stay out of a press on the dot.
-    event.stopPropagation();
-    if (event.button !== 0) return;
-    const control = event.currentTarget;
-    const pointerId = event.pointerId;
-    const press = { x: event.clientX, y: event.clientY };
-    try {
-      control.setPointerCapture(pointerId);
-    } catch {
-      // A pointer the browser no longer tracks can't be captured; the press still works.
-    }
-    dotPress.start(pointerId, press.x, press.y, () =>
-      openHoldMenu(press, pointerId, press, false),
-    );
-  }
-
-  // A press on the dot never scrolls the list, so sliding up to a wedge stays the menu's. The
-  // browser decides whether a touch may scroll when it starts, so this listener must be there
-  // before, not added once the menu opens, and not passive (as Svelte makes `ontouchmove`).
-  const holdsTouch: Attachment<HTMLElement> = (element) => {
-    const block = (event: TouchEvent) => {
-      if (event.cancelable) event.preventDefault();
-    };
-    element.addEventListener("touchmove", block, { passive: false });
-    return () => element.removeEventListener("touchmove", block);
-  };
-
-  function onDotPointerMove(event: PointerEvent) {
-    dotPress.move(event.pointerId, event.clientX, event.clientY);
-  }
-
-  function onDotContextMenu(
-    event: MouseEvent & { currentTarget: HTMLButtonElement },
-  ) {
-    event.preventDefault();
-    event.stopPropagation();
-    // A touch held this long already opened the menu.
-    if (dotPress.pending || holdMenu.current !== null) return;
-    // The menu key sends no position.
-    const fromKeyboard = event.clientX === 0 && event.clientY === 0;
-    openHoldMenu(
-      middleOf(event.currentTarget),
-      null,
-      { x: event.clientX, y: event.clientY },
-      fromKeyboard,
-    );
-  }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -450,16 +340,8 @@
   onpointerup={swipe.up}
   onpointercancel={swipe.cancel}
   oncontextmenu={(event) => {
-    // The menu key sends no position: on a focused row it opens the dot's menu, as on the dot.
-    const fromKeyboard = event.clientX === 0 && event.clientY === 0;
-    if (fromKeyboard && !editing && dot) {
-      event.preventDefault();
-      if (holdMenu.current === null)
-        openHoldMenu(middleOf(dot), null, { x: 0, y: 0 }, true);
-    } else if (swipe.holding || held) {
-      // A long touch is opening the hold menu, not asking for the browser's.
-      event.preventDefault();
-    }
+    // a long touch is selecting the row, not asking for the browser's menu.
+    if (swipe.holding) event.preventDefault();
   }}
   onmouseenter={() => (hovered = true)}
   onmouseleave={() => (hovered = false)}
@@ -509,7 +391,7 @@
         ? "bg-surface-raised shadow-raised"
         : selected
           ? "bg-accent-soft"
-          : editing || held
+          : editing
             ? "bg-surface-hover"
             : "bg-surface hover:bg-surface-hover",
       keyboardFocused && "shadow-[inset_0_0_0_2px_var(--color-focus)]",
@@ -523,19 +405,11 @@
       tabindex="-1"
       data-todo-dot
       onclick={(event) => pick(event.shiftKey)}
-      onpointerdown={onDotPointerDown}
-      onpointermove={onDotPointerMove}
-      bind:this={dot}
-      onpointerup={() => dotPress.cancel()}
-      onpointercancel={() => dotPress.cancel()}
-      oncontextmenu={onDotContextMenu}
-      {@attach holdsTouch}
       aria-label={`${selected ? "Unselect" : "Select"} todo`}
       aria-pressed={selected}
-      aria-haspopup="menu"
-      title={`${selected ? "Unselect" : "Select"} (hold for ${todo.pinned ? "Unpin" : "Pin"} and Delete)`}
+      title={selected ? "Unselect" : "Select"}
       class={[
-        "group/check hit-target shrink-0 self-start flex items-center justify-center rounded-full select-none touch-none [-webkit-touch-callout:none] hover:bg-surface-muted transition-colors",
+        "group/check hit-target shrink-0 self-start flex items-center justify-center rounded-full select-none [-webkit-touch-callout:none] hover:bg-surface-muted transition-colors",
         compact ? "w-8 h-8 mt-2" : "w-9 h-9 mt-1.5",
       ]}
     >

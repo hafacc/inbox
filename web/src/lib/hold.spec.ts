@@ -1,32 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { HOLD_SLOP_PX, ROW_RING } from "@inbox/shared/hold-menu";
-import {
-  HoldPress,
-  pillLeft,
-  swallowReleaseClick,
-  wedgePath,
-} from "./hold-menu";
-
-describe("wedgePath", () => {
-  test("runs along the outer edge, then back along the hole", () => {
-    const path = wedgePath(0, 0, {
-      id: "pin",
-      from: 0,
-      to: 90,
-      ring: ROW_RING,
-    });
-    expect(path.startsWith("M 104 0 A 104 104 0 0 0")).toBe(true);
-    expect(path.endsWith("A 26 26 0 0 1 26 0 Z")).toBe(true);
-  });
-});
-
-describe("pillLeft", () => {
-  test("centered on the disc, kept inside the window", () => {
-    expect(pillLeft(30, 390)).toBe(162);
-    expect(pillLeft(195, 390)).toBe(195);
-    expect(pillLeft(370, 390)).toBe(228);
-  });
-});
+import { HOLD_SLOP_PX } from "@inbox/shared/hold";
+import { HoldPress, swallowReleaseClick } from "./hold";
 
 describe("swallowReleaseClick", () => {
   function click(target: EventTarget): boolean {

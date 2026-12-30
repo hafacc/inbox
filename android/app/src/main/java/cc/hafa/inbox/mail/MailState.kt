@@ -65,6 +65,8 @@ import cc.hafa.inbox.core.mail.Labels
 import cc.hafa.inbox.core.mail.ListAnchor
 import cc.hafa.inbox.core.mail.ListEffect
 import cc.hafa.inbox.core.mail.ListEvent
+import cc.hafa.inbox.core.mail.ListRow
+import cc.hafa.inbox.core.mail.ListState
 import cc.hafa.inbox.core.mail.LoadedList
 import cc.hafa.inbox.core.mail.MailModel
 import cc.hafa.inbox.core.mail.Mailbox
@@ -131,6 +133,7 @@ import cc.hafa.inbox.core.mail.newerMail
 import cc.hafa.inbox.core.mail.nextAccountChange
 import cc.hafa.inbox.core.mail.openPlaces
 import cc.hafa.inbox.core.mail.parseUnsubscribe
+import cc.hafa.inbox.core.mail.pickInBundle
 import cc.hafa.inbox.core.mail.pinHeldFocus
 import cc.hafa.inbox.core.mail.relabelChanges
 import cc.hafa.inbox.core.mail.replay
@@ -149,7 +152,10 @@ import cc.hafa.inbox.core.mail.summarizeThread
 import cc.hafa.inbox.core.mail.threadDetail
 import cc.hafa.inbox.core.mail.threadLabels
 import cc.hafa.inbox.core.mail.threadRowKey
+import cc.hafa.inbox.core.mail.LabelState
 import cc.hafa.inbox.core.mail.ListEntry
+import cc.hafa.inbox.core.mail.selectionLabelChoice
+import cc.hafa.inbox.core.mail.selectableKeys
 import cc.hafa.inbox.core.mail.bundledOnWake
 import cc.hafa.inbox.core.mail.todoRowKey
 import cc.hafa.inbox.core.mail.todoSelectionPlan
@@ -192,6 +198,7 @@ import cc.hafa.inbox.core.todo.withDone
 import cc.hafa.inbox.core.todo.withPinToggled
 import cc.hafa.inbox.core.todo.withReactivated
 import cc.hafa.inbox.core.todo.withSnoozed
+import cc.hafa.inbox.core.todo.withText
 import cc.hafa.inbox.data.AccountStore
 import cc.hafa.inbox.data.DraftStore
 import cc.hafa.inbox.data.LabelPrefDocs
@@ -379,8 +386,8 @@ private data class Carried(
     val written: List<Task<Void>> = emptyList(),
 )
 
-// The selection bar's action each action key stands for.
-private val SELECTION_KEY_ACTIONS = mapOf(
+/** the selection bar's action each action key stands for. */
+internal val SELECTION_KEY_ACTIONS = mapOf(
     ListCommands.DONE to SelectionAction.DONE,
     ListCommands.SNOOZE to SelectionAction.SNOOZE,
     ListCommands.PIN to SelectionAction.PIN,
@@ -493,6 +500,14 @@ private fun MailModel.withTodos(step: TodoStep): MailModel = copy(
     emailTodos = if (step.deletesEmail) emailTodos.filterNot { it.id in step.ids } else emailTodos,
 )
 
+/** what a bundle holds as the list shows it. */
+data class BundleContents(
+    /** its threads' row keys */
+    val threads: List<String>,
+    /** its todos' ids */
+    val todos: List<String>,
+)
+
 /** Threads as the selection bar's rules see them (a joined row as one); in Snoozed every one counts as snoozed. */
 fun MailModel.selectedThreads(ids: List<String>): List<SelectedThread> {
     val inSnoozed = view == View.Fixed(Mailbox.SNOOZED)
@@ -564,9 +579,35 @@ data class UndoEntry(
     val labels: List<String>? = null,
 )
 
+// whether [event] ends the selection the selected bundles are part of: it was cleared, another view
+// shown, an action on it ended it, or the rows' selection went from some to none otherwise (Back).
+private fun endsBundleSelection(event: ListEvent<*, *>, before: List<String>, after: List<String>): Boolean = when (event) {
+    ListEvent.ClearSelection, ListEvent.Reset -> true
+    is ListEvent.Act -> event.from == ActSource.SELECTION && event.clearSelection
+    is ListEvent.Pick, ListEvent.PickAll, ListEvent.Select -> false
+    else -> before.isNotEmpty() && after.isEmpty()
+}
+
 // Two todo undos as one: [first]'s todos as they were come back before [second]'s.
 private fun joinTodoUndo(first: TodoUndo?, second: TodoUndo): TodoUndo =
-    if (first == null) second else TodoUndo(first.before + second.before, first.spawned + second.spawned, first.emailBefore + second.emailBefore)
+    if (first == null) {
+        second
+    } else {
+        TodoUndo(first.before + second.before, first.spawned + second.spawned, first.emailBefore + second.emailBefore, first.retexted + second.retexted)
+    }
+
+// a later todo undo joining an earlier one on offer (label choices made one after another): each
+// todo comes back as it was before the first.
+private fun mergeTodoUndo(earlier: TodoUndo?, later: TodoUndo?): TodoUndo? = when {
+    earlier == null -> later
+    later == null -> earlier
+    else -> TodoUndo(
+        (earlier.before + later.before).distinctBy { it.id },
+        earlier.spawned + later.spawned,
+        (earlier.emailBefore + later.emailBefore).distinctBy { it.id },
+        earlier.retexted + later.retexted,
+    )
+}
 
 /** Whether an error means the device is offline, as opposed to Gmail or the server refusing. */
 fun isOffline(error: Throwable): Boolean =
@@ -710,6 +751,7 @@ class MailState(
     val sheetRequests: SharedFlow<ListEffect.Act> = listSheets
 
     private val undoState = MutableStateFlow<UndoEntry?>(null)
+    private val bundlePicks = MutableStateFlow<List<String>>(emptyList())
 
     /** The action undo would take back, while the bar shows. */
     val undo: StateFlow<UndoEntry?> = undoState
@@ -2135,9 +2177,7 @@ class MailState(
     private fun bundleTodoIds(labelId: String): List<String> = bundleTodos(labelId).map { it.id }
 
     // Carries out [todoPlan] on a bundle's todos and [plan] on its [shown] threads as Done all
-    // sweeps them, as one undo, then, when Gmail has more of the label's inbox threads than were
-    // fetched, [plan] on those it lists (not read, so as having the bundle's labels), their undo
-    // joining the first one.
+    // sweeps them, as one undo; see [sweepBundles].
     private fun sweepBundle(
         labelId: String,
         shown: List<String>,
@@ -2145,17 +2185,235 @@ class MailState(
         todoPlan: ActionPlan,
         plan: (items: List<UndoItem>, keys: List<String>) -> ActionPlan,
     ) {
-        val loaded = bundleSweepIds(swept(shown), emptyList(), emptyList())
-        val hasMore = state.value.bundleHasMore(labelId)
-        val items = undoItems(gmailThreads(loaded))
-        // The todos go first, so the threads' action names the undo when there are any.
-        val carried = carryOut(todoPlan + plan(items, loaded), origin)
-        if (!hasMore) return
-        val inLabel = listOf(Labels.INBOX, labelId)
-        val acted = items.mapTo(mutableSetOf()) { it.id }
+        sweepBundles(listOf(labelId to shown), origin, todoPlan, plan)
+    }
+
+    // carries out [first] (rows' threads and todos, bundles' todos), then [plan] on each of
+    // [bundles]' shown threads (label id to the threads it shows) as Done all sweeps them, as one
+    // undo; then, for each bundle Gmail has more of the label's inbox threads of than were fetched,
+    // [plan] on those it lists (not read, so as having the bundle's labels), their undo joining the first one.
+    private fun sweepBundles(
+        bundles: List<Pair<String, List<String>>>,
+        origin: ActOrigin,
+        first: ActionPlan,
+        plan: (items: List<UndoItem>, keys: List<String>) -> ActionPlan,
+    ) {
+        var whole = first
+        val more = mutableListOf<Pair<String, Set<String>>>()
+        for ((labelId, shown) in bundles) {
+            val loaded = bundleSweepIds(swept(shown), emptyList(), emptyList())
+            val items = undoItems(gmailThreads(loaded))
+            // the todos go first, so the threads' action names the undo when there are any.
+            whole += plan(items, loaded)
+            if (state.value.bundleHasMore(labelId)) more += labelId to items.mapTo(mutableSetOf()) { it.id }
+        }
+        val carried = carryOut(whole, origin)
+        endBundleSelection(origin)
+        if (more.isEmpty()) return
         carryOutRest(carried.entry) {
-            val (ids, _) = bundleListed(acted.toList(), inLabel)
-            plan(undoItems(ids.filterNot { it in acted }, inLabel), emptyList())
+            more.fold(ActionPlan()) { joined, (labelId, acted) ->
+                val inLabel = listOf(Labels.INBOX, labelId)
+                val (ids, _) = bundleListed(acted.toList(), inLabel)
+                joined + plan(undoItems(ids.filterNot { it in acted }, inLabel), emptyList())
+            }
+        }
+    }
+
+    // an action on a selection holding bundles ends it, even when the part shown changed nothing yet.
+    private fun endBundleSelection(origin: ActOrigin) {
+        if (origin.from == ActSource.SELECTION && origin.clearSelection) dispatch(ListEvent.ClearSelection)
+    }
+
+    /** what a bundle the list shows holds: its threads' row keys and its todos' ids; nothing for one not shown. */
+    fun bundleContents(labelId: String): BundleContents {
+        val group = state.value.sections().asSequence()
+            .flatMap { it.entries }
+            .firstNotNullOfOrNull { entry -> (entry as? ListEntry.Group)?.takeIf { it.labelId == labelId } }
+        return BundleContents(group?.threads.orEmpty().map { it.thread.id }, group?.todos.orEmpty().map { it.id })
+    }
+
+    /** the bundles selected by holding them, by label id, in the order picked; each counts as everything its Done all takes. */
+    val selectedBundles: StateFlow<List<String>> get() = bundlePicks
+
+    /** select the bundle of [labelId] (a hold on its row or open header); one selected already stays so. */
+    fun selectBundle(labelId: String) {
+        if (labelId in bundlePicks.value) return
+        bundlePicks.value += labelId
+        dropBundledPicks()
+    }
+
+    /** select the bundle of [labelId], or unselect it when it is (a tap on its row while anything is selected). */
+    fun toggleBundle(labelId: String) {
+        if (labelId in bundlePicks.value) bundlePicks.value -= labelId else selectBundle(labelId)
+    }
+
+    // the keys of the threads and todos of selected bundles open in the list.
+    private fun bundledKeys(list: ListState<Row, Todo> = state.value.list): Set<String> {
+        val picked = bundlePicks.value
+        return if (picked.isEmpty()) emptySet() else list.rows.filter { rowBundle(it) in picked }.mapTo(hashSetOf()) { it.key }
+    }
+
+    // the bundle [row] shows in when it is a thread or todo of an open bundle, else null.
+    private fun rowBundle(row: ListRow<*, *>?): String? = when (row) {
+        is ListRow.Thread<*> -> row.bundle
+        is ListRow.Todo<*> -> row.bundle
+        else -> null
+    }
+
+    // a selected bundle holds its open rows: picked on their own too, they would be acted on twice.
+    private fun dropBundledPicks() {
+        val bundled = bundledKeys()
+        if (state.value.list.selection.none { it in bundled }) return
+        state.update { model -> model.copy(list = model.list.copy(selection = model.list.selection.filter { it !in bundled })) }
+    }
+
+    // a pick of row [key] of a selected open bundle: the bundle is unselected and its other rows are selected in its place.
+    private fun pickInSelectedBundle(key: String) {
+        val list = state.value.list
+        val labelId = rowBundle(list.rows.firstOrNull { it.key == key }) ?: return
+        val bundleRows = list.rows.filter { rowBundle(it) == labelId }.map { it.key }
+        state.update { model ->
+            model.copy(list = model.list.copy(selection = pickInBundle(model.list.selection, bundleRows, key), selectAnchor = key))
+        }
+        bundlePicks.value -= labelId
+    }
+
+    /** keep selected only the bundles among [shown] (label ids), as the list keeps only rows that exist. */
+    fun keepBundles(shown: Collection<String>) {
+        val kept = bundlePicks.value.filter { it in shown }
+        if (kept.size != bundlePicks.value.size) bundlePicks.value = kept
+    }
+
+    /** select every row and the bundles [bundles] (label ids), or nothing when all of them are; a selected bundle holds its open rows. */
+    fun selectAll(bundles: List<String>) {
+        val list = state.value.list
+        val bundled = list.rows.filter { rowBundle(it) in bundles }.mapTo(hashSetOf()) { it.key }
+        val rowsAll = list.selectableKeys().filter { it !in bundled }.all { it in list.selection }
+        if (rowsAll && bundles.all { it in bundlePicks.value }) {
+            dispatch(ListEvent.ClearSelection)
+        } else {
+            if (!rowsAll) dispatch(ListEvent.PickAll)
+            bundlePicks.value = bundles
+            dropBundledPicks()
+        }
+    }
+
+    /**
+     * the selection's Done: threads [threadIds] (row keys) archived, todos [todoIds] done, and each of
+     * [bundles] (label ids) as its Done all, as one undo.
+     */
+    fun doneSelection(threadIds: List<String>, todoIds: List<String>, bundles: List<String>, origin: ActOrigin) {
+        if (bundles.isEmpty()) return doneWithTodos(threadIds, todoIds, origin)
+        val now = System.currentTimeMillis()
+        val bundleTodos = bundles.flatMap(::bundleTodoIds)
+        val first = doneWithTodosPlan(threadIds, todoIds) +
+            todoPlan(bundleTodos, UndoPlan(UndoKind.DONE), { it.withDone(now, it.id).done }, todos::done)
+        sweepBundles(bundles.map { it to bundleContents(it).threads }, origin, first, ::archivePlan)
+    }
+
+    /**
+     * the selection's Pin or Unpin ([pinned]): threads [threadIds] (row keys) and the pins of todos
+     * [todoIds] flipped, and each of [bundles] (label ids) as its Pin all or Unpin all, as one undo.
+     */
+    fun pinSelection(threadIds: List<String>, todoIds: List<String>, pinned: Boolean, bundles: List<String>, origin: ActOrigin) {
+        if (bundles.isEmpty()) return setPinnedWithTodos(threadIds, todoIds, pinned, origin)
+        val now = System.currentTimeMillis()
+        val bundleTodos = bundles.flatMap(::bundleTodos).filter { it.pinned != pinned }.map { it.id }
+        val first = pinPlan(threadIds.distinct(), pinned) +
+            todoPlan(todoIds + bundleTodos, UndoPlan(UndoKind.PIN, pinned = pinned), { it.withPinToggled(now) }, todos::togglePins)
+        if (pinned) {
+            sweepBundles(bundles.map { it to bundleContents(it).threads }, origin, first) { items, keys -> pinItemsPlan(items, keys, pinned = true) }
+        } else {
+            carryOut(first + pinPlan(bundles.flatMap { bundleContents(it).threads }, pinned = false), origin)
+            endBundleSelection(origin)
+        }
+    }
+
+    /**
+     * the selection's Delete: threads [threadIds] (row keys) to the trash (or out of it, [untrash]),
+     * todos [todoIds] deleted, and each of [bundles] (label ids) as its Delete all, as one undo.
+     */
+    fun deleteSelection(threadIds: List<String>, untrash: Boolean, todoIds: List<String>, bundles: List<String>, origin: ActOrigin) {
+        if (bundles.isEmpty()) return deleteWithTodos(threadIds, untrash, todoIds, origin)
+        val allTodos = todoIds + bundles.flatMap(::bundleTodoIds)
+        val threads = trashItemsPlan(gmailThreads(threadIds).mapNotNull(::undoItem), threadIds, trash = true)
+        val first = if (allTodos.isEmpty()) threads else deleteTodosPlan(allTodos) + threads
+        sweepBundles(bundles.map { it to bundleContents(it).threads }, origin, first) { items, keys -> trashItemsPlan(items, keys, trash = true) }
+    }
+
+    /**
+     * the selection's Snooze until [epoch]: threads [threadIds] (row keys), todos [todoIds], and every
+     * thread and todo of [bundles] (label ids) as their Snooze all, as one pick and one undo. False
+     * when nothing was snoozed.
+     */
+    fun snoozeSelection(
+        threadIds: List<String>,
+        todoIds: List<String>,
+        bundles: List<String>,
+        epoch: Long,
+        source: SnoozeSource,
+        pickedKey: String?,
+        origin: ActOrigin,
+    ): Boolean {
+        if (bundles.isEmpty()) return snoozeWithTodos(threadIds, todoIds, epoch, source, pickedKey, origin)
+        val now = System.currentTimeMillis()
+        if (epoch <= now) {
+            refreshNow()
+            return false
+        }
+        val pick = SnoozePick(epoch, source, pickedKey)
+        val rows = threadIds.distinct()
+        val allTodos = todoIds + bundles.flatMap(::bundleTodoIds)
+        var whole = snoozePlan(gmailThreads(rows), epoch, rows) +
+            todoPlan(allTodos, UndoPlan(UndoKind.SNOOZE), { it.withSnoozed(epoch, now) }) { todos.snooze(it, epoch) }
+        val more = mutableListOf<Pair<String, List<String>>>()
+        for (labelId in bundles) {
+            val loaded = bundleSweepIds(swept(bundleContents(labelId).threads), emptyList(), emptyList())
+            val acted = gmailThreads(loaded).filter { undoItem(it) != null }
+            whole += snoozePlan(acted, epoch, loaded)
+            if (state.value.bundleHasMore(labelId)) more += labelId to acted
+        }
+        val carried = carryOut(whole.copy(pick = pick), origin)
+        endBundleSelection(origin)
+        if (more.isEmpty()) return carried.acted
+        carryOutRest(carried.entry) {
+            more.fold(ActionPlan()) { joined, (labelId, acted) ->
+                val inLabel = listOf(Labels.INBOX, labelId)
+                val (ids, watermarks) = bundleListed(acted, inLabel)
+                joined + snoozePlan(ids.filterNot { it in acted }, epoch, emptyList(), watermarks, inLabel)
+            }.copy(pick = pick)
+        }
+        return true
+    }
+
+    /**
+     * the label sheet's choice of [label] for threads [threadIds] (row keys) and todos [todoIds]
+     * (a selection, or one thread): when every thread carries the label and every todo's text names
+     * it ([selectionLabelChoice]), it comes off all of them; otherwise it goes on those without it,
+     * a todo gaining the label's `#tag` at its end. Each todo's change is an edit of its text, all
+     * of it one undo, which a choice made while it is on offer joins. Every label put on or taken
+     * off the selection's threads and todos goes through here. With selected [bundles] (label ids)
+     * it reaches every other thread of theirs Done all would take too, Gmail's listed after.
+     */
+    fun chooseLabel(threadIds: List<String>, todoIds: List<String>, label: GmailLabel, bundles: List<String> = emptyList()) {
+        val model = state.value
+        val labelId = label.id
+        val snapshot = todos.snapshot.value
+        val texts = todoIds.mapNotNull { id -> snapshot.get(id)?.let { id to it.text } }
+        val choice = selectionLabelChoice(model.selectedThreads(threadIds), texts, labelId, label.name)
+        if (choice.untaggable) showNotice(untaggableText(label.name))
+        val changes = gmailThreads(choice.add).map { ThreadChange(it, listOf(labelId), emptyList()) } +
+            gmailThreads(choice.remove).map { ThreadChange(it, emptyList(), listOf(labelId)) }
+        val edits = choice.todoEdits.toMap()
+        val threadPlan = if (changes.isEmpty()) ActionPlan() else ActionPlan(keys = threadIds, changes = changes, undo = changeUndo(UndoKind.LABEL, changes))
+        val now = System.currentTimeMillis()
+        val todoPlan = todoPlan(edits.keys.toList(), UndoPlan(UndoKind.LABEL), { todo -> edits[todo.id]?.let { todo.withText(it, now) } ?: todo }) {
+            todos.retext(choice.todoEdits)
+        }
+        val adds = choice.state != LabelState.ALL
+        withBundleRest(bundles, ActOrigin.ROW, threadPlan + todoPlan, gmailThreads(threadIds)) { ids, items ->
+            val rest = ids.map { if (adds) ThreadChange(it, listOf(labelId), emptyList()) else ThreadChange(it, emptyList(), listOf(labelId)) }
+            ActionPlan(changes = rest, undo = UndoPlan(UndoKind.LABEL, items, touched = listOf(labelId)))
         }
     }
 
@@ -2366,18 +2624,74 @@ class MailState(
 
     /** Mark threads read, or unread (queued while offline); a thread open is closed when marked unread, as opening reads it. */
     fun setUnread(ids: List<String>, unread: Boolean, origin: ActOrigin = ActOrigin.ROW) {
+        carryOut(unreadPlan(ids, unread), origin)
+    }
+
+    // mark rows [ids] read or unread, as one undo.
+    private fun unreadPlan(ids: List<String>, unread: Boolean): ActionPlan {
         val threads = gmailThreads(ids)
+        return unreadItemsPlan(threads, undoItems(threads), ids, unread)
+    }
+
+    // mark [threads] read or unread, rows [keys], undo holding [items].
+    private fun unreadItemsPlan(threads: List<String>, items: List<UndoItem>, keys: List<String>, unread: Boolean): ActionPlan {
         val changes = threads.map {
             if (unread) ThreadChange(it, listOf(Labels.UNREAD), emptyList()) else ThreadChange(it, emptyList(), listOf(Labels.UNREAD))
         }
-        val plan = ActionPlan(
-            keys = ids,
+        return ActionPlan(
+            keys = keys,
             changes = changes,
             cleared = if (unread) emptySet() else threads.toSet(),
             closes = unread,
-            undo = changeUndo(if (unread) UndoKind.UNREAD else UndoKind.READ, changes),
+            undo = UndoPlan(if (unread) UndoKind.UNREAD else UndoKind.READ, items, touched = listOf(Labels.UNREAD)),
         )
-        carryOut(plan, origin)
+    }
+
+    /**
+     * the selection's Mark read or unread ([unread]) on threads [threadIds] (row keys, the selected
+     * bundles' loaded ones among them), and on every other thread of [bundles] (label ids) Done all
+     * would take, Gmail's listed after, as one undo.
+     */
+    fun unreadSelection(threadIds: List<String>, unread: Boolean, bundles: List<String>, origin: ActOrigin) {
+        withBundleRest(bundles, origin, unreadPlan(threadIds, unread), gmailThreads(threadIds)) { ids, items ->
+            unreadItemsPlan(ids, items, emptyList(), unread)
+        }
+    }
+
+    /**
+     * the selection's Report spam or Not spam ([spam]) on threads [threadIds] (row keys, the selected
+     * bundles' loaded ones among them), and on every other thread of [bundles] (label ids) Done all
+     * would take, Gmail's listed after, as one undo.
+     */
+    fun spamSelection(threadIds: List<String>, spam: Boolean, bundles: List<String>, origin: ActOrigin) {
+        val first = spamItemsPlan(gmailThreads(threadIds).mapNotNull(::undoItem), threadIds, spam)
+        withBundleRest(bundles, origin, first, gmailThreads(threadIds)) { _, items -> spamItemsPlan(items, emptyList(), spam) }
+    }
+
+    // carries out [first] (the selection's rows and its bundles' loaded threads, [acted]), then,
+    // for each of [bundles] Gmail has more of the label's inbox threads of than were fetched, [plan]
+    // on the other ones it lists (not read, so as having the bundle's labels), their undo joining
+    // the first one. Ends a selection holding bundles.
+    private fun withBundleRest(
+        bundles: List<String>,
+        origin: ActOrigin,
+        first: ActionPlan,
+        acted: List<String>,
+        plan: (ids: List<String>, items: List<UndoItem>) -> ActionPlan,
+    ) {
+        val carried = carryOut(first, origin)
+        if (bundles.isEmpty()) return
+        endBundleSelection(origin)
+        val more = bundles.filter { state.value.bundleHasMore(it) }
+        if (more.isEmpty()) return
+        carryOutRest(carried.entry) {
+            more.fold(ActionPlan()) { joined, labelId ->
+                val inLabel = listOf(Labels.INBOX, labelId)
+                val (ids, _) = bundleListed(acted, inLabel)
+                val rest = ids.filterNot { it in acted }
+                joined + plan(rest, undoItems(rest, inLabel))
+            }
+        }
     }
 
     // Undo of label changes: the threads as they were, and the labels the changes touch.
@@ -2971,9 +3285,13 @@ class MailState(
 
     // Spam drops any snooze, as on web; undo writes it back.
     private fun moveToSpam(ids: List<String>, spam: Boolean, origin: ActOrigin) {
-        val items = gmailThreads(ids).mapNotNull(::undoItem)
-        val plan = ActionPlan(
-            keys = ids,
+        carryOut(spamItemsPlan(gmailThreads(ids).mapNotNull(::undoItem), ids, spam), origin)
+    }
+
+    // report spam on [items] (or take them out of spam, back to the inbox), rows [keys], as one undo.
+    private fun spamItemsPlan(items: List<UndoItem>, keys: List<String>, spam: Boolean): ActionPlan =
+        ActionPlan(
+            keys = keys,
             changes = items.map {
                 if (spam) ThreadChange(it.id, listOf(Labels.SPAM), listOf(Labels.INBOX)) else ThreadChange(it.id, listOf(Labels.INBOX), listOf(Labels.SPAM))
             },
@@ -2982,8 +3300,6 @@ class MailState(
             closes = true,
             undo = UndoPlan(if (spam) UndoKind.SPAM else UndoKind.NOT_SPAM, items),
         )
-        carryOut(plan, origin)
-    }
 
     /** Delete: move to the trash (add TRASH, remove INBOX) and drop any snooze; undo takes it back out. */
     fun delete(ids: List<String>, origin: ActOrigin = ActOrigin.ROW) = moveToTrash(ids, trash = true, origin)
@@ -3349,15 +3665,35 @@ class MailState(
 
     /** Apply [event] to the list, then carry out the work it asks for: a bundle's next page, an action, a todo to edit. */
     fun dispatch(event: ListEvent<Row, Todo>) {
+        // escape with only bundles selected clears them, as it clears a selection of rows.
+        val listBefore = state.value.list
+        if (event == ListEvent.Back && bundlePicks.value.isNotEmpty() && listBefore.selection.isEmpty() && listBefore.open == null) {
+            bundlePicks.value = emptyList()
+            return
+        }
+        // a row of a selected open bundle shows as selected with it: a pick takes it out.
+        val bundled = bundledKeys(listBefore)
+        val picked = when (event) {
+            is ListEvent.Pick -> event.key
+            ListEvent.Select -> listBefore.focus
+            else -> null
+        }
+        if (picked != null && picked in bundled) {
+            if (!(event is ListEvent.Pick && event.range)) pickInSelectedBundle(picked)
+            return
+        }
         var effect: ListEffect? = null
         var draft: String? = null
         state.update { model ->
             var list = listStep(model.list, event)
+            // a range picks around a selected bundle's rows, which it holds already.
+            if (event is ListEvent.Pick && event.range && bundled.isNotEmpty()) list = list.copy(selection = list.selection.filter { it !in bundled })
             draft = draftsOpening(model.view == View.Fixed(Mailbox.DRAFTS), event, model.list.open, list.open)
             if (draft != null) list = list.copy(open = null)
             effect = list.effect
             model.copy(list = list)
         }
+        if (bundlePicks.value.isNotEmpty() && endsBundleSelection(event, listBefore.selection, state.value.list.selection)) bundlePicks.value = emptyList()
         draft?.let { key -> sending.openThreadDraft(state.value.threadsOf(key).toSet()) { open(key) } }
         // A bundle's next page is asked for in modelChanged, which sees every step's, layouts too.
         when (val asked = effect) {
@@ -3367,7 +3703,7 @@ class MailState(
         }
     }
 
-    // An action key on what the list says it acts on: the open thread, the selection, or the focused
+        // an action key on what the list says it acts on: the open thread, the selection, or the focused
     // row (a bundle's threads for a bundle). Snooze and Labels open their menu on the screen.
     private fun command(act: ListEffect.Act) {
         val target = act.target
@@ -3446,6 +3782,7 @@ class MailState(
             UndoEntry(
                 undo.kind,
                 mergeUndoItems(previous.items, undo.items, UndoItem::id),
+                todos = mergeTodoUndo(previous.todos, todoUndo),
                 labels = undoLabels(undo.kind, previous.labels.orEmpty() + undo.touched.orEmpty()),
             )
         } else {
@@ -3678,3 +4015,6 @@ private class WakeScan(
     // the records read so far, oldest first
     val records = mutableListOf<GmailHistoryRecord>()
 }
+
+/** what the label sheet says when label [name] can't be a todo's `#tag`. */
+fun untaggableText(name: String): String = "\"$name\" can't be a #tag, so the todos keep their text."

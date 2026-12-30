@@ -1,6 +1,8 @@
 // Selecting several threads in a list and acting on them together. Pure; web uses it directly,
 // Android ports it to :core (selection-fixtures.json).
 import { threadCategory } from "./categories";
+import { labelTagChoice } from "./todos/label-tags";
+import { inboxPlan } from "./view-filter";
 
 /** A selected thread as the selection bar's actions see it. */
 export type SelectedThread = {
@@ -103,14 +105,8 @@ const UNREAD = "UNREAD";
 const SPAM = "SPAM";
 const TRASH = "TRASH";
 
-// Actions that take threads out of the list, or move them where the selection no longer makes sense.
-const CLEARS: ReadonlySet<SetAction> = new Set([
-  "done",
-  "snooze",
-  "wake",
-  "spam",
-  "category",
-]);
+// every action ends the selection but Label, whose sheet ends it on closing once anything changed.
+const KEEPS: ReadonlySet<SetAction> = new Set(["label"]);
 
 /** Select `id`, or unselect it when it already is; a newly selected id goes last. */
 export function toggleSelected(
@@ -138,6 +134,22 @@ export function selectRange(
   return [...selected, ...range.filter((other) => !selected.includes(other))];
 }
 
+/**
+ * pick row `key` of a selected bundle open in the list, whose rows there are `bundleRows` in list
+ * order: the bundle is unselected by the caller, and its other rows are selected in its place,
+ * after what already was. A bundle's rows show as selected while it is, so the pick takes one out.
+ */
+export function pickInBundle(
+  selected: readonly string[],
+  bundleRows: readonly string[],
+  key: string,
+): string[] {
+  return [
+    ...selected.filter((other) => other !== key),
+    ...bundleRows.filter((other) => other !== key && !selected.includes(other)),
+  ];
+}
+
 /** The selected ids still shown in the list, in the order they were selected. */
 export function keepShown(
   selected: readonly string[],
@@ -147,10 +159,13 @@ export function keepShown(
   return selected.filter((id) => listed.has(id));
 }
 
-/** Whether the selection ends once an action is applied to it, or stays for the next one. */
+/**
+ * whether the selection ends once an action is applied to it, or stays: every action ends it, but
+ * Label stays for more choices while its sheet is open, and the sheet ends it on closing.
+ */
 export function selectionAfter(action: SetAction): "clear" | "keep" {
-  if (CLEARS.has(action)) return "clear";
-  else return "keep";
+  if (KEEPS.has(action)) return "keep";
+  else return "clear";
 }
 
 /** What each of the selection bar's actions would do to `threads`. */
@@ -313,6 +328,7 @@ const THREAD_ACTIONS: readonly SelectionAction[] = [
 const TODO_ACTIONS: readonly SelectionAction[] = [
   "snooze",
   "pin",
+  "label",
   "delete",
   "done",
 ];
@@ -337,8 +353,8 @@ export function selectionActions(
   }
 }
 
-/** An action the selection's corner button offers on a phone. */
-export type SelectionDiscAction =
+/** an action the selection's bottom bar offers on a phone. */
+export type SelectionBarAction =
   | "done"
   | "inbox"
   | "snooze"
@@ -349,19 +365,121 @@ export type SelectionDiscAction =
   | "spam"
   | "delete";
 
-/** The selection's actions on a phone's corner button: the ring next to it and the ring beyond, each from the top. */
-export type SelectionDisc = {
-  /** Done (or Move to inbox) and Snooze (or Wake now); for todos alone Done alone */
-  inner: SelectionDiscAction[];
-  /** the rest, Pin first; for todos alone Snooze (or Wake now) first */
-  outer: SelectionDiscAction[];
+/** the selection's actions on a phone's bottom bar: its slots, then its More sheet. */
+export type SelectionBar = {
+  /** the slots, left to right: Done (or Move to inbox), Snooze (or Wake now), Pin, Label */
+  bar: SelectionBarAction[];
+  /** the More sheet, top to bottom: a Done or Snooze the bar has no slot for, Mark read, Spam, Delete */
+  more: SelectionBarAction[];
 };
 
-// The outer ring's order, from the top.
-const DISC_OUTER: readonly SelectionDiscAction[] = [
-  "pin",
-  "snooze",
+// the More sheet's order, top to bottom.
+const BAR_MORE: readonly SelectionBarAction[] = [
   "done",
+  "snooze",
+  "read",
+  "spam",
+  "delete",
+];
+
+/**
+ * where the phone's bottom bar puts each of `available` (the actions that would change
+ * something), the same for threads, todos or both: its slots hold Done, Snooze, Pin and Label,
+ * Move to inbox taking Done's slot and Wake now Snooze's wherever they apply, and a slot whose
+ * action is missing drops out; Mark read, Spam and Delete go in its More sheet, after a Done or
+ * Snooze so displaced.
+ */
+export function selectionBar(
+  available: readonly SelectionBarAction[],
+): SelectionBar {
+  const has = (action: SelectionBarAction) => available.includes(action);
+  const first = has("inbox") ? "inbox" : has("done") ? "done" : null;
+  const second = has("wake") ? "wake" : has("snooze") ? "snooze" : null;
+  const bar = [
+    first,
+    second,
+    has("pin") ? "pin" : null,
+    has("label") ? "label" : null,
+  ].filter((action): action is SelectionBarAction => action !== null);
+  return {
+    bar,
+    more: BAR_MORE.filter((action) => has(action) && !bar.includes(action)),
+  };
+}
+
+/** one label chosen for selected threads and todos together: its state across them, and what choosing it writes. */
+export type SelectionLabelChoice = {
+  /** whether every thread carries it and every todo's text names it, some do, or none */
+  state: LabelChoice["state"];
+  /** threads choosing it puts it on */
+  add: string[];
+  /** threads choosing it takes it off */
+  remove: string[];
+  /** todos whose text choosing it changes, with their new text */
+  edits: { id: string; text: string }[];
+  /** whether there are todos and the label's name can't be a tag, so they keep their text */
+  untaggable: boolean;
+};
+
+/**
+ * the label `label` across `threads` (Gmail labels) and `todos` (a `#tag` in their text naming it):
+ * checked when every thread carries it and every todo's text names it, when choosing it takes it off
+ * all of them; otherwise it goes on those without it, threads and todos alike, todos that all name
+ * it already keeping their text ({@link labelChoice}, `labelTagChoice`). When its name can't be a
+ * tag the todos keep their text and the threads alone decide.
+ */
+export function selectionLabelChoice(
+  threads: readonly SelectedThread[],
+  todos: readonly { id: string; text: string }[],
+  label: { id: string; name: string },
+): SelectionLabelChoice {
+  const threadChoice = labelChoice(threads, label.id);
+  const tagChoice = labelTagChoice(todos, label.name);
+  const untaggable = tagChoice.untaggable;
+  // todos that can't take the label count for nothing: the threads alone say how it reads.
+  const tagged = untaggable ? 0 : todos.length;
+  const threadsAll = threads.length === 0 || threadChoice.state === "all";
+  const todosAll = tagged === 0 || tagChoice.state === "all";
+  if (threads.length + tagged > 0 && threadsAll && todosAll) {
+    return {
+      state: "all",
+      add: [],
+      remove: threadChoice.remove,
+      edits: tagChoice.edits,
+      untaggable,
+    };
+  } else {
+    const none = threadChoice.state === "none" && tagChoice.state === "none";
+    return {
+      state: none ? "none" : "some",
+      add: threadChoice.add,
+      remove: [],
+      edits: todosAll ? [] : tagChoice.edits,
+      untaggable,
+    };
+  }
+}
+
+/** what the selection's bars offer, and how its toggles read. */
+export type SelectionOffer = {
+  /** the actions that would change something, as {@link selectionBar} places them */
+  available: SelectionBarAction[];
+  /** whether Pin pins (rather than unpins) */
+  pinOn: boolean;
+  /** whether Mark read marks unread (rather than read) */
+  unreadOn: boolean;
+  /** whether Spam reports spam (rather than taking it out) */
+  spamOn: boolean;
+  /** whether Delete moves threads out of the trash to the inbox */
+  untrash: boolean;
+};
+
+const OFFER_ORDER: readonly SelectionBarAction[] = [
+  "done",
+  "inbox",
+  "snooze",
+  "wake",
+  "pin",
   "label",
   "read",
   "spam",
@@ -369,43 +487,48 @@ const DISC_OUTER: readonly SelectionDiscAction[] = [
 ];
 
 /**
- * Where the corner button puts each of `available` (the actions that would change something): the
- * inner ring holds Done and Snooze, Move to inbox taking Done's place and Wake now Snooze's wherever
- * they apply; Pin, a Done or Snooze so displaced, and every other action go on the outer ring, in
- * the open thread's order (Pin, Label, Mark read, Spam, Delete). For `todosAlone` (no thread
- * selected) the inner ring holds Done alone, and Snooze (or Wake now) goes first on the outer ring,
- * before Pin and Delete. An outer ring of one, or with nothing next to the button every action,
- * goes on the inner ring; otherwise, with Done or Snooze missing, Pin joins it, as in the open
- * thread.
+ * what the selection offers for `threads` and `todos` (a selected bundle's loaded ones among them):
+ * threads and todos together get what both take ({@link selectionActions}), and each action only
+ * where it would change one of them. Pin pins when something isn't pinned, or `bundlePins` (a
+ * selected bundle's Pin all would pin, as when Gmail has more of it than were fetched).
  */
-export function selectionDisc(
-  available: readonly SelectionDiscAction[],
-  todosAlone: boolean,
-): SelectionDisc {
-  const has = (action: SelectionDiscAction) => available.includes(action);
-  const first = has("inbox") ? "inbox" : has("done") ? "done" : null;
-  const second = has("wake") ? "wake" : has("snooze") ? "snooze" : null;
-  const candidates: (SelectionDiscAction | null)[] = todosAlone
-    ? [first]
-    : [first, second];
-  const placed = candidates.filter(
-    (action): action is SelectionDiscAction => action !== null,
+export function selectionOffer(
+  threads: readonly SelectedThread[],
+  todos: readonly SelectedTodo[],
+  bundlePins: boolean,
+): SelectionOffer {
+  const offered = selectionActions(threads.length, todos.length);
+  const offers = (action: SelectionAction) => offered.includes(action);
+  const plan = selectionPlan(threads);
+  const todoPlan = todoSelectionPlan(threads, todos);
+  const inbox = inboxPlan(
+    threads.map((thread) => ({
+      id: thread.id,
+      labelIds: thread.labelIds,
+      snoozed: thread.status === "snoozed",
+    })),
   );
-  const inner: SelectionDiscAction[] =
-    !todosAlone && placed.length < 2 && has("pin")
-      ? [...placed, "pin"]
-      : placed;
-  const lead: SelectionDiscAction[] =
-    todosAlone && second !== null ? [second] : [];
-  const outer = [
-    ...lead,
-    ...DISC_OUTER.filter(
-      (action) => has(action) && !inner.includes(action) && action !== second,
-    ),
-  ];
-  if (inner.length === 0 || outer.length === 1) {
-    return { inner: [...inner, ...outer], outer: [] };
-  } else {
-    return { inner, outer };
-  }
+  const shown: Record<SelectionBarAction, boolean> = {
+    done: offers("done") && inbox.done.length + todoPlan.done.length > 0,
+    inbox: offers("inbox") && inbox.inbox.length > 0,
+    snooze:
+      offers("snooze") && (threads.length > 0 || todoPlan.snooze.length > 0),
+    wake: offers("wake") && plan.wake.length > 0,
+    pin:
+      offers("pin") &&
+      todoPlan.pin.threads.length + todoPlan.pin.todos.length > 0,
+    label: offers("label"),
+    read: offers("read"),
+    spam: offers("spam"),
+    delete:
+      offers("delete") &&
+      todoPlan.delete.threads.length + todoPlan.delete.todos.length > 0,
+  };
+  return {
+    available: OFFER_ORDER.filter((action) => shown[action]),
+    pinOn: todoPlan.pin.on || bundlePins,
+    unreadOn: plan.unread.on,
+    spamOn: plan.spam.on,
+    untrash: todoPlan.delete.untrash,
+  };
 }

@@ -1,5 +1,5 @@
 {
-  "_doc": "Selecting several threads and acting on them together (shared/src/selection.ts, Android :core Selection.kt). `toggle`: toggleSelected(selected, id). `range`: selectRange(selected, order, anchor, id). `keepShown`: keepShown(selected, shown). `after`: selectionAfter(action) for each action. `plan`: selectionPlan(threads). `label`: labelChoice(threads, labelId). `category`: selectionCategory(threads). `todos`: todoSelectionPlan(threads, todos). `all`: allSelected(selected, shown) and selectAll(selected, shown). `disc`: selectionDisc(available, todosAlone), the corner button's inner and outer rings, each from the top.",
+  "_doc": "Selecting several threads and acting on them together (shared/src/selection.ts, Android :core Selection.kt). `toggle`: toggleSelected(selected, id). `range`: selectRange(selected, order, anchor, id). `keepShown`: keepShown(selected, shown). `after`: selectionAfter(action) for each action; Label keeps the selection while its sheet is open, which ends it on closing once anything changed. `plan`: selectionPlan(threads). `label`: labelChoice(threads, labelId). `category`: selectionCategory(threads). `todos`: todoSelectionPlan(threads, todos). `all`: allSelected(selected, shown) and selectAll(selected, shown); rows of a selected bundle open in the list count as selected with it and are left out of shown. `bundlePick`: pickInBundle(selected, bundleRows, id), a tap on row id of a selected open bundle, which the caller unselects; its rows show as selected while it is. `bar`: selectionBar(available), the phone's bottom bar slots (left to right) and its More sheet (top to bottom). `offer`: selectionOffer(threads, todos, bundlePins), a selected bundle's loaded threads and todos among them. `selectionLabel`: selectionLabelChoice(threads, texts as todos t0, t1, ..., label).",
   "toggle": [
     { "name": "selects", "selected": [], "id": "a", "expect": ["a"] },
     { "name": "a new one goes last", "selected": ["b", "a"], "id": "c", "expect": ["b", "a", "c"] },
@@ -71,8 +71,8 @@
     "wake": "clear",
     "spam": "clear",
     "category": "clear",
-    "pin": "keep",
-    "unread": "keep",
+    "pin": "clear",
+    "unread": "clear",
     "label": "keep"
   },
   "plan": [
@@ -229,6 +229,11 @@
     {"name": "all selected selects none", "selected": ["c", "a", "b"], "shown": ["a", "b", "c"], "all": true, "expect": []},
     {"name": "nothing shown", "selected": [], "shown": [], "all": false, "expect": []}
   ],
+  "bundlePick": [
+    {"name": "the bundle's other rows are selected after what was", "selected": ["x"], "bundleRows": ["a", "todo:1", "b"], "id": "todo:1", "expect": ["x", "a", "b"]},
+    {"name": "a bundle row selected already stays once", "selected": ["b"], "bundleRows": ["a", "b"], "id": "a", "expect": ["b"]},
+    {"name": "the only row leaves nothing of the bundle", "selected": [], "bundleRows": ["a"], "id": "a", "expect": []}
+  ],
   "actions": [
     {
       "name": "threads alone offer every thread action",
@@ -255,6 +260,7 @@
       "expect": [
         "snooze",
         "pin",
+        "label",
         "delete",
         "done"
       ]
@@ -266,6 +272,7 @@
       "expect": [
         "snooze",
         "pin",
+        "label",
         "delete",
         "done"
       ]
@@ -277,21 +284,37 @@
       "expect": []
     }
   ],
-  "disc": [
-    { "name": "inbox threads: Done and Snooze inside; Pin first outside", "todosAlone": false, "available": ["done", "snooze", "pin", "label", "read", "spam", "delete"], "inner": ["done", "snooze"], "outer": ["pin", "label", "read", "spam", "delete"] },
-    { "name": "snoozed threads: Wake now takes Snooze's place, which goes outside after Pin", "todosAlone": false, "available": ["done", "snooze", "wake", "pin", "label", "read", "spam", "delete"], "inner": ["done", "wake"], "outer": ["pin", "snooze", "label", "read", "spam", "delete"] },
-    { "name": "archived threads: Move to inbox takes Done's place", "todosAlone": false, "available": ["inbox", "snooze", "pin", "label", "read", "spam", "delete"], "inner": ["inbox", "snooze"], "outer": ["pin", "label", "read", "spam", "delete"] },
-    { "name": "archived and inbox threads: Done goes outside", "todosAlone": false, "available": ["done", "inbox", "snooze", "pin", "label", "read", "spam", "delete"], "inner": ["inbox", "snooze"], "outer": ["pin", "done", "label", "read", "spam", "delete"] },
-    { "name": "trash threads: no Done, so Pin joins Snooze inside; Delete (Move to inbox) last outside", "todosAlone": false, "available": ["snooze", "pin", "label", "read", "spam", "delete"], "inner": ["snooze", "pin"], "outer": ["label", "read", "spam", "delete"] },
-    { "name": "todos: Done alone inside; Snooze, Pin and Delete outside", "todosAlone": true, "available": ["done", "snooze", "pin", "delete"], "inner": ["done"], "outer": ["snooze", "pin", "delete"] },
-    { "name": "snoozed todos: Wake now takes Snooze's place first outside, Snooze after Pin", "todosAlone": true, "available": ["done", "snooze", "wake", "pin", "delete"], "inner": ["done"], "outer": ["wake", "pin", "snooze", "delete"] },
-    { "name": "todos with no Snooze: Done alone inside, Pin and Delete outside", "todosAlone": true, "available": ["done", "pin", "delete"], "inner": ["done"], "outer": ["pin", "delete"] },
-    { "name": "todos with nothing to pin: a lone Delete joins Done inside", "todosAlone": true, "available": ["done", "delete"], "inner": ["done", "delete"], "outer": [] },
-    { "name": "todos with no Done: Snooze and Delete inside", "todosAlone": true, "available": ["snooze", "delete"], "inner": ["snooze", "delete"], "outer": [] },
-    { "name": "done todos with nothing to pin: Delete alone inside", "todosAlone": true, "available": ["delete"], "inner": ["delete"], "outer": [] },
-    { "name": "threads and todos together: Done and Snooze inside, Pin and Delete outside", "todosAlone": false, "available": ["done", "snooze", "pin", "delete"], "inner": ["done", "snooze"], "outer": ["pin", "delete"] },
-    { "name": "threads and todos with nothing to pin: a lone Delete joins the inner ring", "todosAlone": false, "available": ["done", "snooze", "delete"], "inner": ["done", "snooze", "delete"], "outer": [] },
-    { "name": "a lone Pin outside joins the inner ring, no outer ring", "todosAlone": false, "available": ["done", "snooze", "pin"], "inner": ["done", "snooze", "pin"], "outer": [] },
-    { "name": "only Done and Pin: both inside", "todosAlone": false, "available": ["done", "pin", "label", "read", "delete"], "inner": ["done", "pin"], "outer": ["label", "read", "delete"] }
+  "bar": [
+    { "name": "inbox threads: Done, Snooze, Pin and Label; the rest in More", "available": ["done", "snooze", "pin", "label", "read", "spam", "delete"], "bar": ["done", "snooze", "pin", "label"], "more": ["read", "spam", "delete"] },
+    { "name": "snoozed threads: Wake now takes Snooze's slot, Snooze goes first in More", "available": ["done", "snooze", "wake", "pin", "label", "read", "spam", "delete"], "bar": ["done", "wake", "pin", "label"], "more": ["snooze", "read", "spam", "delete"] },
+    { "name": "archived threads: Move to inbox takes Done's slot", "available": ["inbox", "snooze", "pin", "label", "read", "spam", "delete"], "bar": ["inbox", "snooze", "pin", "label"], "more": ["read", "spam", "delete"] },
+    { "name": "archived and inbox threads: Done goes first in More", "available": ["done", "inbox", "snooze", "pin", "label", "read", "spam", "delete"], "bar": ["inbox", "snooze", "pin", "label"], "more": ["done", "read", "spam", "delete"] },
+    { "name": "trash threads: no Done, so the bar has three slots", "available": ["snooze", "pin", "label", "read", "spam", "delete"], "bar": ["snooze", "pin", "label"], "more": ["read", "spam", "delete"] },
+    { "name": "todos: the same slots; More holds Delete", "available": ["done", "snooze", "pin", "label", "delete"], "bar": ["done", "snooze", "pin", "label"], "more": ["delete"] },
+    { "name": "snoozed todos: Wake now in Snooze's slot", "available": ["done", "snooze", "wake", "pin", "label", "delete"], "bar": ["done", "wake", "pin", "label"], "more": ["snooze", "delete"] },
+    { "name": "done todos with nothing to pin: Label, and Delete in More", "available": ["label", "delete"], "bar": ["label"], "more": ["delete"] },
+    { "name": "threads and todos together: the same slots", "available": ["done", "snooze", "pin", "label", "delete"], "bar": ["done", "snooze", "pin", "label"], "more": ["delete"] },
+    { "name": "nothing available", "available": [], "bar": [], "more": [] }
+  ],
+  "offer": [
+    {"name": "inbox threads, one unread: all but Move to inbox and Wake now; Pin pins, Mark read reads", "threads": [{"id": "a", "labelIds": ["INBOX", "UNREAD"], "status": "none"}, {"id": "b", "labelIds": ["INBOX"], "status": "none"}], "todos": [], "bundlePins": false, "expect": {"available": ["done", "snooze", "pin", "label", "read", "spam", "delete"], "pinOn": true, "unreadOn": false, "spamOn": true, "untrash": false}},
+    {"name": "pinned, read threads: Unpin and Mark unread", "threads": [{"id": "a", "labelIds": ["INBOX", "STARRED"], "status": "none"}], "todos": [], "bundlePins": false, "expect": {"available": ["done", "snooze", "pin", "label", "read", "spam", "delete"], "pinOn": false, "unreadOn": true, "spamOn": true, "untrash": false}},
+    {"name": "a selected bundle whose Pin all would pin: Pin pins though every loaded thread is pinned", "threads": [{"id": "a", "labelIds": ["INBOX", "STARRED"], "status": "none"}], "todos": [], "bundlePins": true, "expect": {"available": ["done", "snooze", "pin", "label", "read", "spam", "delete"], "pinOn": true, "unreadOn": true, "spamOn": true, "untrash": false}},
+    {"name": "archived threads: Move to inbox, no Done", "threads": [{"id": "a", "labelIds": [], "status": "none"}], "todos": [], "bundlePins": false, "expect": {"available": ["inbox", "snooze", "pin", "label", "read", "spam", "delete"], "pinOn": true, "unreadOn": true, "spamOn": true, "untrash": false}},
+    {"name": "trash threads: no Done, Delete moves them back to the inbox", "threads": [{"id": "a", "labelIds": ["TRASH"], "status": "none"}], "todos": [], "bundlePins": false, "expect": {"available": ["snooze", "pin", "label", "read", "spam", "delete"], "pinOn": true, "unreadOn": true, "spamOn": true, "untrash": true}},
+    {"name": "spam threads: Not spam", "threads": [{"id": "a", "labelIds": ["SPAM"], "status": "none"}], "todos": [], "bundlePins": false, "expect": {"available": ["snooze", "pin", "label", "read", "spam", "delete"], "pinOn": true, "unreadOn": true, "spamOn": false, "untrash": false}},
+    {"name": "a snoozed thread: Done and Wake now", "threads": [{"id": "a", "labelIds": [], "status": "snoozed"}], "todos": [], "bundlePins": false, "expect": {"available": ["done", "snooze", "wake", "pin", "label", "read", "spam", "delete"], "pinOn": true, "unreadOn": true, "spamOn": true, "untrash": false}},
+    {"name": "threads and todos: only what both take", "threads": [{"id": "a", "labelIds": ["INBOX"], "status": "none"}], "todos": [{"id": "t1", "done": false, "pinned": false}], "bundlePins": false, "expect": {"available": ["done", "snooze", "pin", "label", "delete"], "pinOn": true, "unreadOn": true, "spamOn": true, "untrash": false}},
+    {"name": "done, pinned todos alone: Unpin, Label and Delete", "threads": [], "todos": [{"id": "t1", "done": true, "pinned": true}], "bundlePins": false, "expect": {"available": ["pin", "label", "delete"], "pinOn": false, "unreadOn": true, "spamOn": false, "untrash": false}},
+    {"name": "nothing selected: nothing offered", "threads": [], "todos": [], "bundlePins": false, "expect": {"available": [], "pinOn": false, "unreadOn": true, "spamOn": false, "untrash": false}}
+  ],
+  "selectionLabel": [
+    {"name": "threads carry it and todos name it: checked, taken off all", "threads": [{"id": "a", "labelIds": ["Label_1"], "status": "none"}], "texts": ["Call #work"], "label": {"id": "Label_1", "name": "Work"}, "expect": {"state": "all", "add": [], "remove": ["a"], "edits": [{"id": "t0", "text": "Call"}], "untaggable": false}},
+    {"name": "threads carry it, a todo doesn't: added to the todo", "threads": [{"id": "a", "labelIds": ["Label_1"], "status": "none"}], "texts": ["Call"], "label": {"id": "Label_1", "name": "Work"}, "expect": {"state": "some", "add": [], "remove": [], "edits": [{"id": "t0", "text": "Call #work"}], "untaggable": false}},
+    {"name": "todos name it, a thread doesn't: added to the thread, todo texts kept", "threads": [{"id": "a", "labelIds": [], "status": "none"}], "texts": ["Call #work"], "label": {"id": "Label_1", "name": "Work"}, "expect": {"state": "some", "add": ["a"], "remove": [], "edits": [], "untaggable": false}},
+    {"name": "neither: added to all", "threads": [{"id": "a", "labelIds": ["INBOX"], "status": "none"}], "texts": ["Call"], "label": {"id": "Label_1", "name": "Work"}, "expect": {"state": "none", "add": ["a"], "remove": [], "edits": [{"id": "t0", "text": "Call #work"}], "untaggable": false}},
+    {"name": "a name that can't be a tag: the threads still take it, todos keep their text", "threads": [{"id": "a", "labelIds": ["INBOX"], "status": "none"}], "texts": ["Taxes"], "label": {"id": "Label_2", "name": "2024"}, "expect": {"state": "none", "add": ["a"], "remove": [], "edits": [], "untaggable": true}},
+    {"name": "a name that can't be a tag the threads all carry: checked by the threads alone", "threads": [{"id": "a", "labelIds": ["Label_2"], "status": "none"}], "texts": ["Taxes"], "label": {"id": "Label_2", "name": "2024"}, "expect": {"state": "all", "add": [], "remove": ["a"], "edits": [], "untaggable": true}},
+    {"name": "only todos and a name that can't be a tag: nothing changes", "threads": [], "texts": ["Taxes"], "label": {"id": "Label_2", "name": "2024"}, "expect": {"state": "none", "add": [], "remove": [], "edits": [], "untaggable": true}}
   ]
 }

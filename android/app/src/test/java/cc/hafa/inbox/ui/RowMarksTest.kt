@@ -70,7 +70,7 @@ class RowMarksTest {
             lists = mapOf(View.INBOX.key to LoadedList(loaded = true)),
         )
         compose.setContent {
-            HoldMenuHost {
+            LinkMenuHost {
                 ThreadList(
                     model.listing(sections),
                     rowActions,

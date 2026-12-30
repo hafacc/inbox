@@ -24,23 +24,20 @@
     besideCompose = false,
     above = null,
   }: {
-    /** whether the phone's floating Compose button is on screen, so the pill keeps clear of it */
+    /** whether the phone's floating Compose (or an open thread's Reply) button is on screen, so the pill keeps clear of it */
     besideCompose?: boolean;
-    /** at phone width, what the pill sits above: an open thread's corner button, the selection's over its bar, or the bar of views (Compose beside it) */
-    above?: "corner" | "selectionCorner" | "bar" | null;
+    /** at phone width, what the pill sits above: the bar at the bottom (the views, an open thread's or the selection's actions) */
+    above?: "bar" | null;
   } = $props();
 
   // At phone width it sits centered on the floating Compose button's line over the bar of views, kept clear of it on
-  // both sides while it shows, and above an action corner button.
+  // both sides while it shows.
   const PILL = $derived(
     [
       "fixed z-30 bottom-safe-5 left-1/2 -translate-x-1/2 w-max sm:max-w-[calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right))] sm:left-[calc(50%+var(--sidebar-reserved)/2)] flex flex-col overflow-hidden rounded-[24px] bg-snackbar text-on-snackbar shadow-pop animate-rise",
       besideCompose
         ? "max-w-[calc(100vw-10.5rem-env(safe-area-inset-left)-env(safe-area-inset-right))]"
         : "max-w-[calc(100vw-2rem-env(safe-area-inset-left)-env(safe-area-inset-right))]",
-      above === "corner" && "max-sm:bottom-[calc(5.25rem+var(--safe-bottom))]",
-      above === "selectionCorner" &&
-        "max-sm:bottom-[calc(8.5rem+var(--safe-bottom))]",
       above === "bar" && "max-sm:bottom-[calc(5.75rem+var(--safe-bottom))]",
     ]
       .filter(Boolean)

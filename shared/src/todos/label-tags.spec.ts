@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { ViewFilter } from "../view-filter";
 import {
   labelTag,
+  labelTagChoice,
   labelTagNames,
   labelTags,
   labelTodos,
@@ -43,6 +44,14 @@ type Fixtures = {
     ids: string[];
   }[];
   filter: { name: string; filter: ViewFilter; out: ViewFilter }[];
+  choose: {
+    name: string;
+    texts: string[];
+    label: string;
+    state: "all" | "some" | "none";
+    out: string[];
+    untaggable?: boolean;
+  }[];
   unlabeled: {
     name: string;
     texts: string[];
@@ -126,6 +135,24 @@ describe("label tag fixtures", () => {
   for (const fixtureCase of fixtures.filter) {
     test(`filter: ${fixtureCase.name}`, () => {
       expect(taggedFilter(fixtureCase.filter, index)).toEqual(fixtureCase.out);
+    });
+  }
+  for (const fixtureCase of fixtures.choose) {
+    test(`choose: ${fixtureCase.name}`, () => {
+      const todos = fixtureCase.texts.map((text, position) => ({
+        id: `t${position}`,
+        text,
+      }));
+      const choice = labelTagChoice(todos, fixtureCase.label);
+      const texts = todos.map(
+        (todo) =>
+          choice.edits.find((edit) => edit.id === todo.id)?.text ?? todo.text,
+      );
+      expect([choice.state, texts, choice.untaggable]).toEqual([
+        fixtureCase.state,
+        fixtureCase.out,
+        fixtureCase.untaggable ?? false,
+      ]);
     });
   }
 });

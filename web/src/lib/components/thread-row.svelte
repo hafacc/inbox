@@ -1,4 +1,4 @@
-<!-- @component One thread in a list: sender, subject and snippet, its email's todo as a line under them, its date or snooze, and actions on hover or focus. Its avatar selects it (flipping to a check); a long press on touch opens its round menu, a half disc above the finger placed as a todo's, with Label, Pin, Delete and Report spam left to right (`rowHoldActions`); while anything is selected, a click anywhere on the row selects or unselects it, and shift-click selects a range. On touch, a swipe right snoozes (or wakes a snoozed thread) and left marks it done (or moves a thread out of the inbox back to it), as on Android. -->
+<!-- @component one thread in a list: sender, subject and snippet, its email's todo as a line under them, its date or snooze, and actions on hover or focus. Its avatar selects it (flipping to a check); a long press on touch selects it, as its avatar does; screen readers get its swipes' actions and Label, Pin, Delete and Report spam (`rowHoldActions`) as buttons; while anything is selected, a click anywhere on the row selects or unselects it, and shift-click selects a range. On touch, a swipe right snoozes (or wakes a snoozed thread) and left marks it done (or moves a thread out of the inbox back to it), as on Android. -->
 <script lang="ts" module>
   import { MediaQuery } from "svelte/reactivity";
 
@@ -8,7 +8,6 @@
 
 <script lang="ts">
   import { isImportant } from "@inbox/shared/focus";
-  import { emailHoldWedges } from "@inbox/shared/hold-menu";
   import { threadRowKey } from "@inbox/shared/list-state";
   import {
     type ThreadSwipeAction,
@@ -33,17 +32,12 @@
   import { untrack } from "svelte";
   import type { ClassValue } from "svelte/elements";
   import { getComposeHub } from "../compose/compose-hub.svelte";
-  import { holdMenu } from "../hold-menu.svelte";
   import { inputMode } from "../input-mode.svelte";
   import { isEditableTarget } from "../keyboard";
   import type { Row } from "../list-model";
   import { getMailState } from "../mail-state.svelte";
   import { rowText } from "../pgp/message-crypto";
-  import {
-    ACTION_ICONS,
-    threadActionTone,
-    threadActionWords,
-  } from "../thread-action-look";
+  import { ACTION_ICONS, threadActionWords } from "../thread-action-look";
   import { rowDraftMark } from "../thread-detail";
   import { isInInbox, isPinned, LABEL, sendersLabel } from "../thread-summary";
   import Avatar from "./avatar.svelte";
@@ -117,7 +111,7 @@
     mail.snoozeMenuFor === thread.id || mail.labelMenuFor === thread.id,
   );
   const selecting = $derived(mail.selected.length > 0);
-  const selected = $derived(selecting && mail.selected.includes(key));
+  const selected = $derived(selecting && mail.isSelected(key));
   const firstSender = $derived(thread.senders[0] ?? { name: "", email: "" });
   const senders = $derived(sendersLabel(thread.senders, mail.email));
   const hub = getComposeHub();
@@ -155,7 +149,7 @@
   );
   const snoozed = $derived(row.status === "snoozed");
   const spam = $derived(thread.labelIds.includes(LABEL.spam));
-  // What its round menu offers.
+  // what screen readers get beside its swipes' actions.
   const holdActions = $derived(
     rowHoldActions(
       threadActions({
@@ -175,7 +169,7 @@
   });
   const startAction = $derived(threadSwipeAction("start", swipeRow));
   const endAction = $derived(threadSwipeAction("end", swipeRow));
-  // Screen readers can't swipe or hold: the row offers its swipes' actions and its round menu's.
+  // screen readers can't swipe: the row offers its swipes' actions and the rest of a row's own.
   const screenReaderActions = $derived(
     [endAction, startAction, ...holdActions].filter(
       (action): action is ThreadAction => action !== null,
@@ -193,44 +187,13 @@
   let element: HTMLDivElement;
   let button: HTMLButtonElement;
   // Under a slid-off row stays the move it was let go with until it snaps back: the action changes
-  // the thread at once (Move to inbox would turn the move under it into Done). A long press opens
-  // the round menu around the finger.
+  // the thread at once (Move to inbox would turn the move under it into Done). A long press selects
+  // the row.
   const swipe = new RowSwipe<ThreadSwipeAction>(
     () => ({ start: startAction, end: endAction }),
     (action) => runThreadAction(mail, thread.id, action),
-    (pointerId, press) => openRowMenu(pointerId, press),
+    () => mail.holdSelect(key),
   );
-
-  function openRowMenu(pointerId: number, press: { x: number; y: number }) {
-    const id = thread.id;
-    const snoozedNow = row.status === "snoozed";
-    holdMenu.open({
-      x: press.x,
-      y: press.y,
-      items: emailHoldWedges(
-        holdActions,
-        press.x,
-        press.y,
-        window.innerWidth,
-      ).map((wedge) => ({
-        ...wedge,
-        label: threadActionWords(wedge.id, snoozedNow),
-        icon: ACTION_ICONS[wedge.id] ?? Check,
-        tone: threadActionTone(wedge.id),
-      })),
-      // The Todos view's row names its todo, as it shows.
-      pill:
-        asTodo && shownTodo
-          ? shownTodo.text.split("\n")[0]?.trim() || "Todo"
-          : subject,
-      label: "Email actions",
-      pointerId,
-      press,
-      focusFirst: false,
-      onPick: (picked) => runThreadAction(mail, id, picked as ThreadAction),
-      onClose: () => swipe.endHold(),
-    });
-  }
 
   function onPointerDown(event: PointerEvent & { currentTarget: HTMLElement }) {
     // A press is likely an open: its saved body is read meanwhile.
@@ -525,7 +488,7 @@
           <RowActions {row} />
         </div>
       {:else if !selecting}
-        <!-- The row's actions for screen readers, which can't hover or swipe: its swipes and its round menu's. The tray replaces them once it shows. -->
+        <!-- the row's actions for screen readers, which can't hover or swipe: its swipes' and `rowHoldActions`. The tray replaces them once it shows. -->
         <div class="sr-only">
           {#each screenReaderActions as action (action)}
             <button
