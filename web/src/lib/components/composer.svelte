@@ -133,6 +133,9 @@
   const outboxEntry = $derived(hub.outboxOf(composer));
   // While its send is under way the message can't change; canceling the send unlocks it.
   const locked = $derived(isLocked(outboxEntry));
+  // a file of its Gmail draft didn't load: nothing changes until it does, so no save drops it.
+  const missing = $derived(composer.missingFiles);
+  const readOnly = $derived(locked || missing.length > 0);
   const retry = $derived(
     outboxEntry === null ? null : retryView(outboxEntry, mail.now),
   );
@@ -165,7 +168,7 @@
           .html,
   );
   const statusText = $derived.by(() => {
-    if (locked) return "";
+    if (locked || missing.length > 0) return "";
     if (composer.loadingFiles > 0) return "Adding files…";
     switch (composer.saveStatus) {
       case "saving":
@@ -425,7 +428,7 @@
   }
 
   function send() {
-    if (locked) return;
+    if (readOnly) return;
     if (composer.loadingFiles > 0) {
       composer.error = "Wait for the files to finish adding.";
       return;
@@ -435,14 +438,14 @@
 
   // The explicit choice to send unencrypted when this device can't encrypt; it sends at once.
   function sendPlain() {
-    if (locked) return;
+    if (readOnly) return;
     composer.sendPlain = true;
     send();
   }
 
   // Submit (and the send shortcut) keeps a scheduled message's time rather than sending early.
   function submit() {
-    if (locked) return;
+    if (readOnly) return;
     if (scheduled !== null) void hub.keepSchedule(composer);
     else send();
   }
@@ -482,7 +485,7 @@
   }
 
   function onPaste(event: ClipboardEvent) {
-    if (locked) return;
+    if (readOnly) return;
     const files = [...(event.clipboardData?.files ?? [])];
     if (files.length === 0) return;
     event.preventDefault();
@@ -491,7 +494,7 @@
 
   function onDrop(event: DragEvent) {
     dragging = false;
-    if (locked) return;
+    if (readOnly) return;
     const files = [...(event.dataTransfer?.files ?? [])];
     if (files.length === 0) return;
     event.preventDefault();
@@ -540,7 +543,7 @@
   }}
   onkeydown={onKeydown}
   ondragover={(event) => {
-    if (!locked && event.dataTransfer?.types.includes("Files")) {
+    if (!readOnly && event.dataTransfer?.types.includes("Files")) {
       event.preventDefault();
       dragging = true;
     }
@@ -649,7 +652,7 @@
   {/if}
 
   {#if !folded}
-    <fieldset disabled={locked} class="contents">
+    <fieldset disabled={readOnly} class="contents">
       <div class={[row, "h-11 relative z-20"]}>
         <span class="w-11 shrink-0 text-text-secondary">From</span>
         <FromPicker
@@ -753,7 +756,7 @@
         bind:this={editor}
         bind:value={composer.markdown}
         bind:rendered={composer.html}
-        readonly={locked}
+        readonly={readOnly}
         oninput={changed}
         onkeydown={onEditorKeydown}
         onpaste={onPaste}
@@ -777,7 +780,7 @@
           {#if quoteOpen}
             <div class="mt-2">
               <HtmlFrame html={quotedHtml} title="Quoted message" />
-              {#if !locked}
+              {#if !readOnly}
                 <button
                   type="button"
                   onclick={removeQuote}
@@ -794,7 +797,7 @@
 
     {#if composer.attachments.length > 0 || shownImages.length > 0}
       <fieldset
-        disabled={locked}
+        disabled={readOnly}
         class="flex-none min-w-0 px-4 py-2 flex flex-wrap gap-2"
       >
         {#each shownImages as image (image.id)}
@@ -868,6 +871,18 @@
           <span class="flex-1">Sending… Cancel to change it.</span>
         {/if}
       </p>
+    {:else if missing.length > 0}
+      <p
+        role="alert"
+        class="flex-none mx-4 mb-2 px-3 py-2 flex items-center gap-2 rounded-xl bg-danger-soft text-danger text-[13px]"
+      >
+        <CircleAlert class="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span
+          >Couldn't load {missing.join(", ")}. It can't change until
+          {missing.length === 1 ? "it loads" : "they load"}, so the draft keeps
+          {missing.length === 1 ? "it" : "them"}.</span
+        >
+      </p>
     {:else if scheduled !== null}
       <p
         class="flex-none mx-4 mb-2 px-3 py-2 flex items-center gap-2 rounded-xl bg-accent-soft text-[13px]"
@@ -918,6 +933,32 @@
           class="h-9 px-3 shrink-0 rounded-full border border-border text-sm font-medium hover:bg-surface-hover transition-colors"
         >
           Cancel send
+        </button>
+        <span class="flex-1"></span>
+      </div>
+    {:else if missing.length > 0}
+      <div
+        class={[
+          "relative flex-none flex items-center gap-2 px-3",
+          variant === "floating"
+            ? "h-[57px] max-sm:h-[65px] border-t border-separator"
+            : "h-14 max-sm:h-16",
+        ]}
+      >
+        <button
+          type="button"
+          onclick={() => void hub.retryFiles(composer)}
+          disabled={composer.loadingFiles > 0}
+          class="h-9 px-3 shrink-0 rounded-full border border-border text-sm font-medium hover:bg-surface-hover transition-colors disabled:opacity-60"
+        >
+          {composer.loadingFiles > 0 ? "Loading…" : "Try again"}
+        </button>
+        <button
+          type="button"
+          onclick={() => hub.discard(composer)}
+          class="h-9 px-3 shrink-0 rounded-full border border-border text-sm font-medium hover:bg-surface-hover transition-colors"
+        >
+          Discard
         </button>
         <span class="flex-1"></span>
       </div>

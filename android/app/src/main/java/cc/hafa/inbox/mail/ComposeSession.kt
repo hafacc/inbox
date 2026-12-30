@@ -84,6 +84,9 @@ class ComposeSession(
     /** files still being fetched (a forward's attachments, a reopened draft's files) */
     var fetching by mutableIntStateOf(0)
 
+    /** a reopened draft's files that couldn't be fetched; while any is, the draft is neither saved nor sent */
+    val missingFiles = mutableStateListOf<MissingFile>()
+
     /** Gmail draft id, once known */
     var draftId by mutableStateOf(initial.draftId)
 
@@ -162,3 +165,11 @@ class ComposeSession(
         return content().copy(draftId = null, outboxId = null, files = files.filter { it.id !in fetched }) to (fetched - ids)
     }
 }
+
+/** a file of a reopened draft that couldn't be fetched, with how to fetch it again. */
+class MissingFile(
+    /** the file as the draft lists it */
+    val file: DraftFile,
+    /** reads its bytes from Gmail or the saved copy */
+    val bytes: suspend () -> ByteArray,
+)

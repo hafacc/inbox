@@ -99,6 +99,8 @@ data class MailModel(
     val draftLabelThreads: Long = 0,
     /** the Gmail drafts of scheduled sends, which show only in the Outbox */
     val outboxDrafts: OutboxDrafts = OutboxDrafts(),
+    /** this device's drafts by the Gmail thread they are in, for which threads Drafts shows */
+    val deviceDrafts: Map<String, List<LocalThreadDraft>> = emptyMap(),
     /** whether Gmail was last unreachable */
     val offline: Boolean = false,
     /** whether emails with a todo that this device hasn't got are being read (Todos view shows Loading meanwhile) */
@@ -461,9 +463,10 @@ data class MailModel(
         val listed = lists[current.key]?.ids.orEmpty()
         val tagged = LabelTags.taggedThreadIds(todoThreadIds, listed)
         val relaxed = filter?.let(labelTags::taggedFilter)
+        val drafts = current == View.Fixed(Mailbox.DRAFTS)
         listed.filter { id ->
             val thread = summaries[id]?.takeUnless(::inOutboxOnly)
-            thread != null && (filter == null || keepsThread(filter, filtered(thread)))
+            thread != null && (filter == null || keepsThread(filter, filtered(thread))) && (!drafts || inDraftsList(thread))
         } + tagged.filter { id ->
             val thread = summaries[id]?.takeUnless(::inOutboxOnly)
             thread != null && (relaxed == null || keepsThread(relaxed, filtered(thread)))
@@ -493,6 +496,11 @@ data class MailModel(
     val missingTaggedThreads: List<String> by lazy {
         LabelTags.taggedThreadIds(todoThreadIds, emptyList()).filter { it !in summaries }
     }
+
+    // whether a thread Gmail listed in Drafts shows there ([draftsListShows]): not when every draft of
+    // it is being sent, sent, scheduled or thrown away here, or held by the Outbox.
+    private fun inDraftsList(thread: ThreadSummary): Boolean =
+        draftsListShows(thread.gmailMessages, deviceDrafts[thread.id].orEmpty(), outboxDrafts.messageIds)
 
     // Whether a thread shows only in the Outbox: a scheduled send's draft and nothing else (see [onlyInOutbox]).
     private fun inOutboxOnly(thread: ThreadSummary): Boolean = onlyInOutbox(thread.id, thread.messageCount, outboxDrafts)

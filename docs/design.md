@@ -318,6 +318,11 @@ later of that date and its wake time. Gmail's message order isn't trusted, and d
   before the last save still holds an earlier copy; the device remembers the ids of a draft's earlier saves this
   session, and Gmail's copy under one of them counts as the device's draft (`formerMessageIds`). The device still
   reads mail again after a scheduled send's save, to show Gmail's copy.
+  Send works the same way: the composer going, its draft line becoming the sending line and the draft leaving
+  Drafts are one local step, before the device has written the send down, so a draft is never shown beside its
+  own send. Once a send from this device has gone, the device holds its draft as sent for the rest of the session
+  (`heldDraftStates`): Gmail's copy of it, under its last save's id or an earlier one, shows nowhere, in its
+  thread, its row or Drafts, even while a thread, row or saved copy read before still lists it.
 - **Delete:** moves the thread to Gmail's trash: adds `TRASH` and takes `INBOX` off through `threads.modify`, queued
   like any label change, and drops any snooze, with the usual undo ("Moved to trash"). A thread in the trash offers
   Move to inbox instead (takes `TRASH` off, puts `INBOX` back). From the open thread, or `#` on it or a focused
@@ -1674,8 +1679,9 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
   over. These rows aren't part of the list's keyboard focus, and the list's empty text doesn't
   show while there are any. They come only from what the device keeps of its composers (web:
   IndexedDB `composers`; Android: the Room `drafts` table), with what it is doing to them laid
-  over: one thrown away here (its undo still open, or its delete in Gmail not done) or being
-  sent shows as such, and with no record left it is never listed as a draft
+  over: one thrown away here (its undo still open, or its delete in Gmail not done), being sent,
+  scheduled or sent here shows as such, its saved copy left out of Drafts under its last save's
+  id or an earlier one's, and with no record left it is never listed as a draft
   (`heldDraftStates` in `shared/src/thread-drafts.ts`, fixtures `held` in
   `shared/testdata/thread-draft-fixtures.json`). While nothing may be written (encrypted mail not
   unlocked on this device), the record is kept in memory for the session, as on Android, so it is

@@ -141,7 +141,11 @@ import {
   type SnoozeSource,
   shownRows,
 } from "@inbox/shared/snooze-suggest";
-import { draftsOpening } from "@inbox/shared/thread-drafts";
+import {
+  draftsListShows,
+  draftsOpening,
+  type LocalThreadDraft,
+} from "@inbox/shared/thread-drafts";
 import {
   newerMail,
   type SnoozeDoc,
@@ -1042,8 +1046,9 @@ export class MailState {
     // Scheduled sends show only in the Outbox.
     const outboxOnly =
       view.kind === "drafts" ? this.outboxDrafts.threadIds : null;
+    const shows = view.kind === "drafts" ? this.#draftsListShows() : null;
     const listed = (this.lists[viewKey(view)]?.ids ?? []).filter(
-      (id) => !outboxOnly?.has(id),
+      (id) => !outboxOnly?.has(id) && (shows === null || shows(id)),
     );
     // An email's todo puts it in a label's list by its tags, though Gmail doesn't give it the
     // label, and in a search by its text.
@@ -1061,6 +1066,40 @@ export class MailState {
       ),
     );
   });
+
+  // whether a thread Gmail listed in Drafts shows there (`draftsListShows`): not when every draft
+  // of it is being sent, sent, scheduled or thrown away here, or held by the Outbox.
+  #draftsListShows(): (threadId: string) => boolean {
+    const byThread = new Map<string, LocalThreadDraft[]>();
+    for (const draft of this.#localDrafts()) {
+      if (draft.threadId === null) continue;
+      const held: LocalThreadDraft = {
+        localId: draft.localId,
+        messageId: draft.messageId,
+        state: draft.state,
+        updatedAt: 0,
+        ...(draft.formerMessageIds === undefined
+          ? {}
+          : { formerMessageIds: draft.formerMessageIds }),
+      };
+      byThread.set(draft.threadId, [
+        ...(byThread.get(draft.threadId) ?? []),
+        held,
+      ]);
+    }
+    const outbox = this.outboxDrafts.messageIds;
+    return (threadId) => {
+      const thread = this.summaries.get(threadId);
+      return (
+        thread === undefined ||
+        draftsListShows(
+          thread.gmailMessages,
+          byThread.get(threadId) ?? [],
+          outbox,
+        )
+      );
+    };
+  }
 
   // The emails the current list shows for their todo's text: a label's, by the todo's tags, or a
   // search's (`searchEmailTodos`), whose own state the list's filter then holds to its terms.

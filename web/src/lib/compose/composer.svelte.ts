@@ -51,8 +51,10 @@ export class Composer {
   showCopies = $state(false);
   /** Draft save state. */
   saveStatus = $state<SaveStatus>("idle");
-  /** Files still being read in (pasted, dropped or picked ones, forwarded attachments, a reopened draft's files). */
-  loadingFiles = $state(0);
+  /** files of its Gmail draft that couldn't be read in; while any is, it neither saves nor sends. */
+  missingFiles = $state.raw<string[]>([]);
+  #loadingFiles = $state(0);
+  #filesWaiting: (() => void)[] = [];
   /** Whether Gmail's draft holds what this holds: opened from it, or saved since the last edit. */
   inGmail = false;
   /** Whether the user chose to send without encryption though everyone has a key. */
@@ -115,6 +117,26 @@ export class Composer {
       inlineImages: this.inlineImages,
       quote: this.quote,
     };
+  }
+
+  /** files still being read in (pasted, dropped or picked ones, forwarded attachments, a reopened draft's files). */
+  get loadingFiles(): number {
+    return this.#loadingFiles;
+  }
+
+  set loadingFiles(count: number) {
+    this.#loadingFiles = count;
+    if (count > 0) return;
+    const waiting = this.#filesWaiting;
+    this.#filesWaiting = [];
+    for (const resolve of waiting) resolve();
+  }
+
+  /** resolve once no file is being read in, so a save leaves none out. */
+  filesLoaded(): Promise<void> {
+    return this.#loadingFiles <= 0
+      ? Promise.resolve()
+      : new Promise((resolve) => this.#filesWaiting.push(resolve));
   }
 
   /** Note an edit: the draft saves once typing pauses, or in time for a scheduled send. */

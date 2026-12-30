@@ -1,5 +1,5 @@
 {
-  "_doc": "Drafts offline (shared/src/offline-drafts.ts, Android :core OfflineDrafts.kt). `saved` are the saved copy's records as {threadId: {messageId: [labels]}}; its draft messages are those with DRAFT. `listing` cases: draftsListingWanted(saved, known) is `wanted`; afterDraftsListing(listed, saved) is `after` (unmatched: saved draft messages the listing didn't name, sorted). `sent` cases: sentDrafts(previous, docs, known, saved), sorted by messageId. Drafts are {draftId, messageId, threadId}; docs {draftId, status, threadId?}; sending {draftId, messageId, threadId} (any may be null); local {localId, threadId, messageId, state} with state draft, deleted or sending. `threads` cases: offlineDraftThreads({saved, refs, docs, sending, sent, local}) (absent lists: empty), sorted, is `expect`; localOnlyDrafts(input), the local ids of this device's drafts in no Gmail thread yet, sorted, is `expectLocal`. `open` cases: offlineDraftOf(input, target) is `expect` (null: none). `editable` cases: offlineEditable(parts).",
+  "_doc": "Drafts offline (shared/src/offline-drafts.ts, Android :core OfflineDrafts.kt). `saved` are the saved copy's records as {threadId: {messageId: [labels]}}; its draft messages are those with DRAFT. `listing` cases: draftsListingWanted(saved, known) is `wanted`; afterDraftsListing(listed, saved) is `after` (unmatched: saved draft messages the listing didn't name, sorted). `sent` cases: sentDrafts(previous, docs, known, saved), sorted by messageId. Drafts are {draftId, messageId, threadId}; docs {draftId, status, threadId?}; sending {draftId, messageId, threadId} (any may be null); local {localId, threadId, messageId, formerMessageIds?, state} with state draft, deleted, sending, scheduled or sent; formerMessageIds (absent: none) the ids of its earlier saves, and a saved draft message under one of them is replaced by it as under its messageId. `threads` cases: offlineDraftThreads({saved, refs, docs, sending, sent, local}) (absent lists: empty), sorted, is `expect`; localOnlyDrafts(input), the local ids of this device's drafts in no Gmail thread yet, sorted, is `expectLocal`. `open` cases: offlineDraftOf(input, target) is `expect` (null: none). `editable` cases: offlineEditable(parts).",
   "listing": [
     {
       "name": "a saved draft with no draft id wants a listing",
@@ -255,6 +255,36 @@
       ],
       "expect": [],
       "expectLocal": ["n2"]
+    },
+    {
+      "name": "a draft being sent here leaves though the saved copy holds an earlier save of it",
+      "saved": { "t1": { "m0": ["INBOX"], "d1": ["DRAFT"] } },
+      "local": [
+        {
+          "localId": "l1",
+          "threadId": "t1",
+          "messageId": "d3",
+          "formerMessageIds": ["d1", "d2"],
+          "state": "sending"
+        }
+      ],
+      "expect": [],
+      "expectLocal": []
+    },
+    {
+      "name": "a draft sent here stays out while the saved copy still holds an earlier save of it",
+      "saved": { "t1": { "m0": ["INBOX"], "d1": ["DRAFT"] } },
+      "local": [
+        {
+          "localId": "l1",
+          "threadId": "t1",
+          "messageId": "d2",
+          "formerMessageIds": ["d1"],
+          "state": "sent"
+        }
+      ],
+      "expect": [],
+      "expectLocal": []
     }
   ],
   "open": [

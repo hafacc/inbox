@@ -488,6 +488,7 @@ private fun sameLayoutInputs(first: MailModel, second: MailModel): Boolean =
         first.todos === second.todos &&
         first.emailTodos === second.emailTodos &&
         first.outboxDrafts == second.outboxDrafts &&
+        first.deviceDrafts == second.deviceDrafts &&
         first.todosOn == second.todosOn &&
         first.todoPages == second.todoPages &&
         first.focusOn == second.focusOn &&
@@ -919,7 +920,14 @@ class MailState(
                 reloadSavedDrafts()
             }
         }
-        scope.launch { sending.localDrafts.collect { reloadSavedDrafts() } }
+        scope.launch {
+            sending.localDrafts.collect { local ->
+                val byThread = local.mapNotNull { draft -> (draft.draftThreadId ?: draft.threadId)?.let { it to draft.draft } }
+                    .groupBy({ it.first }, { it.second })
+                state.update { if (it.deviceDrafts == byThread) it else it.copy(deviceDrafts = byThread) }
+                reloadSavedDrafts()
+            }
+        }
         encryption.start()
         encryption.onUnlocked = {
             bodiesForgotten++
@@ -1444,7 +1452,7 @@ class MailState(
         sending = sending.sendingDrafts.value,
         sent = savedMail.sentDrafts,
         local = sending.localDrafts.value.map {
-            OfflineLocalDraft(it.draft.localId, it.draftThreadId ?: it.threadId, it.draft.messageId, it.draft.state)
+            OfflineLocalDraft(it.draft.localId, it.draftThreadId ?: it.threadId, it.draft.messageId, it.draft.state, it.draft.formerMessageIds)
         },
     )
 

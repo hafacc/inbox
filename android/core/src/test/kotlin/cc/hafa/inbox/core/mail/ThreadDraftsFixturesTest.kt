@@ -79,7 +79,14 @@ class ThreadDraftsFixturesTest {
                 val held = entry as Map<*, *>
                 HeldDraftState(held["localId"] as String, LocalDraftState.valueOf((held["state"] as String).uppercase()), held["kept"] as Boolean)
             }
-            assertEquals(case["name"] as String, expected, heldDraftStates(kept, ids(case["thrown"]), ids(case["sending"]), ids(case["scheduled"] ?: emptyList<String>())))
+            val held = heldDraftStates(
+                kept,
+                ids(case["thrown"]),
+                ids(case["sending"]),
+                ids(case["scheduled"] ?: emptyList<String>()),
+                ids(case["sent"] ?: emptyList<String>()),
+            )
+            assertEquals(case["name"] as String, expected, held)
         }
     }
 
@@ -87,6 +94,13 @@ class ThreadDraftsFixturesTest {
     fun hasDraft() {
         for (case in Fixtures.cases(Fixtures.threadDrafts, "hasDraft")) {
             assertEquals(case["name"] as String, case["expect"] as Boolean, hasDraft(messages(case["messages"]), local(case["local"]), outbox(case["outbox"])))
+        }
+    }
+
+    @Test
+    fun draftsList() {
+        for (case in Fixtures.cases(Fixtures.threadDrafts, "draftsList")) {
+            assertEquals(case["name"] as String, case["expect"] as Boolean, draftsListShows(messages(case["messages"]), local(case["local"]), outbox(case["outbox"])))
         }
     }
 

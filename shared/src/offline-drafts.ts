@@ -44,6 +44,8 @@ export type OfflineLocalDraft = {
   threadId: string | null;
   /** its Gmail message id as last saved there, when it was */
   messageId: string | null;
+  /** gmail message ids of its earlier saves, which a saved copy synced before its last save still holds */
+  formerMessageIds?: readonly string[];
   /** where it stands */
   state: LocalDraftState;
 };
@@ -161,21 +163,23 @@ export function offlineHiddenDrafts(
   return hidden;
 }
 
-// Saved draft messages the device's own drafts replace: thrown away or being sent here.
+// saved draft messages the device's own drafts replace: thrown away, being sent, sent or
+// scheduled here, by their last save or an earlier one.
 function replacedHere(local: readonly OfflineLocalDraft[]): Set<string> {
   const replaced = new Set<string>();
   for (const draft of local) {
-    if (draft.messageId !== null && draft.state !== "draft") {
-      replaced.add(draft.messageId);
-    }
+    if (draft.state === "draft") continue;
+    if (draft.messageId !== null) replaced.add(draft.messageId);
+    for (const id of draft.formerMessageIds ?? []) replaced.add(id);
   }
   return replaced;
 }
 
 /**
  * The threads Drafts shows offline, sorted: each saved thread with a draft message that isn't
- * hidden (`offlineHiddenDrafts`) or thrown away or sent here, and each thread a draft of this
- * device's is kept in.
+ * hidden (`offlineHiddenDrafts`) or one of this device's drafts that isn't a draft any more
+ * (thrown away, being sent, sent or scheduled here), by its last save or an earlier one; and each
+ * thread a draft of this device's is kept in.
  */
 export function offlineDraftThreads(input: OfflineDraftsInput): string[] {
   const hidden = offlineHiddenDrafts(input);
