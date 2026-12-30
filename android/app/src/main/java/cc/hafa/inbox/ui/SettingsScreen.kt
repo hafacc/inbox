@@ -180,7 +180,7 @@ fun SettingsScreen(
                     title = "Vary scheduled send times",
                     checked = settings.vary.enabled,
                     onChange = sending.account::setVarySendTimes,
-                    detail = "Moves suggested times a little, so mail doesn't land on the hour",
+                    detail = "So mail doesn't go out right on the hour.",
                     icon = Icons.Outlined.Shuffle,
                     minHeight = 64.dp,
                     padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -192,7 +192,7 @@ fun SettingsScreen(
                     title = "Send marks the thread done",
                     checked = settings.sendMarksDone,
                     onChange = sending.account::setSendMarksDone,
-                    detail = "Sending a reply also marks its thread done, and the menu beside Send offers plain Send. Off, that menu offers Send & done.",
+                    detail = "Plain Send moves to the menu beside Send.",
                     icon = Icons.Outlined.Check,
                     minHeight = 64.dp,
                     padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -219,7 +219,7 @@ fun SettingsScreen(
                     title = "Skip notifications for bundled mail",
                     checked = settings.quietBundles,
                     onChange = sending.account::setQuietBundles,
-                    detail = "New mail that goes into a bundle, and bundled mail or todos coming back from snooze, arrive without a notification. Everything else still notifies.",
+                    detail = "Also for bundled mail and todos coming back from snooze.",
                     icon = Icons.Outlined.NotificationsPaused,
                     minHeight = 64.dp,
                     padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -230,7 +230,7 @@ fun SettingsScreen(
                     title = "Show todos",
                     checked = settings.showTodos,
                     onChange = sending.account::setShowTodos,
-                    detail = "Todos sit among your mail and in a list of their own. They snooze and pin like mail, and can repeat.",
+                    detail = "Todos sit among your mail and snooze like it.",
                     icon = Icons.Outlined.TaskAlt,
                     minHeight = 64.dp,
                     padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -276,10 +276,8 @@ private fun DeleteAccountDialog(onDelete: suspend () -> Unit, onDismiss: () -> U
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Deletes everything Inbox keeps about you: settings, snooze times, scheduled sends, push " +
-                        "tokens, your @hafa.cc address and your encryption keys. It also ends Inbox's access to " +
-                        "your Google account and clears this phone. Your mail stays in Gmail; snoozed threads go " +
-                        "back to your inbox. This can't be undone.",
+                    "Deletes everything Inbox keeps about you, including your @hafa.cc address and encryption keys, and ends " +
+                        "its access to your Google account. Your mail stays in Gmail. This can't be undone.",
                     color = paper.textSecondary,
                 )
                 Text("Type $DELETE_WORD to confirm", color = paper.text)
@@ -423,7 +421,7 @@ private fun CornerRow(current: CornerSide, onPick: (CornerSide) -> Unit) {
             Text("Round buttons", color = paper.text)
         }
         Text(
-            "The bottom corner they sit in. Set on this phone only; you can also drag a button down, then across to the other corner.",
+            "On this phone only. You can also drag a button down, then across.",
             style = MaterialTheme.typography.bodySmall,
             color = paper.textSecondary,
             modifier = Modifier.padding(start = 36.dp, top = 2.dp),
@@ -585,9 +583,8 @@ private fun OfflineRows(savedMail: OfflineCopy, bytesUsed: suspend () -> Long) {
     val shown = days.roundToInt()
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(
-            "Saved mail opens without a connection. Your inbox, snoozed mail and drafts are always saved, and so " +
-                "is encrypted mail, so search can find words inside it. Attachments and images open when you're back " +
-                "online. The first download waits for Wi-Fi.",
+            "Your inbox, snoozed mail, drafts and encrypted mail are always saved to read offline. The first " +
+                "download waits for Wi-Fi.",
             style = MaterialTheme.typography.bodyMedium,
             color = paper.textSecondary,
         )
@@ -651,7 +648,7 @@ internal fun SignatureScreen(sending: Sending, onBack: () -> Unit) {
         PlainTopBar("Signature", onBack)
         HorizontalDivider(color = paper.separator)
         Text(
-            "Added below every message you write, after a \"-- \" line.",
+            "Added below every message you send.",
             style = MaterialTheme.typography.bodySmall,
             color = paper.textSecondary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

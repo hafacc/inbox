@@ -74,8 +74,7 @@
 
 <p class="mb-4 px-1 flex items-center gap-2 text-[13px] text-text-secondary">
   <Funnel class="w-4 h-4 shrink-0" aria-hidden="true" />
-  These are your Gmail filters, so they sort mail everywhere you read it. Saving
-  an edit replaces the filter in Gmail.
+  Gmail filters sort mail everywhere you read it.
 </p>
 
 {#if editing && editing.id === null}

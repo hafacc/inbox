@@ -75,7 +75,7 @@ fun OutboxScreen(
         if (items.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    "Nothing waiting to send. Scheduled messages, and any that haven't gone yet, show here.",
+                    "Nothing waiting to send.",
                     color = paper.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 64.dp, start = 24.dp, end = 24.dp),
