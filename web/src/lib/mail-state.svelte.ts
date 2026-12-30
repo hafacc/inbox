@@ -5383,13 +5383,15 @@ export class MailState {
 
   /**
    * Whether Enter in the todo `id`, once it has text, starts the next one above it
-   * ({@link newTodoAbove}): not on one done or snoozed (nor on an email's), and only where the next
-   * one shows, the inbox and the Todos view.
+   * ({@link newTodoAbove}): only while writing new ones (from New todo, or from Enter in the one
+   * before), not on one opened to change, done or snoozed (nor on an email's), and only where the
+   * next one shows, the inbox and the Todos view.
    */
   startsTodoAbove = (id: string): boolean => {
     const todo = this.todos.get(id);
     return (
       todo !== undefined &&
+      this.todos.writingNew(id) &&
       matchesFilter(todo, "ACTIVE", this.now) &&
       (this.view.kind === "inbox" || this.view.kind === "todos")
     );
@@ -5397,8 +5399,8 @@ export class MailState {
 
   /**
    * Enter in a todo with text: a new todo just above it, the newer, open to edit, as
-   * {@link newTodo}. False when it can't have one there (done, snoozed, on an email, or in a list
-   * that wouldn't show it), so Enter only ends the editing.
+   * {@link newTodo}. False when it can't have one there (an existing todo opened to change, done,
+   * snoozed, on an email, or in a list that wouldn't show it), so Enter only ends the editing.
    */
   newTodoAbove = (id: string): boolean => {
     if (!this.startsTodoAbove(id)) return false;

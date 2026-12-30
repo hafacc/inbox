@@ -453,7 +453,7 @@
             }}
             onBlur={onEditorBlur}
             onEnter={(view) => {
-              // Enter on a todo with text starts the next one above it; on an empty one it ends.
+              // enter on a new todo with text starts the next one above it; otherwise it ends the edit.
               if (draft.trim() !== "" && mail.newTodoAbove(todo.id)) {
                 editorFocused = false;
               } else {

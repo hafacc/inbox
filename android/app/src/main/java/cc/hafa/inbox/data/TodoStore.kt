@@ -219,6 +219,9 @@ class TodoStore(
         .onFailure { Log.w(TAG, "todo read failed", it) }.getOrNull()
         ?.data?.takeUnless(EmailTodo::isDoc)?.let { Todo.read(id, it, System.currentTimeMillis()) }
 
+    /** whether the todo [id] is open to edit as one made new for this edit, not one opened to change. */
+    fun writingNew(id: String): Boolean = state.value.editingId == id && editStart == (id to null)
+
     /**
      * Edit the todo [id]'s text, or stop editing with null. The one open before ends its edit here,
      * the one place every way of leaving it comes to (focus leaving, Done on the keyboard, opening

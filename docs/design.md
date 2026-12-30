@@ -888,10 +888,12 @@ On the web, with Show todos on:
   `shared/testdata/tag-complete-fixtures.json`).
 - **New todo** (`n`, or the button) puts a real, empty todo at the top of the inbox's list (or the
   Todos view's), open to edit and scrolled into view. It is saved once it has text and gone if left
-  empty; until then it is a row like any other. Enter in a todo with text starts the next one just
-  above it, the newer; Enter in an empty one, or leaving it, ends the editing. The
-  on-screen keyboard's Enter key shows Next where Enter in a todo with text starts another, Done
-  otherwise; it doesn't change while typing, since a change restarts the keyboard mid-word.
+  empty; until then it is a row like any other. While writing new todos, Enter in one with text
+  starts the next one just above it, the newer, and that one counts as new too; Enter in an empty
+  one, or leaving it, ends the editing. An existing todo opened to change (a click or tap, or Enter
+  on its row), including one written new whose editor has since closed, never starts another:
+  Enter just ends the edit. The on-screen keyboard's Enter key shows Next where Enter in a todo
+  with text starts another, Done otherwise; it doesn't change while typing, since a change restarts the keyboard mid-word.
 - **Snooze menu** is the mail one, with a Repeat step (every 1–7 days, weeks or months, at a
   24-hour time), and its picks feed the same suggestions.
 - **Keys** as for threads on a focused todo (`e`, `b`, `p`, `o`, `#`), latr's ⌘D, ⌘S, ⌘K on the
