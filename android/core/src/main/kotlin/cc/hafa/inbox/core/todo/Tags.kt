@@ -1,9 +1,9 @@
 package cc.hafa.inbox.core.todo
 
-// latr's `#tags`, ported from latr's android util/Tags.kt; unlike latr, the tag being typed ends at
-// the caret whatever follows it, and suggestions put the tags the user last typed or applied first
-// rather than the most used. web's shared/src/todos/tags.ts is the same port. Both run
-// shared/testdata/tag-fixtures.json (latr's byte for byte) and tag-complete-fixtures.json.
+// latr's `#tags`, ported from latr's android util/Tags.kt; unlike latr, a tag doesn't nest (`/` ends
+// it), the tag being typed ends at the caret whatever follows it, and suggestions put the tags the
+// user last typed or applied first rather than the most used. web's shared/src/todos/tags.ts is the
+// same port. Both run shared/testdata/tag-fixtures.json and tag-complete-fixtures.json.
 
 /** `#tags` in todo text; same rules as web `tags.ts`, pinned by `tag-fixtures.json`. */
 object Tags {
@@ -40,7 +40,7 @@ object Tags {
     )
 
     private val openers = setOf('('.code, '['.code, '{'.code, '"'.code, '\''.code, '*'.code, '_'.code, '“'.code, '‘'.code, '«'.code)
-    private val trailing = setOf('_'.code, '-'.code, '/'.code)
+    private val trailing = setOf('_'.code, '-'.code)
 
     /** Whether [codePoint] is whitespace as web's `\s` has it. */
     internal fun isSpace(codePoint: Int): Boolean = when (codePoint) {
@@ -62,7 +62,7 @@ object Tags {
         return isSpace(prev) || prev in openers
     }
 
-    /** Every `#tag` in [text]: a `#` at a word start followed by a name with at least one letter. */
+    /** Every `#tag` in [text]: a `#` at a word start followed by a name that starts with a letter. */
     fun parse(text: String): List<Span> {
         if ('#' !in text) return emptyList()
         val tags = mutableListOf<Span>()
@@ -74,17 +74,14 @@ object Tags {
             }
             var end = index + 1
             var lastKept = index + 1
-            var hasLetter = false
+            val leadingLetter = end < text.length && Character.isLetter(Character.codePointAt(text, end))
             while (end < text.length) {
                 val codePoint = Character.codePointAt(text, end)
                 if (!isNameChar(codePoint)) break
                 end += Character.charCount(codePoint)
-                if (codePoint !in trailing) {
-                    lastKept = end
-                    if (Character.isLetter(codePoint)) hasLetter = true
-                }
+                if (codePoint !in trailing) lastKept = end
             }
-            if (hasLetter) tags.add(Span(index, lastKept))
+            if (leadingLetter) tags.add(Span(index, lastKept))
             index = maxOf(end, index + 1)
         }
         return tags
@@ -96,6 +93,7 @@ object Tags {
         val start = text.lastIndexOf('#', caret - 1)
         if (start < 0 || !startsTag(text, start)) return null
         val prefix = text.substring(start + 1, caret)
+        if (prefix.isNotEmpty() && !Character.isLetter(Character.codePointAt(prefix, 0))) return null
         var index = 0
         while (index < prefix.length) {
             val codePoint = Character.codePointAt(prefix, index)
@@ -146,14 +144,10 @@ object Tags {
 
     /**
      * The key a tag name (without `#`) or a label name matches by: lower case, each run of anything
-     * but letters, digits, marks and `_` as one `-`, `-` and `_` trimmed from each `/`-separated
-     * part, empty parts dropped. `Read Later` and `read--later` both give `read-later`.
+     * but letters, digits, marks and `_` as one `-`, `-` and `_` trimmed from the ends. `Read Later`
+     * and `read--later` both give `read-later`.
      */
-    fun key(name: String): String =
-        name.split('/')
-            .map { part -> part.lowercase().replace(notKeyChars, "-").replace(keyEdges, "") }
-            .filter { it.isNotEmpty() }
-            .joinToString("/")
+    fun key(name: String): String = name.lowercase().replace(notKeyChars, "-").replace(keyEdges, "")
 
     /** the most entries [record] keeps in a record of when each tag or label was last typed or applied. */
     const val RECORD_LIMIT = 300
@@ -215,11 +209,11 @@ object Tags {
 
     /**
      * record that the user typed or applied the tags or labels [names] just now: each one's [key]
-     * is set, a name whose key has no letter left out, and the oldest other entries of [record]
+     * is set, a name whose key doesn't start with a letter left out, and the oldest other entries of [record]
      * (ties by key) dropped past [limit].
      */
     fun record(record: Map<String, Long>, names: List<String>, limit: Int = RECORD_LIMIT): RecordChange {
-        val set = names.map(::key).filter { key -> key.codePoints().anyMatch(Character::isLetter) }.distinct()
+        val set = names.map(::key).filter { key -> key.isNotEmpty() && Character.isLetter(key.codePointAt(0)) }.distinct()
         val fresh = set.toSet()
         val kept = record.entries.filter { it.key !in fresh }
         val over = kept.size + set.size - limit

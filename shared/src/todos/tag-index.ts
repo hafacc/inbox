@@ -13,12 +13,16 @@ export type LabelTags<Label extends TagLabel = TagLabel> = ReadonlyMap<
   readonly Label[]
 >;
 
-const LETTER = /\p{L}/u;
+const LEADING_LETTER = /^\p{L}/u;
 
-/** A label's name as a tag, without `#` (its {@link tagKey}); null when no tag can name it (no letter). */
+/**
+ * A label's name as a tag, without `#` (its {@link tagKey}); null when no tag can name it: a
+ * nested label (a `/` in its name) or one whose key doesn't start with a letter.
+ */
 export function labelTag(name: string): string | null {
+  if (name.includes("/")) return null;
   const key = tagKey(name);
-  return LETTER.test(key) ? key : null;
+  return LEADING_LETTER.test(key) ? key : null;
 }
 
 function byName(left: TagLabel, right: TagLabel): number {

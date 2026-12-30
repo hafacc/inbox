@@ -243,14 +243,14 @@
       "ids": ["tagged", "spelled"]
     },
     {
-      "name": "label: takes a nested label by Gmail's name for it",
+      "name": "label: for a nested label lists none, as no tag names it",
       "query": "label:work-projects",
       "now": 1794492000000,
       "todos": [
-        { "id": "nested", "text": "#work/projects plan" },
+        { "id": "slash", "text": "#work/projects plan" },
         { "id": "hyphen", "text": "#work-projects plan" }
       ],
-      "ids": ["nested"]
+      "ids": []
     },
     {
       "name": "-label: lists the others",
@@ -333,7 +333,7 @@
   "tags": [
     {"name": "a user label's tag becomes its label: term", "query": "#read-later", "expect": "label:read-later"},
     {"name": "in any case", "query": "#Read-Later lunch", "expect": "label:read-later lunch"},
-    {"name": "a nested label's tag keeps its path", "query": "report #work/projects", "expect": "report label:work-projects"},
+    {"name": "a nested label has no tag", "query": "report #work-projects", "expect": "report #work-projects"},
     {"name": "negated, it leaves the label out", "query": "-#read-later", "expect": "-label:read-later"},
     {"name": "a mailbox's or state's name stays a tag", "query": "#inbox #snoozed #done #sent #promotions", "expect": "#inbox #snoozed #done #sent #promotions"},
     {"name": "a tag naming no label stays", "query": "#home milk", "expect": "#home milk"},

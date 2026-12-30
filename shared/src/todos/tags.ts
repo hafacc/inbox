@@ -1,24 +1,25 @@
 // latr's `#tags`, ported from latr's web/src/lib/utils/tags.ts with the changes
-// `noUncheckedIndexedAccess` needs; unlike latr, the tag being typed ends at the caret whatever
-// follows it, and suggestions put the tags the user last typed or applied first rather than the
-// most used.
-// shared/testdata/tag-fixtures.json is latr's byte for byte; tag-complete-fixtures.json is latr's
-// with those changes.
+// `noUncheckedIndexedAccess` needs; unlike latr, a tag doesn't nest (`/` ends it), the tag being
+// typed ends at the caret whatever follows it, and suggestions put the tags the user last typed or
+// applied first rather than the most used.
+// shared/testdata/tag-fixtures.json and tag-complete-fixtures.json started as latr's, with those
+// changes.
 
 /** A `#tag`, as UTF-16 offsets covering the `#` and the name. */
 export type TagSpan = { start: number; end: number };
 
-const NAME_CHAR = /[\p{L}\p{Nd}\p{M}_\-/]/u;
+const NAME_CHAR = /[\p{L}\p{Nd}\p{M}_-]/u;
 const LETTER = /\p{L}/u;
+const LEADING_LETTER = /^\p{L}/u;
 const WHITESPACE = /\s/u;
 const OPENERS = new Set(["(", "[", "{", '"', "'", "*", "_", "“", "‘", "«"]);
-const TRAILING = new Set(["_", "-", "/"]);
+const TRAILING = new Set(["_", "-"]);
 
 function startsTag(prev: string | undefined): boolean {
   return prev === undefined || WHITESPACE.test(prev) || OPENERS.has(prev);
 }
 
-/** Every `#tag` in `text`: a `#` at a word start followed by a name with at least one letter. */
+/** Every `#tag` in `text`: a `#` at a word start followed by a name that starts with a letter. */
 export function parseTags(text: string): TagSpan[] {
   if (!text.includes("#")) return [];
   const tags: TagSpan[] = [];
@@ -30,17 +31,16 @@ export function parseTags(text: string): TagSpan[] {
     }
     let end = index + 1;
     let lastKept = index + 1;
-    let hasLetter = false;
+    const first = text.codePointAt(end);
+    const leadingLetter =
+      first !== undefined && LETTER.test(String.fromCodePoint(first));
     while (end < text.length) {
       const char = String.fromCodePoint(text.codePointAt(end) as number);
       if (!NAME_CHAR.test(char)) break;
       end += char.length;
-      if (!TRAILING.has(char)) {
-        lastKept = end;
-        if (LETTER.test(char)) hasLetter = true;
-      }
+      if (!TRAILING.has(char)) lastKept = end;
     }
-    if (hasLetter) tags.push({ start: index, end: lastKept });
+    if (leadingLetter) tags.push({ start: index, end: lastKept });
     index = Math.max(end, index + 1);
   }
   return tags;
@@ -49,12 +49,16 @@ export function parseTags(text: string): TagSpan[] {
 /** A `#tag` being typed: `start` is its `#`, the caret ends the name typed so far. */
 export type TypedTag = { start: number; prefix: string };
 
-/** The tag being typed at the caret: from its `#` to the caret, whatever follows; the name may still be empty. */
+/** The tag being typed at the caret: from its `#` to the caret, whatever follows; the name may still be empty, and starts with a letter. */
 export function typingTag(text: string, caret: number): TypedTag | null {
   if (caret <= 0) return null;
   const start = text.lastIndexOf("#", caret - 1);
   if (start < 0 || !startsTag(text[start - 1])) return null;
   const prefix = text.slice(start + 1, caret);
+  const first = prefix.codePointAt(0);
+  if (first !== undefined && !LETTER.test(String.fromCodePoint(first))) {
+    return null;
+  }
   for (const char of prefix) {
     if (!NAME_CHAR.test(char)) return null;
   }
@@ -113,17 +117,11 @@ const KEY_EDGES = /^[-_]+|[-_]+$/g;
 
 /**
  * The key a tag name (without `#`) or a label name matches by: lower case, each run of anything
- * but letters, digits, marks and `_` as one `-`, `-` and `_` trimmed from each `/`-separated part,
- * empty parts dropped. `Read Later` and `read--later` both give `read-later`.
+ * but letters, digits, marks and `_` as one `-`, `-` and `_` trimmed from the ends. `Read Later`
+ * and `read--later` both give `read-later`.
  */
 export function tagKey(name: string): string {
-  return name
-    .split("/")
-    .map((part) =>
-      part.toLowerCase().replace(NOT_KEY_CHARS, "-").replace(KEY_EDGES, ""),
-    )
-    .filter((part) => part !== "")
-    .join("/");
+  return name.toLowerCase().replace(NOT_KEY_CHARS, "-").replace(KEY_EDGES, "");
 }
 
 /**
@@ -217,7 +215,7 @@ export type TagRecordChange = {
 
 /**
  * record that the user typed or applied the tags or labels `names` just now: each one's
- * {@link tagKey} is set, a name whose key has no letter left out, and the oldest other entries
+ * {@link tagKey} is set, a name whose key doesn't start with a letter left out, and the oldest other entries
  * (ties by key) dropped past `limit`.
  */
 export function recordTags(
@@ -225,7 +223,9 @@ export function recordTags(
   names: readonly string[],
   limit = TAG_RECORD_LIMIT,
 ): TagRecordChange {
-  const set = [...new Set(names.map(tagKey).filter((key) => LETTER.test(key)))];
+  const set = [
+    ...new Set(names.map(tagKey).filter((key) => LEADING_LETTER.test(key))),
+  ];
   const fresh = new Set(set);
   const kept = Object.entries(record).filter(([key]) => !fresh.has(key));
   const over = kept.length + set.length - limit;

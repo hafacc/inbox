@@ -1,7 +1,7 @@
 // A todo's `#tags` read as the user's own Gmail labels (design.md, "Todos"): a tag names a label
-// when their `tagKey`s agree, so `#read-later` names "Read Later" and `#work/projects` names the
-// nested "Work/Projects". Only user labels count, never Gmail's own or its categories; a tag naming
-// none can be made a label (`unlabeledTags`). Android `:core` `todo/LabelTags.kt` is the same, and both run
+// when their `tagKey`s agree, so `#read-later` names "Read Later". Only top-level user labels
+// count, never nested ones, Gmail's own or its categories; a tag naming none can be made a label
+// (`unlabeledTags`). Android `:core` `todo/LabelTags.kt` is the same, and both run
 // shared/testdata/label-tag-fixtures.json.
 
 import { labelNameError } from "../label-names";
@@ -43,17 +43,15 @@ export function labelTodos<Item extends Pick<Todo, "text">>(
 export type UnlabeledTag = {
   /** the tag, without `#` */
   tag: string;
-  /** the label to make for it: the tag as written, nested at its `/` */
+  /** the label to make for it: the tag as written */
   label: string;
 };
 
 /**
  * The tags `texts` use that name no user label of `labels`, one per {@link tagKey} (its spelling
  * most texts use, ignoring case, as first written; the first seen of those tied), in key order,
- * each with the name of the label that
- * would answer to it, nested under the label its leading parts name, if any, as that label is
- * spelled. A tag whose label name another label (Gmail's own included) has already is left out,
- * as Gmail wouldn't make it.
+ * each with the name of the label that would answer to it, the tag as written. A tag whose label
+ * name another label (Gmail's own included) has already is left out, as Gmail wouldn't make it.
  */
 export function unlabeledTags(
   texts: Iterable<string>,
@@ -69,21 +67,8 @@ export function unlabeledTags(
   return [...byKey]
     .filter(([key]) => !index.has(key))
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([, { name }]) => ({ tag: name, label: tagLabelName(name, index) }))
+    .map(([, { name }]) => ({ tag: name, label: name }))
     .filter(({ label }) => labelNameError(labels, label) === null);
-}
-
-// The label name for a tag: its `/` parts as written, empty ones dropped, with the longest leading
-// run that names a user label spelled as that label is, so `#work/meetings` nests under "Work".
-function tagLabelName(tag: string, index: LabelTags): string {
-  const parts = tag.split("/").filter((part) => tagKey(part) !== "");
-  for (let depth = parts.length - 1; depth > 0; depth--) {
-    const parent = index.get(tagKey(parts.slice(0, depth).join("/")))?.[0];
-    if (parent !== undefined) {
-      return [parent.name, ...parts.slice(depth)].join("/");
-    }
-  }
-  return parts.join("/");
 }
 
 /** Whether `text` names a label that Gmail's `label:` takes as `value`. */
@@ -103,10 +88,9 @@ export function namesLabelQuery(
 }
 
 /**
- * `text` with the tags naming the label `oldName` renamed to name `newName`, and those naming a
- * label nested under it moved along (`#work/projects` to `#job/projects` when Work becomes Job).
- * A renamed tag is spelled as {@link labelTag} has it; the nested parts keep their spelling. Text
- * is left as it is when either name can't be a tag.
+ * `text` with the tags naming the label `oldName` renamed to name `newName`, spelled as
+ * {@link labelTag} has it. Text is left as it is when either name can't be a tag (a nested label
+ * has none, so a label moved under another leaves its tags naming nothing).
  */
 export function renameTags(
   text: string,
@@ -116,27 +100,11 @@ export function renameTags(
   const oldKey = labelTag(oldName);
   const newTag = labelTag(newName);
   if (oldKey === null || newTag === null || oldKey === newTag) return text;
-  const depth = oldKey.split("/").length;
   let renamed = text;
   for (const span of parseTags(text).reverse()) {
-    const name = text.slice(span.start + 1, span.end);
-    const key = tagKey(name);
-    let replacement: string | null = null;
-    if (key === oldKey) {
-      replacement = newTag;
-    } else if (key.startsWith(`${oldKey}/`)) {
-      const rest = name
-        .split("/")
-        .filter((part) => tagKey(part) !== "")
-        .slice(depth)
-        .join("/");
-      replacement = `${newTag}/${rest}`;
-    }
-    if (replacement !== null) {
+    if (tagKey(text.slice(span.start + 1, span.end)) === oldKey) {
       renamed =
-        renamed.slice(0, span.start + 1) +
-        replacement +
-        renamed.slice(span.end);
+        renamed.slice(0, span.start + 1) + newTag + renamed.slice(span.end);
     }
   }
   return renamed;
@@ -203,7 +171,7 @@ export function addLabelTag(text: string, labelName: string): string {
 }
 
 /**
- * `text` without the tags naming the label `labelName` (a nested label's tags stay), each taking
+ * `text` without the tags naming the label `labelName`, each taking
  * one space beside it along; left as it is when that would leave no text, or the name can't be a tag.
  */
 export function removeLabelTag(text: string, labelName: string): string {

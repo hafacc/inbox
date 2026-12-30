@@ -4010,7 +4010,7 @@ export class MailState {
 
   /**
    * Rename a label, the labels nested under it following, and rewrite the todos' tags that name
-   * them (`renameTags`): shown at once, sent when online.
+   * it (`renameTags`): shown at once, sent when online.
    */
   renameLabel = (id: string, newName: string): void => {
     const label = this.labels.find((candidate) => candidate.id === id);

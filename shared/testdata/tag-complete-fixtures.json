@@ -1,9 +1,9 @@
 {
   "_doc": {
-    "typing": "The tag the caret ends: [start of its '#', name typed so far up to the caret, whatever follows it], or null. caret is a UTF-16 offset.",
+    "typing": "The tag the caret ends: [start of its '#', name typed so far up to the caret, whatever follows it], or null (also when the name typed so far doesn't start with a letter). caret is a UTF-16 offset.",
     "suggest": "Known tags from todos (each todo counts a tag once, first spelling kept; a tag's last use is the newest modifiedAt of the todos holding it), leaving out every tag own already has, filtered by prefix ignoring case, the exact name left out, the tags in recent (a record of when the user last typed or applied each, by tagKey; empty when missing) first, the latest there first, then the rest most recently used first, then by lowercased name, at most limit.",
     "gained": "gainedTags(before, after): the tags of after that before hasn't, matched by tagKey, as after spells them, each once, in order.",
-    "record": "recordTags(record, names, limit ?? 300): set, the tagKey of each name (each once, in order; a key with no letter left out), and drop, the oldest other entries (ties by key) past limit, oldest first.",
+    "record": "recordTags(record, names, limit ?? 300): set, the tagKey of each name (each once, in order; a key not starting with a letter left out), and drop, the oldest other entries (ties by key) past limit, oldest first.",
     "complete": "The text after picking name, and the caret: the typed tag becomes '#name' plus one space (an existing space after the caret is reused)."
   },
   "typing": [
@@ -18,6 +18,7 @@
     { "name": "caret before the hash", "in": "a #b", "caret": 2, "out": null },
     { "name": "letter before the hash", "in": "C#", "caret": 2, "out": null },
     { "name": "double hash", "in": "##", "caret": 2, "out": null },
+    { "name": "a leading digit isn't a tag", "in": "#2", "caret": 2, "out": null },
     { "name": "space after the hash", "in": "# a", "caret": 3, "out": null },
     { "name": "punctuation in between", "in": "#a.b", "caret": 4, "out": null },
     { "name": "no hash", "in": "milk", "caret": 4, "out": null },
@@ -189,7 +190,7 @@
   ],
   "record": [
     { "name": "keys set", "record": {}, "names": ["Work", "Read Later"], "set": ["work", "read-later"], "drop": [] },
-    { "name": "a key with no letter left out", "record": {}, "names": ["2024", "Café"], "set": ["café"], "drop": [] },
+    { "name": "a key not starting with a letter left out", "record": {}, "names": ["2024", "2024 Taxes", "Café"], "set": ["café"], "drop": [] },
     { "name": "each once", "record": {}, "names": ["Work", "work"], "set": ["work"], "drop": [] },
     { "name": "the oldest dropped past the limit", "record": { "a": 1, "b": 3, "c": 2 }, "names": ["d"], "limit": 3, "set": ["d"], "drop": ["a"] },
     { "name": "ties dropped by key", "record": { "b": 1, "a": 1, "c": 5 }, "names": ["d", "e"], "limit": 3, "set": ["d", "e"], "drop": ["a", "b"] },
