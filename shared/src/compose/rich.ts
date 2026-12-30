@@ -430,7 +430,8 @@ function textHtml(text: string): string {
 
 /**
  * One line's runs as HTML: `<a href>` around each link's runs (only to an http, https or mailto
- * address), then `<b>`, `<i>`, `<s>` and `<code>` inward.
+ * address), then `<b>`, `<i>`, `<s>` and `<code>` inward. An inline image is an `<img>` whatever its
+ * marks or link, except in code, which shows its markdown as written.
  */
 export function runsToHtml(runs: readonly RichRun[]): string {
   let html = "";
@@ -441,10 +442,9 @@ export function runsToHtml(runs: readonly RichRun[]): string {
     while (index < runs.length && runs[index]!.href === href) {
       const run = runs[index]!;
       const marks = run.marks ?? [];
-      let piece =
-        href === undefined && marks.length === 0
-          ? textHtml(run.text)
-          : escapeHtml(run.text);
+      let piece = marks.includes("code")
+        ? escapeHtml(run.text)
+        : textHtml(run.text);
       for (const mark of [...marks].reverse()) {
         piece = `<${TAGS[mark]}>${piece}</${TAGS[mark]}>`;
       }

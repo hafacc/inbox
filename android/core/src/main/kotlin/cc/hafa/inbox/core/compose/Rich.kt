@@ -357,7 +357,8 @@ private fun textHtml(text: String): String = buildString {
 
 /**
  * One line's runs as HTML: `<a href>` around each link's runs (only to an http, https or mailto
- * address), then `<b>`, `<i>`, `<s>` and `<code>` inward.
+ * address), then `<b>`, `<i>`, `<s>` and `<code>` inward. An inline image is an `<img>` whatever its
+ * marks or link, except in code, which shows its markdown as written.
  */
 fun runsToHtml(runs: List<RichRun>): String = buildString {
     var index = 0
@@ -366,7 +367,7 @@ fun runsToHtml(runs: List<RichRun>): String = buildString {
         val inner = StringBuilder()
         while (index < runs.size && runs[index].href == href) {
             val run = runs[index]
-            var piece = if (href == null && run.marks.isEmpty()) textHtml(run.text) else escapeHtml(run.text)
+            var piece = if (RichMark.CODE in run.marks) escapeHtml(run.text) else textHtml(run.text)
             for (mark in run.marks.reversed()) piece = "<${mark.tag}>$piece</${mark.tag}>"
             inner.append(piece)
             index++

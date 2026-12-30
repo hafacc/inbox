@@ -1,4 +1,4 @@
-<!-- @component The composer's text field: rich text that markdown typed into it turns into (Tiptap), held as this app's markdown. A long touch or right click on a link (or the menu key with the caret in one) opens its menu (`LinkMenu`) with Open, Edit and Remove link; a tap or click still places the caret. -->
+<!-- @component the composer's text field: rich text that markdown typed into it turns into (Tiptap), held as this app's markdown, its inline images shown as the images. A long touch or right click on a link (or the menu key with the caret in one) opens its menu (`LinkMenu`) with Open, Edit and Remove link; a tap or click still places the caret. -->
 <script lang="ts">
   import {
     markdownToRich,
@@ -31,6 +31,7 @@
     placeholder = "",
     grow = false,
     bareLinks = false,
+    images = new Map(),
     class: className = "",
     fieldClass = "px-4 pt-3.5 pb-2",
     oninput,
@@ -51,6 +52,8 @@
     grow?: boolean;
     /** read a bare web address in `value` as a link to itself, as for a signature */
     bareLinks?: boolean;
+    /** the address each inline image's picture loads from, by its Content-ID */
+    images?: ReadonlyMap<string, string>;
     /** classes for the wrapper */
     class?: string;
     /** padding of the editable area */
@@ -203,7 +206,9 @@
     written = value;
     editor = new Editor({
       element: host,
-      extensions: richExtensions(placeholder),
+      extensions: richExtensions(placeholder, (contentId) =>
+        images.get(contentId),
+      ),
       content: richToDoc(markdownToRich(value, bareLinks)),
       editable: !readonly,
       editorProps: {
@@ -254,6 +259,17 @@
 
   $effect(() => {
     editor?.setEditable(!readonly, false);
+  });
+
+  // an image drawn before its picture was read in gets it once it is.
+  $effect(() => {
+    const sources = images;
+    for (const image of host.querySelectorAll<HTMLImageElement>(
+      "img.inline-image[data-cid]",
+    )) {
+      const source = sources.get(image.dataset.cid ?? "");
+      if (source !== undefined && image.src !== source) image.src = source;
+    }
   });
 </script>
 

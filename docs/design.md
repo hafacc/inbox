@@ -985,7 +985,14 @@ All sends go one way:
    leads only to an `http`, `https` or `mailto` address, its scheme put in lower case (`safeHref`):
    any other (`javascript:`, `data:`) is never made a link by typing, the dialog, loaded markdown or
    pasted HTML, never written into the sent HTML, and never opened. `![alt](cid:id)`
-   places an inline image. Links: a Link button beside
+   places an inline image, which the composer shows as the image itself, never as that text (a
+   Tiptap node on web, the editor's image on Android); Backspace or Delete takes it out like a
+   letter, and an image the body no longer holds isn't sent. The toolbar under the body has Bold,
+   Italic, Link, Photos and Attach file side by side: Photos opens a small menu, "Insert in
+   message" (the photos picked go into the body at the caret, a line apiece, in the order picked)
+   or "Attach" (they go with the attachments); several photos can be picked at once either way.
+   Attach file takes any files. The list under the body shows only attachments; images pasted or
+   dropped on the text go into the body (web). Links: a Link button beside
    Bold and Italic (⌘K/Ctrl+K on web) opens a small dialog: with the cursor in a link it edits that
    link's text and address, with text selected it asks for the address and links that text, and
    with nothing selected it asks for both and puts the link in at the cursor; an address without a
