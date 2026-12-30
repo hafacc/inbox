@@ -2457,6 +2457,19 @@ export class MailState {
     });
   };
 
+  /** how many times a view has been picked ({@link pickView}); the search field empties at each. */
+  viewPicks = $state(0);
+
+  /**
+   * show a view picked from the sidebar, the phone's bar, the More sheet or a `g` key: it leaves an
+   * open search, as {@link setView} does, and empties the search field, text typed but not yet
+   * searched included.
+   */
+  pickView = (view: View): void => {
+    this.viewPicks++;
+    this.setView(view);
+  };
+
   /** Leave the shown search for the view it was started from. */
   closeSearch = (): void => {
     if (this.view.kind === "search") this.setView(this.#searchOrigin);
@@ -4719,7 +4732,7 @@ export class MailState {
   newTodo = (): void => {
     if (!this.todos.enabled) return;
     if (this.view.kind !== "inbox" && this.view.kind !== "todos") {
-      this.setView({ kind: "inbox" });
+      this.pickView({ kind: "inbox" });
     }
     this.#clearUndo();
     this.#revealTodo(this.todos.start());

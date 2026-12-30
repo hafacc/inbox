@@ -71,7 +71,7 @@
 
   function show(view: View): void {
     onClose();
-    mail.setView(view);
+    mail.pickView(view);
   }
 </script>
 

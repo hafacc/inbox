@@ -68,7 +68,7 @@
   }
 
   function show(view: View): void {
-    mail.setView(view);
+    mail.pickView(view);
   }
 </script>
 

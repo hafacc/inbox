@@ -124,7 +124,7 @@
       velocity,
     );
     const tab = tabs[target];
-    if (target !== currentIndex && tab) mail.setView({ kind: tab.kind });
+    if (target !== currentIndex && tab) mail.pickView({ kind: tab.kind });
   }
 
   function onPointerCancel(event: PointerEvent) {
@@ -147,7 +147,7 @@
         left: 0,
         behavior: prefersReducedMotion.current ? "instant" : "smooth",
       });
-    } else mail.setView({ kind });
+    } else mail.pickView({ kind });
   }
 
   const tabClass =

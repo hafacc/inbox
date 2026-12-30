@@ -913,7 +913,10 @@ their fixtures), and:
   the keyboard's action key (or a typed line break) acts as Enter does on the web, and shows Next
   or Done as on the web. Known tags show
   as a row on top of the keyboard while a `#tag` is typed. A swipe right snoozes (or makes a done or snoozed todo active again), left marks
-  it done (or deletes a done one).
+  it done (or makes a done one active again, as a done thread's moves it back to the inbox); no
+  swipe deletes (Delete is on the hold menu). A swipe goes by the row's own state wherever it is
+  listed, so in search, which lists every state together, each thread and todo swipes as it does
+  in its own view (`threadSwipeAction`, `todoSwipeAction`).
 - **New todo** is a small button above Compose, as on the web, taking taps on a 48 dp square around
   it. The phone's bottom bar has Todos between Snoozed and Done; the web's sidebar lists it after Done.
 - **Reminders** when a todo's snooze ends, as for threads (Notifications, below); a todo on an
@@ -1255,8 +1258,11 @@ Online: Gmail's `q` syntax from the client. Offline: plain-text search over the 
   does; only a chip's cross (a 48 dp/px tap) removes it. The box's cross empties the field and
   chips and keeps search open, focused, with the keyboard up. Closing search (its Back arrow,
   Back, or Escape on the web) returns to the view search was started from, not always Inbox
-  (`searchOriginAfter` on the web, `MailState.closeSearch` on Android). Android keeps what is typed
-  across a turn of the phone. The chips scroll sideways when they don't fit.
+  (`searchOriginAfter` on the web, `MailState.closeSearch` on Android). Picking a view (Inbox or
+  any other, from the sidebar, the phone's bar, More or a `g` key) or New todo leaves search too and
+  empties the field, text typed but not yet searched included, even when the view picked is the one
+  shown (`MailState.pickView` on the web; on Android the bar and More close the search bar).
+  Android keeps what is typed across a turn of the phone. The chips scroll sideways when they don't fit.
 - The chip parser and completions live in `shared/` fixtures so web and Android agree.
 
 ### Spam

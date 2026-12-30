@@ -77,12 +77,15 @@
   let chipRow = $state<HTMLDivElement>();
   // Whether finished `#tags` turn into chips: while todos show, which have them.
   const tagChips = $derived(mail.todos.enabled);
-  // The shown search's query, which the field starts over from whenever the view changes.
-  const shownQuery = $derived(
-    mail.view.kind === "search"
-      ? parseQuery(mail.view.query, null, tagChips)
-      : null,
-  );
+  // the shown search's query, which the field starts over from whenever the view changes or one is
+  // picked (`pickView`), the shown one too, which empties text typed but not yet searched.
+  const shown = $derived({
+    pick: mail.viewPicks,
+    query:
+      mail.view.kind === "search"
+        ? parseQuery(mail.view.query, null, tagChips)
+        : null,
+  });
   // What the field holds: the finished chips, the text being typed, where its caret goes (null to
   // leave it where it is), and what Tab completes there: an operator or its value, else a todo tag
   // being typed after `#` while todos show. It starts over from the shown search whenever the view
@@ -95,8 +98,8 @@
     typed: { tag: TypedTag; caret: number } | null;
   };
   let field = $derived<Field>({
-    chips: shownQuery?.chips ?? [],
-    free: shownQuery?.free ?? "",
+    chips: shown.query?.chips ?? [],
+    free: shown.query?.free ?? "",
     caret: null,
     context: null,
     typed: null,

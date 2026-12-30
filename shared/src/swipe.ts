@@ -85,13 +85,15 @@ export type TodoSwipeRow = {
 };
 
 /** What a swipe on a todo does. */
-export type TodoSwipeAction = "snooze" | "reactivate" | "done" | "delete";
+export type TodoSwipeAction = "snooze" | "reactivate" | "done";
 
 /**
- * What a swipe on a todo does.
+ * what a swipe on a todo does, by the todo's own state wherever it is listed (search lists every
+ * state together), as {@link threadSwipeAction} goes by a thread's.
  *
- * Rightward snoozes, or makes a done or snoozed todo active; leftward marks it done, or deletes a
- * done one. While rows are selected it acts on this todo alone, as it does otherwise.
+ * Rightward snoozes, or makes a done or snoozed todo active; leftward marks it done, or makes a
+ * done one active again, as a done thread's moves it back to the inbox. No swipe deletes. While
+ * rows are selected it acts on this todo alone, as it does otherwise.
  */
 export function todoSwipeAction(
   side: SwipeSide,
@@ -100,7 +102,7 @@ export function todoSwipeAction(
   if (side === "start") {
     return row.done || row.snoozed ? "reactivate" : "snooze";
   } else {
-    return row.done ? "delete" : "done";
+    return row.done ? "reactivate" : "done";
   }
 }
 

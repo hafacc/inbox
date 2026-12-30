@@ -480,7 +480,7 @@
       const view = GO_TO[key];
       if (view && (view.kind !== "todos" || mail.todos.enabled)) {
         event.preventDefault();
-        mail.setView(view);
+        mail.pickView(view);
         return;
       }
     }
