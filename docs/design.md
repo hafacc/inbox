@@ -540,8 +540,13 @@ except where the list says.
   setting) with their marks and inbox counts; then the Focus switch ("Only pinned mail and todos in
   the inbox", which flips in place), Settings, and the account (its avatar and address) with Sign
   out; the web adds Notifications and the Android beta note, as its sidebar's account menu has them.
-  Picking anything but Focus closes the sheet. While the @hafa.cc address isn't set up, Settings and
-  the More tab carry the problem dot.
+  Picking a view or Sign out closes the sheet; Settings instead grows it to the full screen, its top
+  corners squaring off and its color turning the page's while its rows fade out and the Settings page
+  fades in, so the sheet becomes the page rather than a new screen sliding in (with animations off it
+  shows at once). Once Settings is picked the sheet's rows do nothing; on the web, Escape, Back, a
+  scrim tap or a drag while it grows calls Settings off and the sheet closes as usual (Android hands
+  over to the Settings page at once, which Back leaves). Back from Settings returns to the list. While the @hafa.cc address isn't set up,
+  Settings and the More tab carry the problem dot.
 - **Search on a phone.** The Search button (or `/` on the web) opens the search field at the
   bottom of the screen, in the bar's place, directly above the on-screen keyboard, with a close button
   beside it; its suggestions (people, operators, recent searches) open upward above the field, and

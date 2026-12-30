@@ -203,6 +203,21 @@ class ViewBarScreensTest {
     }
 
     @Test
+    fun settingsGrowsOutOfMoreAndBackReturnsToTheList() = withApp { state ->
+        compose.onNode(tab("More")).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Settings").onLast().performClick()
+        awaitTrue("Settings shows") { compose.onAllNodesWithText("Signature").fetchSemanticsNodes().isNotEmpty() }
+        awaitTrue("the sheet is gone") { compose.onAllNodes(hasText("More views")).fetchSemanticsNodes().isEmpty() }
+        compose.onNode(tab("More")).assertDoesNotExist()
+        shot("settings")
+        compose.onNodeWithContentDescription("Back").performClick()
+        awaitTrue("the list is back") { compose.onAllNodes(tab("Inbox")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(tab("Inbox")).assertIsSelected()
+        assertTrue("the inbox shows", state.model.value.view == View.INBOX)
+    }
+
+    @Test
     fun searchOpensAtTheBottomWithItsCompletionsAboveIt() = withApp {
         compose.onNodeWithContentDescription("Search").performClick()
         compose.waitForIdle()

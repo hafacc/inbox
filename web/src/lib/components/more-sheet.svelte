@@ -1,4 +1,4 @@
-<!-- @component The phone's More sheet, rising from the bottom over a scrim: the views the bar of views has no tab for (Sent, Drafts, the Outbox while it is listed, Spam), the labels the sidebar lists, the Focus switch, Settings, Notifications and the account with Sign out. Picking a view, a scrim tap, dragging it down, Escape or Back closes it; focus stays inside while it is open. -->
+<!-- @component the phone's More sheet, rising from the bottom over a scrim: the views the bar of views has no tab for (Sent, Drafts, the Outbox while it is listed, Spam), the labels the sidebar lists, the Focus switch, Settings, Notifications and the account with Sign out. Picking a view, a scrim tap, dragging it down, Escape or Back closes it; Settings grows it to fill the screen and fades it into the Settings page; focus stays inside while it is open. -->
 <script lang="ts">
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
@@ -17,6 +17,7 @@
   import { menuDivider, menuHeading, menuIcon, menuItem } from "./menu";
   import NotificationsToggle from "./notifications-toggle.svelte";
   import { sheetDrag } from "./sheet-drag";
+  import { growSheet } from "./sheet-grow";
   import Switch from "./switch.svelte";
 
   let {
@@ -50,6 +51,42 @@
     }),
   );
   let opener: Element | null = null;
+  let sheet: HTMLDialogElement | null = null;
+  let content: HTMLElement | null = null;
+  // settings picked: the sheet growing into its page, then grown, when it fades into the page.
+  let settingsGrowth: "none" | "growing" | "grown" = "none";
+
+  async function openSettings(): Promise<void> {
+    if (settingsGrowth !== "none") return;
+    if (!prefersReducedMotion.current && sheet !== null && content !== null) {
+      settingsGrowth = "growing";
+      // nothing in it can be picked once it starts to grow.
+      content.inert = true;
+      const page = import("./settings/settings-page.svelte").catch(() => {});
+      await growSheet(sheet, content, sheet.getBoundingClientRect().height);
+      await page;
+      // closed while it grew (Escape, Back, the scrim, a drag): Settings doesn't open.
+      if (settingsGrowth !== "growing") return;
+      settingsGrowth = "grown";
+    }
+    onClose();
+    onSettings();
+  }
+
+  // call off a growth into Settings still under way, putting the sheet back as it was.
+  function cancelGrowth(): void {
+    if (settingsGrowth !== "growing") return;
+    settingsGrowth = "none";
+    if (content !== null) content.inert = false;
+    for (const animation of sheet?.getAnimations({ subtree: true }) ?? []) {
+      animation.cancel();
+    }
+  }
+
+  function close(): void {
+    cancelGrowth();
+    onClose();
+  }
 
   function slideIn(_node: Element): TransitionConfig {
     if (prefersReducedMotion.current) return { duration: 0 };
@@ -62,12 +99,20 @@
 
   function slideOut(node: Element): TransitionConfig {
     node.classList.add("closing");
-    if (prefersReducedMotion.current) return { duration: 0 };
-    return {
-      duration: 180,
-      easing: cubicIn,
-      css: (progress) => `transform:translateY(${(1 - progress) * 100}%)`,
-    };
+    // closed from outside (Back) while it grew: it slides away as usual instead.
+    cancelGrowth();
+    if (prefersReducedMotion.current) {
+      return { duration: 0 };
+    } else if (settingsGrowth === "grown") {
+      settingsGrowth = "none";
+      return { duration: 150, css: (progress) => `opacity:${progress}` };
+    } else {
+      return {
+        duration: 180,
+        easing: cubicIn,
+        css: (progress) => `transform:translateY(${(1 - progress) * 100}%)`,
+      };
+    }
   }
 
   function show(view: View): void {
@@ -81,9 +126,10 @@
   <dialog
     {@attach (node) => {
       opener = document.activeElement;
+      sheet = node;
       node.showModal();
     }}
-    {@attach sheetDrag(onClose)}
+    {@attach sheetDrag(close)}
     in:slideIn
     out:slideOut
     onoutroend={() => {
@@ -92,14 +138,19 @@
     aria-label="More"
     oncancel={(event) => {
       event.preventDefault();
-      onClose();
+      close();
     }}
     onclick={(event) => {
-      if (event.target === event.currentTarget) onClose();
+      if (event.target === event.currentTarget) close();
     }}
     class="sheet-dialog fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85dvh] p-0 rounded-t-[28px] bg-surface-raised text-text shadow-sheet overflow-hidden"
   >
-    <div class="max-h-[85dvh] flex flex-col pb-safe-2">
+    <div
+      {@attach (node) => {
+        content = node;
+      }}
+      class="max-h-[85dvh] flex flex-col pb-safe-2"
+    >
       <div
         data-sheet-handle
         class="h-6 shrink-0 flex items-center justify-center touch-none cursor-grab"
@@ -192,10 +243,7 @@
         <div class="flex flex-col">
           <button
             type="button"
-            onclick={() => {
-              onClose();
-              onSettings();
-            }}
+            onclick={openSettings}
             aria-label={problem
               ? "Settings. Your @hafa.cc address isn't set up"
               : "Settings"}
