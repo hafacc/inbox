@@ -804,14 +804,18 @@ code), `repeat-fixtures.json` and `position-fixtures.json` (latr's).
   the tags in use, the one a todo or email todo changed last holding it first, then the labels no
   todo uses, by key; so before anything is recorded the order is that one alone (`recordTags`,
   `gainedTags`, the `gained` and `record` cases of `tag-complete-fixtures.json`). A `#name` that names no label is only a tag: typing it never
-  creates a label. Settings › Labels (web and Android) lists, under "Tags without a label", the tags
+  creates a label. Settings › Labels lists, among the labels (Labels and filters), the tags
   of the todos a label could bundle (todos of their own, not done; not email todos) that name none,
-  one per key (the spelling most todos use, ignoring case, as first written), each with "Make
-  label": it makes the top-level Gmail user label named as the tag is written (`#grocery` makes
-  "grocery"), which the tag then names, so its todos bundle once that label bundles (on by
-  default). A tag whose name a label has already,
+  one per key (the spelling most todos use, ignoring case, as first written), each where the label
+  it would make sorts among the top-level labels, dimmed, shown as the tag (`#grocery`), with no
+  switches or settings, a + where a label's mark would be (iPhone: iOS's filled insert mark), the
+  whole row a button that makes it a label (web and Android also say "Make label" at its end): it
+  makes the top-level Gmail user label named as the tag is written (`#grocery` makes "grocery"),
+  which the tag then names, so its todos bundle once that label bundles (on by default). A tag
+  whose name a label has already,
   Gmail's own included, isn't listed (`unlabeledTags`, the `unlabeled` cases of
-  `label-tag-fixtures.json`). The section shows only once the labels have loaded (from the device
+  `label-tag-fixtures.json`). The row then becomes that label's own row in place. Tags show only
+  once the labels have loaded (from the device
   or Gmail), so no tag is offered for want of them. When Gmail refuses the new label as a
   duplicate, the label it has by that name, ignoring case as Gmail does, is used (`labelNamed`,
   the `named` cases of `label-name-fixtures.json`).
@@ -1564,6 +1568,26 @@ of our code to be up.
   composer. It is stored as this app's markdown, read with bare addresses as links.
 - Labels: create, rename, color, nest (`labels.*`). A rename carries the todos' tags along, and a
   label's list shows the todos (and their emails) whose tags name it ("Todos", Tags and labels).
+- Settings › Labels is one list of the user's labels and Gmail's categories, by name, each nested
+  label indented under its parent and shown by its last part, with the todo tags that name no
+  label mixed in (Todos, Tags and labels), and no text above it. On web and Android each label's
+  row has its mark, its name, its sidebar (Android: "More", as its sheet's "Show in More") and bundle switches, and a
+  settings button. A click or tap on a user label's name turns it into a field in place: Enter
+  (Done) or leaving the field keeps the new name, Escape (Android: also Back) puts the old one
+  back, and a name that can't be used (`labelNameError`) keeps the field open with the reason
+  under it. The settings button (web: a popover; Android: a sheet headed by the label's name)
+  holds only what the row lacks: "Nest under" (moves it, any user label but itself and those
+  under it, or "Top level"), color and icon; Gmail's categories, which keep their names, colors
+  and icons, have no settings button. On iPhone, as its Settings app's lists, each row shows
+  where the label shows ("More, Bundle", as its page's "Show in More") and opens its settings as a page: the label's mark
+  beside its name as the field that renames it (as Reminders' list info, under the title "Label
+  settings", so the name shows once), "Nest under", color, the two switches and icon. Opened from
+  a bundle or a label's list (web: popover; Android, iPhone: sheet), the settings also hold the
+  name's field, beside the mark on the phones, and the two switches, with no heading repeating
+  the name. A changed name in those settings is kept when they close, however they close,
+  unless it can't be used. "New label" (web: the page header's button; Android: the top bar's;
+  iPhone: the navigation bar's)
+  takes a name, a parent and a color, and makes it only with its Create button.
 - Per-label settings live in `users/{uid}/labelPrefs/{labelId}` (`shared/src/label-prefs.ts`, fixtures in
   `shared/testdata/label-prefs-fixtures.json`). `sidebar` (bool): shown in the sidebar; when unset,
   Gmail's `labelListVisibility` decides (hidden only for `labelHide`). `bundle` (bool, default on):

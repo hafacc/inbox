@@ -200,6 +200,11 @@ class ViewBarScreensTest {
         compose.onNode(tab("More")).assertIsSelected()
         compose.onNodeWithContentDescription("Label settings").assertExists()
         shot("label")
+        // away from Settings › Labels, the label's sheet has its switches too.
+        compose.onNodeWithContentDescription("Label settings").performClick()
+        awaitTrue("the sheet has the menu switch") { compose.onAllNodes(hasText("Show in More")).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(compose.onAllNodes(hasText("Bundle in inbox")).fetchSemanticsNodes().isNotEmpty())
+        shot("label-settings")
     }
 
     @Test

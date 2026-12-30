@@ -1,4 +1,4 @@
-<!-- @component A gear that opens one label's settings (sidebar, bundling, icon) in a popover. -->
+<!-- @component A button that opens one label's settings in a popover; from the Labels settings page (`inList`), only what its row lacks. -->
 <script lang="ts">
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import { cubicOut } from "svelte/easing";
@@ -11,11 +11,14 @@
   let {
     label,
     name,
+    inList = false,
   }: {
     /** the label */
     label: GmailLabel;
     /** its name as shown */
     name: string;
+    /** whether it sits in a row of the Labels settings page, which has the name and switches */
+    inList?: boolean;
   } = $props();
 
   let open = $state(false);
@@ -42,17 +45,17 @@
       {@attach popover({
         onClose: () => (open = false),
         onPlace: (value) => (above = value),
+        fit: true,
       })}
       transition:scale={{ duration: motion, start: 0.96, easing: cubicOut }}
       class={[
-        "absolute right-0 z-30 w-[300px] p-3 rounded-raised bg-surface-raised shadow-pop",
+        "absolute right-0 z-30 w-[300px] p-3 overflow-y-auto overscroll-contain rounded-raised bg-surface-raised shadow-pop",
         above
           ? "bottom-full mb-2 origin-bottom-right"
           : "top-full mt-2 origin-top-right",
       ]}
     >
-      <div class="px-1 pb-1 text-sm font-semibold">{name}</div>
-      <LabelSettings {label} />
+      <LabelSettings {label} naming={!inList} switches={!inList} />
     </div>
   {/if}
 </div>

@@ -96,13 +96,14 @@ export function labelNameError(
   exceptId: string | null = null,
 ): string | null {
   const trimmed = name.trim();
-  if (trimmed === "" || leafName(trimmed).trim() === "") return "Enter a name";
-  const taken = labels.some(
+  if (trimmed === "" || leafName(trimmed).trim() === "")
+    return "A label needs a name";
+  const taken = labels.find(
     (label) =>
       label.id !== exceptId &&
       label.name.toLowerCase() === trimmed.toLowerCase(),
   );
-  return taken ? "A label has that name" : null;
+  return taken ? `There's already a label named ${taken.name}` : null;
 }
 
 /**

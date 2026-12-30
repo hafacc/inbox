@@ -51,10 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -298,8 +297,9 @@ private fun toggleableState(state: LabelState): ToggleableState = when (state) {
     LabelState.NONE -> ToggleableState.Off
 }
 
+/** The editor for a new label ([label] null) or an existing one: name, parent and color, saved by Create or Save. */
 @Composable
-private fun LabelEditor(
+internal fun LabelEditor(
     label: GmailLabel?,
     labels: List<GmailLabel>,
     allLabels: () -> List<GmailLabel>,
@@ -344,7 +344,7 @@ private fun LabelEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .fieldFrame(shape = RoundedCornerShape(8.dp))
+                .fieldFrame(problem = error != null, shape = RoundedCornerShape(8.dp))
                 .padding(horizontal = 12.dp),
         ) {
             if (name.isEmpty()) Text("Name", color = paper.faint)
@@ -357,10 +357,13 @@ private fun LabelEditor(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = paper.text),
                 cursorBrush = SolidColor(paper.accent),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Label name" },
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentDescription = "Label name"
+                    error?.let { this.error(it) }
+                },
             )
+            FieldErrorBubble(error)
         }
-        error?.let { Text(it, color = paper.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         Box {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
