@@ -497,11 +497,11 @@ except where the list says.
 - **Label on a selection.** Threads get the label sheet as anywhere else. A todo's `#tags` name
   labels, so for todos Label adds or removes that label's tag in each todo's text: a label shows
   checked when every selected thread carries it and every selected todo's text names it, and
-  choosing it then takes it off all of them (each todo losing every tag naming it, a nested
-  label's tags kept, with one space beside it, unless that would leave no text); otherwise it is
+  choosing it then takes it off all of them (each todo losing every tag naming it, with one space
+  beside it, unless that would leave no text); otherwise it is
   added to each one without it (a todo gaining ` #tag`, spelled as `labelTag` has the label's name,
   at its end). Each change touches only the todo's text, not its modified time, so no todo moves;
-  undo puts each todo back as it was. A label whose name can't be a tag (no letter, as "2024") still
+  undo puts each todo back as it was. A label whose name can't be a tag (nested, or not starting with a letter, as "2024") still
   goes on the threads, the todos keep their text, and a short message says so; the threads alone
   then decide whether it shows checked (`selectionLabelChoice` in `shared/src/selection.ts`,
   `selectionLabel` in the selection fixtures; `labelTagChoice` in
@@ -787,10 +787,11 @@ code), `repeat-fixtures.json` and `position-fixtures.json` (latr's).
   `shared/src/list-model.ts`, the `todos` of `label-group-fixtures.json`). `-label:` leaves such todos out, and `label:` with
   any other mail operator lists no todos, as before. A tag names a label when their keys agree
   (`tagKey`): lower case, each run of anything but letters, digits, marks and `_` as one `-`, `-`
-  and `_` trimmed from each part, so `#read-later` names "Read Later" and "Bills & Receipts" is
-  `#bills-receipts`. A nested label keeps its `/` path: "Work/Projects" is `#work/projects` (not
-  `#work-projects`, which Gmail's own `label:work-projects` would suggest; tags already take `/`). A
-  label whose name has no letter (`2024`) has no tag. Labels sharing a key are all named, and the
+  and `_` trimmed from the ends, so `#read-later` names "Read Later" and "Bills & Receipts" is
+  `#bills-receipts`. Tags don't nest: `/` isn't part of a tag (`#travel/porto` is the tag `#travel`
+  and the text "/porto"), and a tag's name starts with a letter (`#2026plan` and `#118` aren't
+  tags), so a nested label ("Work/Projects") has no tag, nor does a label whose name doesn't start
+  with a letter (`2024`, "2024 Taxes"). Labels sharing a key are all named, and the
   color is the first's by name (a label with no color of its own is gray, as its dot is). `#` in a
   todo, and in the search field, offers the user's labels as tags (in that form) along with the tags
   in use, each drawn in its label's color. Tags and labels are offered together, the one the user
@@ -806,17 +807,16 @@ code), `repeat-fixtures.json` and `position-fixtures.json` (latr's).
   creates a label. Settings › Labels (web and Android) lists, under "Tags without a label", the tags
   of the todos a label could bundle (todos of their own, not done; not email todos) that name none,
   one per key (the spelling most todos use, ignoring case, as first written), each with "Make
-  label": it makes the Gmail user label named as the tag is written (`#grocery` makes "grocery",
-  the nested `#a/b` the nested "a/b"), but with the leading parts that name a label spelled as that
-  label is (`#work/meetings` under "Work" makes "Work/meetings"), which the tag then names, so its
-  todos bundle once that label bundles (on by default). A tag whose name a label has already,
+  label": it makes the top-level Gmail user label named as the tag is written (`#grocery` makes
+  "grocery"), which the tag then names, so its todos bundle once that label bundles (on by
+  default). A tag whose name a label has already,
   Gmail's own included, isn't listed (`unlabeledTags`, the `unlabeled` cases of
   `label-tag-fixtures.json`). The section shows only once the labels have loaded (from the device
   or Gmail), so no tag is offered for want of them. When Gmail refuses the new label as a
   duplicate, the label it has by that name, ignoring case as Gmail does, is used (`labelNamed`,
   the `named` cases of `label-name-fixtures.json`).
-  Renaming or moving a label in the app rewrites the tags naming it, and those naming labels
-  nested under it, in every todo (`renameTags`; the todos are read once from Firestore's servers if
+  Renaming a label in the app rewrites the tags naming it in every todo (`renameTags`; moving it
+  under another label leaves them, naming nothing, as a nested label has no tag; the todos are read once from Firestore's servers if
   Show todos is off). The new name is trimmed. Each rename waits in a queue on the device until its
   tags are rewritten, so one made offline (or whose read fails) is tried again, in order, when the
   app comes back online or into view.

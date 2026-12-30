@@ -603,8 +603,8 @@
       }
     },
     {
-      "name": "a negated #tag is a chip, a nested one too",
-      "text": "-#home #work/projects ",
+      "name": "a negated #tag is a chip, a hyphenated one too",
+      "text": "-#home #work-projects ",
       "cursor": 22,
       "tags": true,
       "expect": {
@@ -616,7 +616,7 @@
           },
           {
             "operator": "#",
-            "value": "work/projects",
+            "value": "work-projects",
             "negated": false
           }
         ],
@@ -709,10 +709,10 @@
     {
       "chip": {
         "operator": "#",
-        "value": "work/projects",
+        "value": "work-projects",
         "negated": true
       },
-      "expect": "-#work/projects"
+      "expect": "-#work-projects"
     }
   ],
   "query": [

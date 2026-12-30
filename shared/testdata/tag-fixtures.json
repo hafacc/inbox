@@ -1,7 +1,7 @@
 {
   "_doc": {
     "tags": "[start, end] in UTF-16 code units, end exclusive; a tag includes its '#'. Sorted by start.",
-    "rule": "'#' at the start, or after whitespace (as in inline-style-fixtures) or one of ( [ { \" ' * _ “ ‘ «; then letters, decimal digits, combining marks, '_', '-', '/'; trailing '_', '-', '/' are not part of it; it needs at least one letter."
+    "rule": "'#' at the start, or after whitespace (as in inline-style-fixtures) or one of ( [ { \" ' * _ “ ‘ «; then letters, decimal digits, combining marks, '_', '-'; trailing '_', '-' are not part of it ('/' ends it, as tags don't nest); its name starts with a letter."
   },
   "cases": [
     {
@@ -89,12 +89,17 @@
       "tags": []
     },
     {
-      "name": "digits with a letter count",
+      "name": "a leading digit stays literal",
       "in": "#2026q1",
+      "tags": []
+    },
+    {
+      "name": "digits after a letter count",
+      "in": "#q2026",
       "tags": [
         [
           0,
-          7
+          6
         ]
       ]
     },
@@ -119,12 +124,12 @@
       ]
     },
     {
-      "name": "dash and slash inside",
+      "name": "a slash ends it",
       "in": "#work/admin-stuff",
       "tags": [
         [
           0,
-          17
+          5
         ]
       ]
     },

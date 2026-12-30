@@ -1,16 +1,16 @@
 {
   "_doc": {
     "about": "A todo's #tags read as the user's Gmail labels (shared/src/todos/label-tags.ts, Android :core todo/LabelTags.kt). Every case reads `labels`; only type \"user\" labels count.",
-    "keys": "tagKey(in): lower case, each run of anything but letters, digits, marks and '_' as one '-', '-' and '_' trimmed from each '/' part, empty parts dropped. tag: labelTag(in), the key, or null when it has no letter.",
+    "keys": "tagKey(in): lower case, each run of anything but letters, digits, marks and '_' as one '-', '-' and '_' trimmed from the ends. tag: labelTag(in), the key, or null when the name is nested (has a '/') or the key doesn't start with a letter.",
     "carried": "todoLabelIds(text): the ids of the labels the text's tags name, in tag order, each once; labels sharing a key are all named, in name order.",
     "color": "tagLabel(tag): the id of the first label (by name) the tag names, or null.",
     "suggest": "suggestTags(tagUses(todos), own, prefix, limit ?? 5, labelTagNames(labels), recent ?? {}): tags and label tags in recent first, the latest there first; then tags in use, most recently used (newest modifiedAt) first, then label tags no todo uses, by key.",
-    "rename": "renameTags(in, from, to): tags naming label `from` (or a label nested under it) rewritten for `to`.",
+    "rename": "renameTags(in, from, to): tags naming label `from` rewritten for `to`; the text is kept when either name can't be a tag.",
     "list": "labelTodos(todos, labelId): the ids of the todos whose tags name the label, in order.",
-    "unlabeled": "unlabeledTags(texts, labels): the tags the texts use that name no label, one per key (the spelling most texts use, ignoring case, as first written; the first seen when tied), in key order, each with the label to make for it (the tag with empty / parts dropped, its longest leading run that names a label spelled as that label is); one whose label name a label has already (Gmail's own included, ignoring case) is left out.",
+    "unlabeled": "unlabeledTags(texts, labels): the tags the texts use that name no label, one per key (the spelling most texts use, ignoring case, as first written; the first seen when tied), in key order, each with the label to make for it (the tag as written); one whose label name a label has already (Gmail's own included, ignoring case) is left out.",
     "threads": "taggedThreadIds(threadIds, listed): the thread ids that listed lacks, each once, in order.",
     "filter": "taggedFilter(filter, labels): the filter with the user labels' ids dropped from requires.",
-    "choose": "labelTagChoice(texts as todos t0, t1, ..., label): state, and every text after choosing (out, unchanged ones included). All naming it: each loses the tags whose key is the label's (nested labels' tags stay), each with one space beside it, unless that leaves no text. Otherwise each text without it gains ' #' + labelTag(label) at its end (trailing whitespace dropped). A label name that can't be a tag changes nothing, and with todos it is untaggable (absent means false), so the apps can say why."
+    "choose": "labelTagChoice(texts as todos t0, t1, ..., label): state, and every text after choosing (out, unchanged ones included). All naming it: each loses the tags whose key is the label's, each with one space beside it, unless that leaves no text. Otherwise each text without it gains ' #' + labelTag(label) at its end (trailing whitespace dropped). A nested label, or a name whose key doesn't start with a letter, can't be a tag: it changes nothing, and with todos it is untaggable (absent means false), so the apps can say why."
   },
   "labels": [
     { "id": "L1", "name": "Read Later", "type": "user" },
@@ -26,19 +26,18 @@
   "keys": [
     { "name": "spaces as hyphens", "in": "Read Later", "key": "read-later", "tag": "read-later" },
     { "name": "hyphen runs as one", "in": "read--later", "key": "read-later", "tag": "read-later" },
-    { "name": "nesting kept", "in": "Work/Projects", "key": "work/projects", "tag": "work/projects" },
+    { "name": "a nested label has no tag", "in": "Work/Projects", "key": "work-projects", "tag": null },
     { "name": "punctuation as a hyphen", "in": "Bills & Receipts", "key": "bills-receipts", "tag": "bills-receipts" },
     { "name": "no letter, no tag", "in": "2024", "key": "2024", "tag": null },
+    { "name": "a leading digit, no tag", "in": "2024 Taxes", "key": "2024-taxes", "tag": null },
     { "name": "accents kept", "in": "Café", "key": "café", "tag": "café" },
     { "name": "edges trimmed", "in": " Trim me! ", "key": "trim-me", "tag": "trim-me" },
-    { "name": "empty parts dropped", "in": "a/ /b", "key": "a/b", "tag": "a/b" },
-    { "name": "underscores kept inside", "in": "_Read_Later_", "key": "read_later", "tag": "read_later" },
-    { "name": "digits inside a nested label", "in": "2024/Taxes", "key": "2024/taxes", "tag": "2024/taxes" }
+    { "name": "underscores kept inside", "in": "_Read_Later_", "key": "read_later", "tag": "read_later" }
   ],
   "carried": [
     { "name": "hyphens for spaces, both labels with that key", "text": "#read-later book", "ids": ["L1", "L7"] },
     { "name": "any case", "text": "#Read-Later", "ids": ["L1", "L7"] },
-    { "name": "nested by full path, in tag order", "text": "#work/projects and #work", "ids": ["L3", "L2"] },
+    { "name": "a slash ends the tag", "text": "#work/projects and #read-later", "ids": ["L2", "L1", "L7"] },
     { "name": "a hyphen doesn't name a nested label", "text": "#work-projects", "ids": [] },
     { "name": "categories don't count", "text": "#category_promotions", "ids": [] },
     { "name": "a number isn't a tag", "text": "#2024", "ids": [] },
@@ -54,21 +53,21 @@
   ],
   "suggest": [
     { "name": "labels after tags in use", "todos": [{ "text": "#home a", "modifiedAt": 1 }, { "text": "#home b", "modifiedAt": 2 }, { "text": "#read-later x", "modifiedAt": 3 }], "own": "", "prefix": "", "out": ["read-later", "home", "bills-receipts", "café", "work"] },
-    { "name": "labels by prefix", "todos": [], "own": "", "prefix": "wo", "out": ["work", "work/projects"] },
-    { "name": "exact name left out", "todos": [], "own": "", "prefix": "work", "out": ["work/projects"] },
-    { "name": "own tags left out", "todos": [], "own": "#Work today", "prefix": "wo", "out": ["work/projects"] },
+    { "name": "labels by prefix", "todos": [], "own": "", "prefix": "wo", "out": ["work"] },
+    { "name": "exact name left out", "todos": [], "own": "", "prefix": "work", "out": [] },
+    { "name": "own tags left out", "todos": [], "own": "#Work today", "prefix": "wo", "out": [] },
     { "name": "a tag in use keeps its spelling", "todos": [{ "text": "#Read-Later", "modifiedAt": 1 }], "own": "", "prefix": "read", "out": ["Read-Later"] },
-    { "name": "tags in use come first", "todos": [{ "text": "#workout", "modifiedAt": 1 }, { "text": "#workout", "modifiedAt": 1 }], "own": "", "prefix": "wo", "out": ["workout", "work", "work/projects"] },
+    { "name": "tags in use come first", "todos": [{ "text": "#workout", "modifiedAt": 1 }, { "text": "#workout", "modifiedAt": 1 }], "own": "", "prefix": "wo", "out": ["workout", "work"] },
     { "name": "limit", "todos": [], "own": "", "prefix": "", "limit": 2, "out": ["bills-receipts", "café"] },
     { "name": "recent tags and labels together, latest first", "todos": [{ "text": "#home", "modifiedAt": 2 }, { "text": "#read-later", "modifiedAt": 3 }], "recent": { "work": 5, "home": 4 }, "own": "", "prefix": "", "out": ["work", "home", "read-later", "bills-receipts", "café"] },
-    { "name": "a recent label ahead of the rest", "todos": [], "recent": { "work/projects": 1 }, "own": "", "prefix": "", "limit": 2, "out": ["work/projects", "bills-receipts"] }
+    { "name": "a recent label ahead of the rest", "todos": [], "recent": { "work": 1 }, "own": "", "prefix": "", "limit": 2, "out": ["work", "bills-receipts"] }
   ],
   "rename": [
     { "name": "a tag for a renamed label", "in": "#read-later book", "from": "Read Later", "to": "Someday", "out": "#someday book" },
     { "name": "any spelling, others kept", "in": "#Read-Later and #read_later", "from": "Read Later", "to": "Someday", "out": "#someday and #read_later" },
-    { "name": "nested labels follow", "in": "#work/projects #work #workout", "from": "Work", "to": "Job", "out": "#job/projects #job #workout" },
-    { "name": "nested parts keep their spelling", "in": "#Work/Big-Projects", "from": "Work", "to": "Job Stuff", "out": "#job-stuff/Big-Projects" },
-    { "name": "a nested label renamed", "in": "#work/projects #work", "from": "Work/Projects", "to": "Work/Active", "out": "#work/active #work" },
+    { "name": "a slash ends the tag", "in": "#work/projects #work #workout", "from": "Work", "to": "Job", "out": "#job/projects #job #workout" },
+    { "name": "a nested label has no tags", "in": "#work/projects #work", "from": "Work/Projects", "to": "Work/Active", "out": "#work/projects #work" },
+    { "name": "moved under another label, its tags stay", "in": "#work x", "from": "Work", "to": "Home/Work", "out": "#work x" },
     { "name": "a name with no letter leaves the text", "in": "#work", "from": "Work", "to": "2025", "out": "#work" },
     { "name": "inside brackets", "in": "(#work) done", "from": "Work", "to": "Job", "out": "(#job) done" },
     { "name": "a trailing hyphen stays outside", "in": "#work- now", "from": "Work", "to": "Job", "out": "#job- now" }
@@ -78,13 +77,13 @@
       "name": "a label's own todos",
       "labelId": "L2",
       "todos": [{ "id": "a", "text": "#work x" }, { "id": "b", "text": "#work/projects" }, { "id": "c", "text": "#home" }],
-      "ids": ["a"]
+      "ids": ["a", "b"]
     },
     {
-      "name": "a nested label's",
+      "name": "a nested label has none",
       "labelId": "L3",
       "todos": [{ "id": "a", "text": "#work x" }, { "id": "b", "text": "#work/projects" }],
-      "ids": ["b"]
+      "ids": []
     },
     {
       "name": "a category has none",
@@ -95,8 +94,8 @@
   ],
   "unlabeled": [
     { "name": "tags naming no label, by key, each once as first written", "texts": ["#Grocery #zoo", "#grocery", "#grocery #read-later", "#Work"], "out": [{ "tag": "Grocery", "label": "Grocery" }, { "tag": "zoo", "label": "zoo" }] },
-    { "name": "a nested tag makes a nested label; one under a label nests under it, spelled as it is", "texts": ["#home/garden", "#work/meetings", "#work/projects", "#Work/Projects/q3"], "out": [{ "tag": "home/garden", "label": "home/garden" }, { "tag": "work/meetings", "label": "Work/meetings" }, { "tag": "Work/Projects/q3", "label": "Work/Projects/q3" }] },
-    { "name": "of spellings with one key the most used wins, and empty parts are dropped from the label", "texts": ["#trip--plan", "#trip-plan", "#Trip-Plan", "#a//b"], "out": [{ "tag": "a//b", "label": "a/b" }, { "tag": "trip-plan", "label": "trip-plan" }] },
+    { "name": "a slash ends the tag", "texts": ["#home/garden", "#work/meetings", "#Work/Projects/q3"], "out": [{ "tag": "home", "label": "home" }] },
+    { "name": "of spellings with one key the most used wins", "texts": ["#trip--plan", "#trip-plan", "#Trip-Plan"], "out": [{ "tag": "trip-plan", "label": "trip-plan" }] },
     { "name": "a tag spelled as Gmail's own label or a category is left out", "texts": ["#inbox", "#category_promotions"], "out": [] },
     { "name": "none", "texts": ["no tags", "#café"], "out": [] }
   ],
@@ -112,13 +111,11 @@
     { "name": "adds a tag at the end", "texts": ["Renew passport"], "label": "Read Later", "state": "none", "out": ["Renew passport #read-later"] },
     { "name": "an empty text gets the tag alone", "texts": ["  "], "label": "Work", "state": "none", "out": ["#work"] },
     { "name": "trailing space dropped before the tag", "texts": ["Call mom  "], "label": "Work", "state": "none", "out": ["Call mom #work"] },
-    { "name": "nested label spelled as its tag", "texts": ["Plan"], "label": "Work/Projects", "state": "none", "out": ["Plan #work/projects"] },
     { "name": "some carry it: added to the rest", "texts": ["A #Read_Later", "B #read-later", "C"], "label": "Read Later", "state": "some", "out": ["A #Read_Later #read-later", "B #read-later", "C #read-later"] },
     { "name": "all carry it: removed from the end", "texts": ["Renew passport #work"], "label": "Work", "state": "all", "out": ["Renew passport"] },
     { "name": "removed from the start", "texts": ["#work Renew passport"], "label": "Work", "state": "all", "out": ["Renew passport"] },
     { "name": "removed from the middle, any spelling, every copy", "texts": ["Ask #Work about #WORK leave"], "label": "Work", "state": "all", "out": ["Ask about leave"] },
-    { "name": "a nested label's tag stays", "texts": ["Ship #work #work/projects"], "label": "Work", "state": "all", "out": ["Ship #work/projects"] },
-    { "name": "the parent's tag doesn't name the nested label", "texts": ["Ship #work"], "label": "Work/Projects", "state": "none", "out": ["Ship #work #work/projects"] },
+    { "name": "a nested label changes nothing", "texts": ["Ship #work"], "label": "Work/Projects", "state": "none", "out": ["Ship #work"], "untaggable": true },
     { "name": "a tag that is the whole text stays", "texts": ["#work", "Fix #work"], "label": "Work", "state": "all", "out": ["#work", "Fix"] },
     { "name": "a line break after it is kept", "texts": ["Buy #work\nmilk"], "label": "Work", "state": "all", "out": ["Buy\nmilk"] },
     { "name": "a name with no letter changes nothing", "texts": ["Taxes"], "label": "2024", "state": "none", "out": ["Taxes"], "untaggable": true },

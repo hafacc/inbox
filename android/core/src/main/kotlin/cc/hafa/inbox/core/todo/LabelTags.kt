@@ -12,7 +12,7 @@ import cc.hafa.inbox.core.search.labelQueryValue
 data class UnlabeledTag(
     /** the tag, without `#` */
     val tag: String,
-    /** the label to make for it: the tag as written, nested at its `/` */
+    /** the label to make for it: the tag as written */
     val label: String,
 )
 
@@ -40,8 +40,8 @@ data class TagChoice(
 
 /**
  * The user labels a todo's `#tag` names, by the tag's key ([Tags.key]), each key's labels in name
- * order: `#read-later` names "Read Later", `#work/projects` the nested "Work/Projects". Only user
- * labels count, never Gmail's own or its categories.
+ * order: `#read-later` names "Read Later". Only top-level user labels count, never nested ones,
+ * Gmail's own or its categories.
  */
 data class LabelTags(
     /** the account's labels, of every kind */
@@ -90,35 +90,29 @@ data class LabelTags(
     fun taggedFilter(filter: ViewFilter): ViewFilter = filter.copy(requires = filter.requires.filterNot { it in ids })
 
     companion object {
-        private val letter = Regex("""\p{L}""")
-
-        /** A label's name as a tag, without `#` (its [Tags.key]); null when no tag can name it (no letter). */
-        fun labelTag(name: String): String? = Tags.key(name).takeIf { letter.containsMatchIn(it) }
+        private val leadingLetter = Regex("""^\p{L}""")
 
         /**
-         * [text] with the tags naming the label [oldName] renamed to name [newName], and those naming
-         * a label nested under it moved along (`#work/projects` to `#job/projects` when Work becomes
-         * Job). A renamed tag is spelled as [labelTag] has it; the nested parts keep their spelling.
-         * Text is left as it is when either name can't be a tag.
+         * A label's name as a tag, without `#` (its [Tags.key]); null when no tag can name it: a
+         * nested label (a `/` in its name) or one whose key doesn't start with a letter.
+         */
+        fun labelTag(name: String): String? =
+            if ('/' in name) null else Tags.key(name).takeIf { leadingLetter.containsMatchIn(it) }
+
+        /**
+         * [text] with the tags naming the label [oldName] renamed to name [newName], spelled as
+         * [labelTag] has it. Text is left as it is when either name can't be a tag (a nested label
+         * has none, so a label moved under another leaves its tags naming nothing).
          */
         fun rename(text: String, oldName: String, newName: String): String {
             val oldKey = labelTag(oldName) ?: return text
             val newTag = labelTag(newName) ?: return text
             if (oldKey == newTag) return text
-            val depth = oldKey.split('/').size
             var renamed = text
             for (span in Tags.parse(text).asReversed()) {
-                val name = text.substring(span.start + 1, span.end)
-                val key = Tags.key(name)
-                val replacement = when {
-                    key == oldKey -> newTag
-                    key.startsWith("$oldKey/") -> {
-                        val rest = name.split('/').filter { Tags.key(it).isNotEmpty() }.drop(depth).joinToString("/")
-                        "$newTag/$rest"
-                    }
-                    else -> null
+                if (Tags.key(text.substring(span.start + 1, span.end)) == oldKey) {
+                    renamed = renamed.substring(0, span.start + 1) + newTag + renamed.substring(span.end)
                 }
-                if (replacement != null) renamed = renamed.substring(0, span.start + 1) + replacement + renamed.substring(span.end)
             }
             return renamed
         }
@@ -126,9 +120,9 @@ data class LabelTags(
         /**
          * The tags [texts] use that name no user label of [labels], one per [Tags.key] (its
          * spelling most texts use, ignoring case, as first written; the first seen of those tied),
-         * in key order, each with the name of the label that would answer to it, nested under the
-         * label its leading parts name, if any, as that label is spelled. A tag whose label name
-         * another label (Gmail's own included) has already is left out, as Gmail wouldn't make it.
+         * in key order, each with the name of the label that would answer to it, the tag as written.
+         * A tag whose label name another label (Gmail's own included) has already is left out, as
+         * Gmail wouldn't make it.
          */
         fun unlabeledTags(texts: Iterable<String>, labels: List<GmailLabel>): List<UnlabeledTag> {
             val index = LabelTags(labels).byKey
@@ -141,20 +135,8 @@ data class LabelTags(
             return byKey.entries
                 .filter { it.key !in index }
                 .sortedBy { it.key }
-                .map { (_, known) -> UnlabeledTag(known.name, tagLabelName(known.name, index)) }
+                .map { (_, known) -> UnlabeledTag(known.name, known.name) }
                 .filter { labelNameError(labels, it.label) == null }
-        }
-
-        // The label name for a tag: its `/` parts as written, empty ones dropped, with the longest
-        // leading run that names a user label spelled as that label is, so `#work/meetings` nests
-        // under "Work".
-        private fun tagLabelName(tag: String, index: Map<String, List<GmailLabel>>): String {
-            val parts = tag.split('/').filter { Tags.key(it).isNotEmpty() }
-            for (depth in parts.size - 1 downTo 1) {
-                val parent = index[Tags.key(parts.subList(0, depth).joinToString("/"))]?.firstOrNull()
-                if (parent != null) return (listOf(parent.name) + parts.subList(depth, parts.size)).joinToString("/")
-            }
-            return parts.joinToString("/")
         }
 
         // whether [text] has a tag whose key is [key].
@@ -176,8 +158,8 @@ data class LabelTags(
         }
 
         /**
-         * [text] without the tags naming the label [labelName] (a nested label's tags stay), each
-         * taking one space beside it along; left as it is when that would leave no text, or the
+         * [text] without the tags naming the label [labelName], each taking one space beside it
+         * along; left as it is when that would leave no text, or the
          * name can't be a tag.
          */
         fun removeTag(text: String, labelName: String): String {

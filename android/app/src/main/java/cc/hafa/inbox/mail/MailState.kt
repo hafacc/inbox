@@ -3408,7 +3408,7 @@ class MailState(
         for (move in moves) {
             for (gmailId in gmailIds(listOf(move.id))) queueAccount { seq -> AccountChange.PatchLabel(seq, gmailId, name = move.name) }
         }
-        // The todos' tags naming it, and labels nested under it, follow.
+        // The todos' tags naming it follow.
         if (labels.firstOrNull { it.id == id }?.type == "user") {
             setPendingRetags(pendingRetags + TagRename(old, name))
             runRetags()
