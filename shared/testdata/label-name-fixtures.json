@@ -290,31 +290,31 @@
    "name": "blank",
    "text": "  ",
    "exceptId": null,
-   "expect": "Enter a name"
+   "expect": "A label needs a name"
   },
   {
    "name": "a nested name with a blank last part",
    "text": "Work/ ",
    "exceptId": null,
-   "expect": "Enter a name"
+   "expect": "A label needs a name"
   },
   {
    "name": "taken, any case",
    "text": "work",
    "exceptId": null,
-   "expect": "A label has that name"
+   "expect": "There's already a label named Work"
   },
   {
    "name": "taken by a nested label",
    "text": "work/a",
    "exceptId": null,
-   "expect": "A label has that name"
+   "expect": "There's already a label named Work/A"
   },
   {
    "name": "taken by Gmail's own",
    "text": "Inbox",
    "exceptId": null,
-   "expect": "A label has that name"
+   "expect": "There's already a label named INBOX"
   },
   {
    "name": "its own name is fine when renaming",
@@ -338,7 +338,7 @@
    "name": "spaces around don't count",
    "text": "  zebra ",
    "exceptId": null,
-   "expect": "A label has that name"
+   "expect": "There's already a label named zebra"
   },
   {
    "name": "new under a parent",

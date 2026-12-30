@@ -13,6 +13,7 @@ import {
   sortLabels,
 } from "@inbox/shared/label-names";
 import { type LabelTone, labelTone } from "@inbox/shared/themes";
+import type { UnlabeledTag } from "@inbox/shared/todos";
 import type { GmailLabel } from "./gmail/types";
 import { CATEGORY_NAMES } from "./thread-summary";
 
@@ -60,6 +61,33 @@ export function labelTree(labels: readonly GmailLabel[]): LabelNode[] {
       depth: label.name.split("/").length - 1,
     }),
   );
+}
+
+/** A row of Settings › Labels: a label, or a todo tag that names none yet, placed by name. */
+export type LabelSettingsRow =
+  | { kind: "label"; label: GmailLabel; leaf: string; depth: number }
+  | { kind: "tag"; tag: UnlabeledTag };
+
+/**
+ * Settings › Labels' one list: `labels` (user labels and Gmail's categories) and the `tags` that
+ * name no label, each tag where the top-level label it would make sorts (`compareLabelNames`); a
+ * label's `depth` counts the `/` in its name.
+ */
+export function labelSettingsRows(
+  labels: readonly GmailLabel[],
+  tags: readonly UnlabeledTag[],
+): LabelSettingsRow[] {
+  const rows: (LabelSettingsRow & { name: string })[] = [
+    ...labels.map((label) => ({
+      kind: "label" as const,
+      name: label.name,
+      label,
+      leaf: leafName(label.name),
+      depth: label.name.split("/").length - 1,
+    })),
+    ...tags.map((tag) => ({ kind: "tag" as const, name: tag.label, tag })),
+  ];
+  return sortLabels(rows);
 }
 
 /** One line of the label menu. */

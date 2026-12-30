@@ -62,9 +62,9 @@ fun renames(labels: List<GmailLabel>, id: String, newName: String): List<LabelRe
 /** Why a full label name can't be used, or null when it can; [exceptId] is the label being renamed. */
 fun labelNameError(labels: List<GmailLabel>, name: String, exceptId: String? = null): String? {
     val trimmed = name.trim()
-    if (trimmed.isEmpty() || leafName(trimmed).isBlank()) return "Enter a name"
-    val taken = labels.any { it.id != exceptId && it.name.lowercase() == trimmed.lowercase() }
-    return if (taken) "A label has that name" else null
+    if (trimmed.isEmpty() || leafName(trimmed).isBlank()) return "A label needs a name"
+    val taken = labels.firstOrNull { it.id != exceptId && it.name.lowercase() == trimmed.lowercase() }
+    return taken?.let { "There's already a label named ${it.name}" }
 }
 
 /**

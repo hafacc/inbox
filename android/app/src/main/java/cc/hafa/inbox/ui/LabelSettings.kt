@@ -1,6 +1,8 @@
 package cc.hafa.inbox.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,10 +27,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,21 +56,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.hafa.inbox.core.gmail.GmailLabel
+import cc.hafa.inbox.core.label.LABEL_NAME_ORDER
 import cc.hafa.inbox.core.label.LABEL_SWATCHES
 import cc.hafa.inbox.core.label.LabelIcons
 import cc.hafa.inbox.core.label.LabelPrefs
@@ -76,6 +96,7 @@ import cc.hafa.inbox.core.mail.MailModel
 import cc.hafa.inbox.core.theme.labelTone
 import cc.hafa.inbox.core.todo.LabelTags
 import cc.hafa.inbox.core.todo.TodoState
+import cc.hafa.inbox.core.todo.UnlabeledTag
 import cc.hafa.inbox.mail.MailState
 import cc.hafa.inbox.ui.theme.fieldFrame
 import cc.hafa.inbox.ui.theme.paper
@@ -102,21 +123,31 @@ fun LabelMark(label: GmailLabel?, icon: String?, size: Dp, plain: Boolean = fals
     }
 }
 
+// the field a refused label name came from in the label sheet.
+private enum class ErrorFrom { Name, Parent }
+
 /**
- * One label's settings in a sheet: its name, color and icon (user labels only; Gmail's categories
- * keep theirs), shown in the menu, and bundled in the inbox.
+ * One label's settings in a sheet: its name, its parent ("Nest under"), color and icon (user labels only; Gmail's categories
+ * keep theirs), shown in the menu, and bundled in the inbox. From a row of Settings › Labels ([inList]), which has the name
+ * and switches, it holds only the rest, under the label's name.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun LabelSettingsSheet(state: MailState, label: GmailLabel, prefs: LabelPrefs?, onDismiss: () -> Unit) {
+fun LabelSettingsSheet(state: MailState, label: GmailLabel, prefs: LabelPrefs?, inList: Boolean = false, onDismiss: () -> Unit) {
     val current = prefs ?: DEFAULT_PREFS
     val editable = !LabelIcons.isCategory(label.id)
+    val naming = editable && !inList
     var draftName by remember(label.name) { mutableStateOf(leafName(label.name)) }
     var error by remember(label.name) { mutableStateOf<String?>(null) }
-    fun rename() {
-        val full = nestedName(parentName(label.name), draftName)
+    var parentMenu by remember { mutableStateOf(false) }
+    val model by state.model.collectAsStateWithLifecycle()
+    // which field the refused name came from, so its bubble points at that field.
+    var errorFrom by remember { mutableStateOf(ErrorFrom.Name) }
+    fun rename(parent: String? = parentName(label.name), from: ErrorFrom = ErrorFrom.Name) {
+        val full = nestedName(parent, draftName)
         if (full == label.name) return
         error = labelNameError(state.model.value.labels, full, label.id)
+        errorFrom = from
         if (error == null) state.renameLabel(label.id, full)
     }
     ModalBottomSheet(
@@ -131,44 +162,74 @@ fun LabelSettingsSheet(state: MailState, label: GmailLabel, prefs: LabelPrefs?, 
                 .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         ) {
+            // the name heads the sheet where it can't be typed into here; where it can, its field does, beside the mark.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LabelMark(label, current.icon, 36.dp)
-                Text(label.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = paper.text)
+                if (naming) {
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .fieldFrame(problem = error != null, shape = RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp),
+                    ) {
+                        BasicTextField(
+                            value = draftName,
+                            onValueChange = {
+                                draftName = it
+                                error = null
+                            },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = paper.text),
+                            cursorBrush = SolidColor(paper.accent),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { rename() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { if (!it.isFocused) rename() }
+                                .semantics {
+                                    contentDescription = "Label name"
+                                    error?.let { this.error(it) }
+                                },
+                        )
+                        FieldErrorBubble(error.takeIf { errorFrom == ErrorFrom.Name })
+                    }
+                } else {
+                    Text(label.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = paper.text)
+                }
             }
             if (editable) {
-                Box(
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .padding(top = 16.dp)
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .fieldFrame(shape = RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp),
-                ) {
-                    BasicTextField(
-                        value = draftName,
-                        onValueChange = {
-                            draftName = it
-                            error = null
-                        },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = paper.text),
-                        cursorBrush = SolidColor(paper.accent),
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { rename() }),
+                Box(Modifier.padding(top = if (naming) 8.dp else 16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { if (!it.isFocused) rename() }
-                            .semantics { contentDescription = "Label name" },
-                    )
-                }
-                error?.let {
-                    Text(
-                        it,
-                        color = paper.danger,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, paper.border, RoundedCornerShape(14.dp))
+                            .clickable(onClickLabel = "Move") { parentMenu = true }
+                            .padding(horizontal = 14.dp),
+                    ) {
+                        Text("Nest under", color = paper.textSecondary, modifier = Modifier.weight(1f))
+                        Text(parentName(label.name) ?: "Top level", color = paper.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    FieldErrorBubble(error.takeIf { errorFrom == ErrorFrom.Parent })
+                    DropdownMenu(expanded = parentMenu, onDismissRequest = { parentMenu = false }, containerColor = paper.raised) {
+                        DropdownMenuItem(text = { Text("Top level", color = paper.text) }, onClick = {
+                            parentMenu = false
+                            rename(null, ErrorFrom.Parent)
+                        })
+                        // any user label but itself and those nested under it.
+                        val inside = "${label.name.lowercase()}/"
+                        for (option in model.userLabels) {
+                            if (option.id == label.id || option.name.lowercase().startsWith(inside)) continue
+                            DropdownMenuItem(text = { Text(option.name, color = paper.text) }, onClick = {
+                                parentMenu = false
+                                rename(option.name, ErrorFrom.Parent)
+                            })
+                        }
+                    }
                 }
                 val chosenTone = labelTone(label.color?.backgroundColor)
                 FlowRow(modifier = Modifier.padding(top = 8.dp)) {
@@ -192,14 +253,16 @@ fun LabelSettingsSheet(state: MailState, label: GmailLabel, prefs: LabelPrefs?, 
                     }
                 }
             }
-            Column(modifier = Modifier.padding(top = 12.dp)) {
-                SwitchRow("Show in More", current.sidebar, { state.setLabelPrefs(label.id, mapOf("sidebar" to it)) })
-                SwitchRow(
-                    "Bundle in inbox",
-                    current.bundle,
-                    { state.setLabelPrefs(label.id, mapOf("bundle" to it)) },
-                    detail = "Three or more threads fold into one row.",
-                )
+            if (!inList) {
+                Column(modifier = Modifier.padding(top = 12.dp)) {
+                    SwitchRow("Show in More", current.sidebar, { state.setLabelPrefs(label.id, mapOf("sidebar" to it)) })
+                    SwitchRow(
+                        "Bundle in inbox",
+                        current.bundle,
+                        { state.setLabelPrefs(label.id, mapOf("bundle" to it)) },
+                        detail = "Three or more threads fold into one row.",
+                    )
+                }
             }
             if (editable) IconPicker(current.icon) { state.setLabelPrefs(label.id, mapOf("icon" to it)) }
         }
@@ -239,71 +302,42 @@ private fun IconChoice(name: String, selected: Boolean, onPick: () -> Unit, icon
     }
 }
 
-/** Settings › Labels: every label with its menu and bundle switches, and a tap for its icon. */
-@Composable
-fun LabelsSettingsScreen(state: MailState, model: MailModel, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    ScreenBackHandler(onBack = onBack)
-    Column(modifier = Modifier.fillMaxSize().background(paper.page)) {
-        PlainTopBar("Labels", onBack)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        ) {
-            Text(
-                "Choose which labels the menu lists, which fold into bundles in the inbox, and each one's icon.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = paper.textSecondary,
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
-            )
-            if (model.listLabels.isEmpty()) {
-                Text("No labels yet.", color = paper.faint, modifier = Modifier.padding(16.dp))
-            }
-            SettingsCard {
-                model.listLabels.forEachIndexed { index, label ->
-                    if (index > 0) HorizontalDivider(color = paper.separator, modifier = Modifier.padding(start = 64.dp))
-                    val prefs = model.labelPrefs[label.id] ?: DEFAULT_PREFS
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .clickable(onClickLabel = "Change icon") { onOpen(label.id) }
-                            .padding(start = 16.dp, end = 4.dp),
-                    ) {
-                        LabelMark(label, prefs.icon, 36.dp)
-                        Text(
-                            label.name,
-                            color = paper.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(start = 4.dp),
-                        )
-                        CompactSwitch("Menu", "Show ${label.name} in the menu", prefs.sidebar) {
-                            state.setLabelPrefs(label.id, mapOf("sidebar" to it))
-                        }
-                        CompactSwitch("Bundle", "Bundle ${label.name} in the inbox", prefs.bundle) {
-                            state.setLabelPrefs(label.id, mapOf("bundle" to it))
-                        }
-                        IconButton(onClick = { onOpen(label.id) }) {
-                            Icon(Icons.Outlined.Tune, contentDescription = "${label.name} settings", tint = paper.textSecondary)
-                        }
-                    }
-                }
-            }
-            UnlabeledTagsCard(state, model)
-        }
+// A row of Settings › Labels: a label, or a todo tag that names none yet, placed by the name of
+// the label it would make.
+private sealed interface LabelListRow {
+    val name: String
+
+    // how deep it is nested: the `/`s in its name.
+    val depth: Int get() = name.count { it == '/' }
+
+    class Label(val label: GmailLabel) : LabelListRow {
+        override val name: String get() = label.name
+    }
+
+    class Tag(val tag: UnlabeledTag) : LabelListRow {
+        override val name: String get() = tag.label
+
+        // tags don't nest.
+        override val depth: Int get() = 0
     }
 }
 
-// The tags of the todos a label could bundle (of their own, not done) that name no label yet, each
-// with a button that makes its label; nothing while todos are hidden, before the labels have loaded,
-// or when every tag names one.
+// Indent of one level of nesting.
+private val NEST_INDENT = 24.dp
+
+/**
+ * Settings › Labels: one list of the labels, nested as their names are, each renamed by a tap on its
+ * name, with its menu and bundle switches and a button for its settings sheet; the tags of the todos
+ * a label could bundle that name no label yet sit in it where their label would, a tap on the row
+ * making the tag a label; New label in the top bar makes one.
+ */
 @Composable
-private fun UnlabeledTagsCard(state: MailState, model: MailModel) {
+fun LabelsSettingsScreen(state: MailState, model: MailModel, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    ScreenBackHandler(onBack = onBack)
+    var creating by remember { mutableStateOf(false) }
+    // the label being renamed in its row, by id.
+    var renaming by remember { mutableStateOf<String?>(null) }
+    // nothing while todos are hidden or before the labels have loaded, when every tag would look unlabeled.
     val tags = remember(model.todosOn, model.todos, model.labels, model.labelsLoaded) {
         if (model.todosOn && model.labelsLoaded) {
             LabelTags.unlabeledTags(model.todos.filter { it.state != TodoState.DONE }.map { it.text }, model.labels)
@@ -311,32 +345,227 @@ private fun UnlabeledTagsCard(state: MailState, model: MailModel) {
             emptyList()
         }
     }
-    if (tags.isEmpty()) return
-    SectionHeading("Tags without a label", Modifier.padding(start = 4.dp, top = 20.dp, bottom = 4.dp))
-    Text(
-        "Make a label from a tag to bundle its todos with its mail.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = paper.textSecondary,
-        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
-    )
-    SettingsCard {
-        tags.forEachIndexed { index, tag ->
-            if (index > 0) HorizontalDivider(color = paper.separator, modifier = Modifier.padding(start = 16.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
-            ) {
+    val rows = remember(model.listLabels, tags) {
+        (model.listLabels.map { LabelListRow.Label(it) } + tags.map { LabelListRow.Tag(it) }).sortedWith(compareBy(LABEL_NAME_ORDER) { it.name })
+    }
+    Column(modifier = Modifier.fillMaxSize().background(paper.page)) {
+        PlainTopBar("Labels", onBack) {
+            TextButton(onClick = { creating = true }) { Text("New label", color = paper.accent, fontWeight = FontWeight.SemiBold) }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+        ) {
+            if (rows.isEmpty()) {
+                Text("No labels yet.", color = paper.faint, modifier = Modifier.padding(16.dp))
+            } else {
+                SettingsCard {
+                    rows.forEachIndexed { index, row ->
+                        val indent = NEST_INDENT * row.depth
+                        if (index > 0) HorizontalDivider(color = paper.separator, modifier = Modifier.padding(start = 16.dp + indent))
+                        when (row) {
+                            is LabelListRow.Label -> LabelListLabelRow(
+                                state = state,
+                                label = row.label,
+                                prefs = model.labelPrefs[row.label.id] ?: DEFAULT_PREFS,
+                                indent = indent,
+                                renaming = renaming == row.label.id,
+                                // a field leaving as another row's name is tapped mustn't end that rename.
+                                onRename = { on -> renaming = if (on) row.label.id else renaming.takeIf { it != row.label.id } },
+                                onOpen = onOpen,
+                            )
+                            is LabelListRow.Tag -> LabelListTagRow(row.tag, indent) { state.createLabel(row.tag.label, null) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (creating) NewLabelSheet(state, model.userLabels, onDismiss = { creating = false })
+}
+
+// A label's row: its mark and name (its last part, when nested), which a tap turns into a field to
+// rename it, its menu and bundle switches, and its settings button; Gmail's categories keep their
+// names and have nothing more to set.
+@Composable
+private fun LabelListLabelRow(
+    state: MailState,
+    label: GmailLabel,
+    prefs: LabelPrefs,
+    indent: Dp,
+    renaming: Boolean,
+    onRename: (Boolean) -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    val editable = !LabelIcons.isCategory(label.id)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(start = 16.dp + indent, end = 4.dp),
+    ) {
+        LabelMark(label, prefs.icon, 36.dp)
+        Box(Modifier.weight(1f)) {
+            if (renaming) {
+                RenameField(state, label, onDone = { onRename(false) })
+            } else {
                 Text(
-                    "#${tag.tag}",
+                    leafName(label.name),
                     color = paper.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(if (editable) Modifier.clickable(onClickLabel = "Rename") { onRename(true) } else Modifier)
+                        .padding(horizontal = 4.dp, vertical = 10.dp)
+                        .semantics { contentDescription = label.name },
                 )
-                TextButton(onClick = { state.createLabel(tag.label, null) }) {
-                    Text("Make label", color = paper.accentStrong)
-                }
             }
+        }
+        CompactSwitch("More", "Show ${label.name} in More", prefs.sidebar) {
+            state.setLabelPrefs(label.id, mapOf("sidebar" to it))
+        }
+        CompactSwitch("Bundle", "Bundle ${label.name} in the inbox", prefs.bundle) {
+            state.setLabelPrefs(label.id, mapOf("bundle" to it))
+        }
+        if (editable) {
+            IconButton(onClick = { onOpen(label.id) }) {
+                Icon(Icons.Outlined.Tune, contentDescription = "${label.name} settings", tint = paper.textSecondary)
+            }
+        } else {
+            Spacer(Modifier.size(48.dp))
+        }
+    }
+}
+
+// A label's name as a field in its row: Done or leaving it keeps the name unless it can't be used,
+// when it stays open saying why; Back or Escape puts the old name back.
+@Composable
+private fun RenameField(state: MailState, label: GmailLabel, onDone: () -> Unit) {
+    var draft by remember { mutableStateOf(TextFieldValue(leafName(label.name), TextRange(0, leafName(label.name).length))) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    fun commit() {
+        val full = nestedName(parentName(label.name), draft.text)
+        if (full != label.name) {
+            error = labelNameError(state.model.value.labels, full, label.id)
+            if (error != null) return
+            state.renameLabel(label.id, full)
+        }
+        onDone()
+    }
+    BackHandler(onBack = onDone)
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .fieldFrame(problem = error != null, shape = RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp),
+    ) {
+        BasicTextField(
+            value = draft,
+            onValueChange = {
+                draft = it
+                error = null
+            },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = paper.text),
+            cursorBrush = SolidColor(paper.accent),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commit() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focus)
+                .onFocusChanged { state ->
+                    // leaving the field, not its first layout, keeps the name.
+                    if (focused && !state.isFocused) commit()
+                    focused = state.isFocused
+                }
+                .onPreviewKeyEvent { event ->
+                    if (event.key == Key.Escape) {
+                        if (event.type == KeyEventType.KeyDown) onDone()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .semantics {
+                    contentDescription = "Name of ${label.name}"
+                    error?.let { this.error(it) }
+                },
+        )
+        FieldErrorBubble(error)
+    }
+}
+
+// A tag that names no label: dimmed, as the tag is written, the whole row a button that makes it a
+// label, marked with + where a label's mark would be; the label's own row takes its place once made.
+@Composable
+private fun LabelListTagRow(tag: UnlabeledTag, indent: Dp, onMake: () -> Unit) {
+    val ring = paper.border
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .rowHighlight()
+            .clickable(onClickLabel = "Make label", onClick = onMake)
+            .semantics(mergeDescendants = true) { contentDescription = "Tag ${tag.tag}, no label yet" }
+            .padding(start = 16.dp + indent, end = 20.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(36.dp).drawBehind {
+                drawCircle(
+                    ring,
+                    radius = size.minDimension / 2 - 1.dp.toPx(),
+                    style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+                )
+            },
+        ) {
+            Icon(Icons.Outlined.Add, contentDescription = null, tint = paper.accentStrong, modifier = Modifier.size(18.dp))
+        }
+        Text(
+            "#${tag.tag}",
+            color = paper.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
+        )
+        Text("Make label", color = paper.accentStrong, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+// The new label editor in a sheet: Create makes the label; Cancel, Back or a swipe away drops it.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewLabelSheet(state: MailState, labels: List<GmailLabel>, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = paper.card,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Box(Modifier.padding(bottom = 24.dp)) {
+            LabelEditor(
+                label = null,
+                labels = labels,
+                allLabels = { state.model.value.labels },
+                onCancel = onDismiss,
+                onSave = { fullName, color ->
+                    state.createLabel(fullName, color)
+                    onDismiss()
+                },
+            )
         }
     }
 }

@@ -994,7 +994,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
         // A label gone meanwhile shows no sheet.
         labelSettingsFor?.let(model.listLabelsById::get)?.let { label ->
             ListMenu("label-settings", onEvent = state::dispatch)
-            LabelSettingsSheet(state, label, model.labelPrefs[label.id], onDismiss = { labelSettingsFor = null })
+            LabelSettingsSheet(state, label, model.labelPrefs[label.id], inList = page == Page.LABELS, onDismiss = { labelSettingsFor = null })
         }
 
         labeling?.let { id ->

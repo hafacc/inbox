@@ -1,6 +1,7 @@
-<!-- @component One label's settings: its name, color and icon (user labels only; Gmail's categories keep theirs), shown in the sidebar, and bundled in the inbox. Used in a popover from the bundle, the label view and the Labels settings page. -->
+<!-- @component One label's settings: its name, its place (nested under another label), color and icon (user labels only; Gmail's categories keep theirs), shown in the sidebar, and bundled in the inbox. Used in a popover from the bundle, the label view and the Labels settings page, whose rows have the name and switches. -->
 <script lang="ts">
   import {
+    compareLabelNames,
     labelNameError,
     leafName,
     nestedName,
@@ -10,9 +11,11 @@
   import { labelTone } from "@inbox/shared/themes";
   import Ban from "@lucide/svelte/icons/ban";
   import Check from "@lucide/svelte/icons/check";
+  import { onDestroy } from "svelte";
   import type { GmailLabel } from "../gmail/types";
   import { LABEL_COLORS, type LabelColor } from "../labels";
   import { getMailState } from "../mail-state.svelte";
+  import FieldError from "./field-error.svelte";
   import type { IconType } from "./icons";
   import { LABEL_ICON_COMPONENTS } from "./label-icons";
   import Switch from "./switch.svelte";
@@ -20,11 +23,17 @@
   let {
     label,
     showIcons = true,
+    naming = true,
+    switches = true,
   }: {
     /** the label */
     label: GmailLabel;
     /** whether the icon picker shows */
     showIcons?: boolean;
+    /** whether the name field shows */
+    naming?: boolean;
+    /** whether the sidebar and bundle switches show */
+    switches?: boolean;
   } = $props();
 
   const mail = getMailState();
@@ -40,22 +49,46 @@
   const tone = $derived(labelTone(label.color?.backgroundColor));
   let draftName = $state("");
   let error = $state<string | null>(null);
+  // which field the refused name came from, so its bubble points at that field.
+  let errorFrom = $state<"name" | "parent">("name");
 
   $effect.pre(() => {
     draftName = leafName(label.name);
   });
 
-  function rename() {
-    const newName = nestedName(parentName(label.name), draftName);
+  // labels it may be nested under: any user label but itself and those inside it.
+  const parentChoices = $derived(
+    mail.labels
+      .filter(
+        (candidate) =>
+          candidate.type === "user" &&
+          candidate.id !== label.id &&
+          !candidate.name
+            .toLowerCase()
+            .startsWith(`${label.name.toLowerCase()}/`),
+      )
+      .map((candidate) => candidate.name)
+      .sort(compareLabelNames),
+  );
+
+  function rename(
+    parent = parentName(label.name),
+    from: "name" | "parent" = "name",
+  ) {
+    const newName = nestedName(parent, draftName);
     if (newName === label.name) return;
     const problem = labelNameError(mail.labels, newName, label.id);
     if (problem) {
       error = problem;
+      errorFrom = from;
       return;
     }
     error = null;
     mail.renameLabel(label.id, newName);
   }
+
+  // closing the popover (Escape, a press outside, Back) keeps a changed name, as leaving the field does.
+  onDestroy(() => rename());
 
   function recolor(color: LabelColor) {
     mail.patchLabels([
@@ -103,9 +136,9 @@
 {/snippet}
 
 <div class="flex flex-col gap-1">
-  {#if editable}
+  {#if editable && naming}
     <form
-      class="flex items-center gap-2 px-1 pb-2"
+      class="relative flex items-center gap-2 mx-1 mb-2"
       onsubmit={(event) => {
         event.preventDefault();
         rename();
@@ -113,11 +146,49 @@
     >
       <input
         aria-label="Label name"
+        aria-invalid={error !== null && errorFrom === "name"}
+        aria-describedby={error !== null && errorFrom === "name"
+          ? `${groupId}-name-error`
+          : undefined}
         bind:value={draftName}
-        onblur={rename}
-        class="h-9 min-w-0 flex-1 px-3 rounded-xl border border-border-strong bg-field text-sm outline-none focus:border-focus focus:ring-1 focus:ring-focus"
+        oninput={() => (error = null)}
+        onblur={() => rename()}
+        class="h-9 min-w-0 flex-1 px-3 rounded-xl border border-border-strong bg-field text-sm outline-none focus:border-focus focus:ring-1 focus:ring-focus aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger"
       >
+      <FieldError
+        id={`${groupId}-name-error`}
+        message={errorFrom === "name" ? error : null}
+      />
     </form>
+  {/if}
+  {#if editable}
+    <label
+      class="relative flex items-center gap-2 mx-1 mb-2 text-[13px] font-medium"
+    >
+      <span class="text-text-secondary">Nest under</span>
+      <select
+        value={parentName(label.name) ?? ""}
+        aria-describedby={error !== null && errorFrom === "parent"
+          ? `${groupId}-parent-error`
+          : undefined}
+        onchange={(event) => {
+          const select = event.currentTarget;
+          rename(select.value || null, "parent");
+          // a refused move leaves it where it was.
+          if (error !== null) select.value = parentName(label.name) ?? "";
+        }}
+        class="h-9 min-w-0 flex-1 px-2.5 rounded-xl border border-border bg-field text-[13px] font-medium outline-none focus:border-focus"
+      >
+        <option value="">Top level</option>
+        {#each parentChoices as choice (choice)}
+          <option value={choice}>{choice}</option>
+        {/each}
+      </select>
+      <FieldError
+        id={`${groupId}-parent-error`}
+        message={errorFrom === "parent" ? error : null}
+      />
+    </label>
     <fieldset aria-label="Color" class="flex flex-wrap gap-1.5 px-1 pb-2">
       {#each LABEL_COLORS as color (color.tone)}
         <button
@@ -134,25 +205,27 @@
         </button>
       {/each}
     </fieldset>
-    {#if error}
-      <p role="alert" class="px-1 pb-1 text-xs text-danger">{error}</p>
-    {/if}
   {/if}
-  <Switch
-    label="Show in sidebar"
-    checked={prefs.sidebar}
-    onchange={(checked) => set({ sidebar: checked })}
-  />
-  <Switch
-    label="Bundle in inbox"
-    hint="Three or more threads fold into one row."
-    checked={prefs.bundle}
-    onchange={(checked) => set({ bundle: checked })}
-  />
+  {#if switches}
+    <Switch
+      label="Show in sidebar"
+      checked={prefs.sidebar}
+      onchange={(checked) => set({ sidebar: checked })}
+    />
+    <Switch
+      label="Bundle in inbox"
+      hint="Three or more threads fold into one row."
+      checked={prefs.bundle}
+      onchange={(checked) => set({ bundle: checked })}
+    />
+  {/if}
   {#if showIcons && editable}
     <div
       id={`${groupId}-icons`}
-      class="mt-2 px-1 text-[13px] font-semibold text-text-secondary"
+      class={[
+        switches ? "mt-2" : "",
+        "px-1 text-[13px] font-semibold text-text-secondary",
+      ]}
     >
       Icon
     </div>

@@ -3,6 +3,7 @@ import type { GmailLabel } from "./gmail/types";
 import {
   categoryMenuItems,
   labelMenuItems,
+  labelSettingsRows,
   labelTree,
   offersCreate,
 } from "./labels";
@@ -51,4 +52,28 @@ test("category menu: Primary first, the thread's category checked", () => {
     "CATEGORY_PROMOTIONS",
   ]);
   expect(categoryMenuItems(["INBOX"])[0]?.checked).toBe(true);
+});
+
+test("label settings place each tag where its label would sort", () => {
+  const rows = labelSettingsRows(
+    labels.filter((label) => label.type === "user"),
+    [
+      { tag: "hometown", label: "hometown" },
+      { tag: "aaa", label: "aaa" },
+    ],
+  );
+  expect(
+    rows.map((row) =>
+      row.kind === "label"
+        ? [row.label.id, row.depth, row.leaf]
+        : [`#${row.tag.tag}`],
+    ),
+  ).toEqual([
+    ["#aaa"],
+    ["L2", 0, "GitHub"],
+    ["L1", 0, "home"],
+    ["L3", 1, "Bills"],
+    ["L4", 2, "Water"],
+    ["#hometown"],
+  ]);
 });

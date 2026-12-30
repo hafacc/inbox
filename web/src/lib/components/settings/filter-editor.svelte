@@ -13,6 +13,7 @@
     type RowOperator,
     rowError,
   } from "@inbox/shared/filters";
+  import { labelNameError } from "@inbox/shared/label-names";
   import { formatListDate } from "@inbox/shared/time-format";
   import Copy from "@lucide/svelte/icons/copy";
   import Funnel from "@lucide/svelte/icons/funnel";
@@ -36,6 +37,7 @@
     summarizeThread,
     type ThreadSummary,
   } from "../../thread-summary";
+  import FieldError from "../field-error.svelte";
 
   let {
     initial,
@@ -206,11 +208,8 @@
 
   function createLabel() {
     const name = (newLabelName ?? "").trim();
-    if (name === "") {
-      labelError = "Enter a name";
-      return;
-    }
-    labelError = null;
+    labelError = labelNameError(mail.labels, name);
+    if (labelError) return;
     editor.actions.labelId = mail.createLabel(name).id;
     labelOn = true;
     newLabelName = null;
@@ -318,7 +317,7 @@
   const select =
     "h-8 px-2.5 rounded-xl border border-border bg-field text-[13px] font-medium outline-none focus:border-focus";
   const textInput =
-    "flex-1 min-w-0 h-8 px-2.5 rounded-xl border border-border bg-field text-[13px] outline-none focus:border-focus focus:ring-1 focus:ring-focus";
+    "flex-1 min-w-0 h-8 px-2.5 rounded-xl border border-border bg-field text-[13px] outline-none focus:border-focus focus:ring-1 focus:ring-focus aria-invalid:border-danger aria-invalid:ring-1 aria-invalid:ring-danger";
   const iconButton =
     "w-8 h-8 shrink-0 flex items-center justify-center rounded-full text-text-secondary hover:bg-surface-hover hover:text-text transition-colors";
   const linkButton =
@@ -603,14 +602,19 @@
               <option value={NEW_LABEL}>New label…</option>
             </select>
           {:else}
-            <span class="flex items-center gap-1.5">
+            <span class="relative flex items-center gap-1.5">
               <label class="sr-only" for="filter-new-label"
                 >New label name</label
               >
               <input
                 id="filter-new-label"
                 type="text"
+                aria-invalid={labelError !== null}
+                aria-describedby={labelError
+                  ? "filter-new-label-error"
+                  : undefined}
                 bind:value={newLabelName}
+                oninput={() => (labelError = null)}
                 placeholder="Label name"
                 onkeydown={(event) => {
                   if (event.key === "Enter") {
@@ -627,12 +631,10 @@
               <button type="button" onclick={createLabel} class={linkButton}>
                 Add
               </button>
+              <FieldError id="filter-new-label-error" message={labelError} />
             </span>
           {/if}
         </div>
-        {#if labelError}
-          <p class="pl-6 text-xs text-danger">{labelError}</p>
-        {/if}
         <div class="h-9 flex items-center gap-2.5">
           <input
             id="filter-skip"
