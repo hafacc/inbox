@@ -20,7 +20,6 @@
     isSnoozed,
     type RepeatDraft,
     repeatText,
-    suggestTags,
     type Todo,
     todoListDate,
   } from "@inbox/shared/todos";
@@ -461,14 +460,8 @@
                 view.contentDOM.blur();
               }
             }}
-            tagSuggestions={(prefix) =>
-              suggestTags(
-                mail.todos.tagUses,
-                todo.text,
-                prefix,
-                undefined,
-                mail.labelTagNames,
-              )}
+            tagSuggestions={(prefix) => mail.tagSuggestions(todo.text, prefix)}
+            onTagPick={(name) => mail.tagRecord.use([name])}
             tagColor={mail.tagColor}
             onTagOffer={(offer) => (mail.todos.tagOffer = offer)}
             multiline

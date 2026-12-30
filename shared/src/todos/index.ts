@@ -79,16 +79,22 @@ export {
 export {
   completeTag,
   countTags,
+  gainedTags,
   parseTags,
+  recordTags,
   suggestTags,
+  TAG_RECORD_LIMIT,
   type TagCounts,
   type TaggedText,
+  type TagRecord,
+  type TagRecordChange,
   type TagSpan,
   type TagUses,
   type TypedTag,
   tagKey,
   tagUses,
   typingTag,
+  withTagRecord,
 } from "./tags";
 export {
   activeKey,

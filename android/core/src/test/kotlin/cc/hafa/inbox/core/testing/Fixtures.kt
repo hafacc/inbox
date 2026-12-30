@@ -132,4 +132,8 @@ object Fixtures {
         val fields = todo as Map<*, *>
         fields["text"] as String to (fields["modifiedAt"] as Number).toLong()
     }
+
+    /** a fixture's record of when each tag was last used (key to epoch milliseconds); empty when missing. */
+    fun tagRecord(record: Any?): Map<String, Long> =
+        (record as Map<*, *>?)?.entries?.associate { (key, time) -> key as String to (time as Number).toLong() } ?: emptyMap()
 }

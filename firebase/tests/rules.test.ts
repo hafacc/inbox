@@ -605,6 +605,13 @@ describe("deleted accounts", () => {
       ),
     );
     await assertFails(
+      setDoc(
+        doc(owner, "users", OWNER, "meta", "tagUses"),
+        { uses: { work: 1 } },
+        { merge: true },
+      ),
+    );
+    await assertFails(
       updateDoc(doc(owner, "users", OWNER), {
         pgp: {
           publicKey:
@@ -1326,6 +1333,53 @@ describe("users/{uid}/meta/snoozeStats", () => {
     await assertFails(
       setDoc(stats(signedIn(STRANGER)), { pickLog: true }, { merge: true }),
     );
+  });
+});
+
+describe("users/{uid}/meta/tagUses", () => {
+  const record = (client: Firestore) =>
+    doc(client, "users", OWNER, "meta", "tagUses");
+
+  it("takes the owner's uses, merged in and pruned", async () => {
+    await assertSucceeds(
+      setDoc(
+        record(signedIn(OWNER)),
+        { uses: { work: 1, "work/projects": 2, "read-later": 3 } },
+        { merge: true },
+      ),
+    );
+    await assertSucceeds(
+      setDoc(
+        record(signedIn(OWNER)),
+        { uses: { work: deleteField(), home: 4 } },
+        { merge: true },
+      ),
+    );
+    await assertSucceeds(getDoc(record(signedIn(OWNER))));
+    await assertSucceeds(deleteDoc(record(signedIn(OWNER))));
+  });
+
+  it("refuses other fields, a uses that isn't a map, and too many entries", async () => {
+    await assertFails(
+      setDoc(record(signedIn(OWNER)), { uses: {}, other: true }),
+    );
+    await assertFails(setDoc(record(signedIn(OWNER)), { uses: "work" }));
+    const tooMany = Object.fromEntries(
+      Array.from({ length: 1001 }, (_, index) => [`tag${index}`, index]),
+    );
+    await assertFails(setDoc(record(signedIn(OWNER)), { uses: tooMany }));
+  });
+
+  it("is the owner's alone", async () => {
+    await assertFails(
+      setDoc(
+        record(signedIn(STRANGER)),
+        { uses: { work: 1 } },
+        { merge: true },
+      ),
+    );
+    await assertFails(getDoc(record(signedIn(STRANGER))));
+    await assertFails(getDoc(record(signedOut())));
   });
 });
 

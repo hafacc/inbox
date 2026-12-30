@@ -21,12 +21,7 @@
     unchip,
     withoutOperator,
   } from "@inbox/shared/search";
-  import {
-    completeTag,
-    suggestTags,
-    type TypedTag,
-    typingTag,
-  } from "@inbox/shared/todos";
+  import { completeTag, type TypedTag, typingTag } from "@inbox/shared/todos";
   import History from "@lucide/svelte/icons/history";
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
@@ -171,13 +166,9 @@
     // An empty field offers the recent searches instead, when there are any.
     if (chips.length === 0 && free === "" && recent.length > 0) return [];
     if (typed !== null) {
-      return suggestTags(
-        mail.todos.tagUses,
-        "",
-        typed.tag.prefix,
-        undefined,
-        mail.labelTagNames,
-      ).map((name) => ({ label: `#${name}`, value: name, detail: null }));
+      return mail
+        .tagSuggestions("", typed.tag.prefix)
+        .map((name) => ({ label: `#${name}`, value: name, detail: null }));
     }
     return context === null ? [] : completions(context, completionOptions);
   });
@@ -308,6 +299,7 @@
   function complete(candidate: Candidate) {
     if (typed !== null) {
       const edit = completeTag(free, typed.tag, typed.caret, candidate.value);
+      mail.tagRecord.use([candidate.value]);
       setFree(edit.text, edit.caret);
       openSoon();
       input.focus();

@@ -46,6 +46,7 @@
     tagSuggestions,
     tagColor = () => null,
     onTagOffer,
+    onTagPick = () => {},
     label,
     enterKeyHint = "done",
     class: className = "",
@@ -72,6 +73,8 @@
     tagColor?: (name: string) => string | null;
     /** at phone width, the tags to offer above the keyboard, or null for none */
     onTagOffer?: (offer: TagOffer | null) => void;
+    /** called with a tag's name when one is picked from the suggestions */
+    onTagPick?: (name: string) => void;
     /** accessible name */
     label: string;
     /** what the on-screen keyboard's Enter key shows: "next" while Enter starts another todo */
@@ -97,7 +100,13 @@
     const names = typed ? tagSuggestions(typed.prefix) : [];
     if (names.length > 0) {
       offered = true;
-      onTagOffer({ names, pick: (name) => completeTagAt(target, name) });
+      onTagOffer({
+        names,
+        pick: (name) => {
+          completeTagAt(target, name);
+          onTagPick(name);
+        },
+      });
     } else if (offered) {
       offered = false;
       onTagOffer(null);
@@ -123,6 +132,7 @@
             (prefix) =>
               phoneWidth.current && onTagOffer ? [] : tagSuggestions(prefix),
             (name) => tagColor(name),
+            (name) => onTagPick(name),
           ),
           Prec.highest(
             keymap.of([

@@ -126,6 +126,9 @@ class TodoStore(
 
     /** Deletes, with undo, a saved todo whose edit ended with its text cleared out. */
     var onClearedOut: ((String) -> Unit)? = null
+
+    /** records the tags an edit's saved text gained, as the user typed them. */
+    var onTagsTyped: ((List<String>) -> Unit)? = null
     private var snoozes: Set<Pair<String, String?>> = emptySet()
     // A new todo shown and being written, saved once it has text.
     private var fresh: Todo? = null
@@ -261,6 +264,8 @@ class TodoStore(
             val ended = email.editEnded(startText, now)
             if (ended != email || id in unsaved) write(emptyList(), savedEmail = listOf(ended))
         }
+        val text = own?.text ?: email?.text ?: return
+        Tags.gained(startText.orEmpty(), text).takeIf { it.isNotEmpty() }?.let { onTagsTyped?.invoke(it) }
     }
 
     private fun show(loaded: Boolean = state.value.loaded) {

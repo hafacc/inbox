@@ -254,7 +254,8 @@ service cloud.firestore {
       allow read: if isOwner(uid);
       allow create, update: if isLiveOwner(uid)
         && !(collection in ['outbox', 'labelPrefs', 'threads', 'todos'])
-        && request.path != /databases/$(database)/documents/users/$(uid)/meta/snoozeWaits;
+        && request.path != /databases/$(database)/documents/users/$(uid)/meta/snoozeWaits
+        && request.path != /databases/$(database)/documents/users/$(uid)/meta/tagUses;
       allow delete: if isOwner(uid) && !(collection in ['outbox', 'labelPrefs', 'threads', 'todos']);
     }
 
@@ -303,6 +304,17 @@ service cloud.firestore {
       allow create, update: if isLiveOwner(uid)
         && isSnoozeWaits(request.resource.data,
           resource == null ? {} : resource.data.get('waits', {}));
+    }
+
+    // when the user last typed or applied each tag or label, ranking tag suggestions (design.md,
+    // "Tags and labels"): `uses`, a map of tag key to epoch milliseconds. Rules can't loop, so its
+    // entries go unchecked; the apps keep 300, and the cap leaves room for devices pruning apart.
+    match /users/{uid}/meta/tagUses {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isLiveOwner(uid)
+        && request.resource.data.keys().hasOnly(['uses'])
+        && request.resource.data.get('uses', {}) is map
+        && request.resource.data.get('uses', {}).size() <= 1000;
     }
 
     // Held to its shape (snoozeUntil a local wall time with no zone) and a Gmail-like id.

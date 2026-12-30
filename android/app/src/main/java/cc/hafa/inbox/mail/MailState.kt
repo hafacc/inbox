@@ -209,6 +209,7 @@ import cc.hafa.inbox.data.SnoozeDocs
 import cc.hafa.inbox.data.SnoozeSource
 import cc.hafa.inbox.data.SnoozeStatsStore
 import cc.hafa.inbox.data.SnoozeStatsUndo
+import cc.hafa.inbox.data.TagRecordStore
 import cc.hafa.inbox.data.TagRename
 import cc.hafa.inbox.data.TodoStore
 import cc.hafa.inbox.data.TodoUndo
@@ -762,9 +763,13 @@ class MailState(
 
     private val account = AccountStore(firestore, uid)
 
+    /** when the user last typed or applied each tag or label, for ranking tag suggestions. */
+    val tagRecord = TagRecordStore(firestore, uid)
+
     /** The account's todos, while the Show todos setting is on. */
     val todos = TodoStore(firestore, uid, scope) { SnoozeAlarm.checkSoon(context) }.also { store ->
         store.onClearedOut = { id -> deleteTodos(listOf(id)) }
+        store.onTagsTyped = tagRecord::use
     }
     private var encryptedSearch: Job? = null
 
@@ -888,6 +893,7 @@ class MailState(
         snoozeDocs.start()
         labelPrefDocs.start()
         snoozeStats.start()
+        tagRecord.start()
         // Drafts are sealed with a key deleted when the account's key changes on another device, and not written down at all while locked.
         sending.drafts.persists = encryption::keepsComposerState
         sending.online = { !state.value.offline }
@@ -1081,6 +1087,7 @@ class MailState(
         snoozeDocs.stop()
         labelPrefDocs.stop()
         snoozeStats.stop()
+        tagRecord.stop()
         todos.stop()
         sending.close()
         // Joined, so nothing still running writes a file or makes a key after the deletes below.
@@ -1133,6 +1140,7 @@ class MailState(
         snoozeDocs.reattach()
         labelPrefDocs.reattach()
         snoozeStats.reattach()
+        tagRecord.reattach()
         todos.reattach()
         sending.refresh()
         scope.launch { flush() }
@@ -2414,6 +2422,7 @@ class MailState(
         val snapshot = todos.snapshot.value
         val texts = todoIds.mapNotNull { id -> snapshot.get(id)?.let { id to it.text } }
         val choice = selectionLabelChoice(model.selectedThreads(threadIds), texts, labelId, label.name)
+        if (choice.state != LabelState.ALL && !choice.untaggable) tagRecord.use(listOf(label.name))
         if (choice.untaggable) showNotice(untaggableText(label.name))
         val changes = gmailThreads(choice.add).map { ThreadChange(it, listOf(labelId), emptyList()) } +
             gmailThreads(choice.remove).map { ThreadChange(it, emptyList(), listOf(labelId)) }

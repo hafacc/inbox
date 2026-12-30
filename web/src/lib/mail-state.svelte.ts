@@ -167,6 +167,7 @@ import {
   positionAbove,
   type RepeatDraft,
   rowEmailTodo,
+  suggestTags,
   type Todo,
   type TodosViewEmail,
   taggedFilter,
@@ -319,6 +320,7 @@ import {
   type ThreadSummary,
   userLabelsOf,
 } from "./thread-summary";
+import { TagRecordStore } from "./todos/tag-record.svelte";
 import { TodoState, type TodoUndo } from "./todos/todo-state.svelte";
 import { joinUndoEntries } from "./undo-join";
 import { oneClickUnsubscribe } from "./unsubscribe/unsubscribe-call";
@@ -586,6 +588,8 @@ export class MailState {
   offlineDays = $state<number | null>(null);
   /** The account's todos, while the Show todos setting is on. */
   readonly todos: TodoState;
+  /** when the user last typed or applied each tag or label, for ranking tag suggestions. */
+  readonly tagRecord: TagRecordStore;
   /** Resolves once unsent work kept from a forced sign-out is back in the cache. */
   readonly unparked: Promise<void>;
   /** The search inside encrypted mail for the current search view. */
@@ -629,6 +633,21 @@ export class MailState {
   );
   /** The user labels as tags, offered as a todo's `#tag` is typed. */
   readonly labelTagNames = $derived(labelTagNames(this.labelTags));
+
+  /**
+   * list the tags and label tags to offer for a `#tag` typed as `prefix`, the ones last typed or applied
+   * first; `ownText` is the saved text of the todo being written ("" in search).
+   */
+  tagSuggestions(ownText: string, prefix: string): string[] {
+    return suggestTags(
+      this.todos.tagUses,
+      ownText,
+      prefix,
+      undefined,
+      this.labelTagNames,
+      this.tagRecord.record,
+    );
+  }
 
   /**
    * The color of the label a todo's `#tag` (its name without `#`) names, as CSS; null when it names
@@ -1491,6 +1510,9 @@ export class MailState {
     });
     this.todos = new TodoState(this.#db, uid);
     this.todos.onClearedOut = (id) => this.deleteTodos([id]);
+    this.tagRecord = new TagRecordStore(this.#db, uid);
+    this.todos.onTagsTyped = (names) => this.tagRecord.use(names);
+    this.#disposers.push(() => this.tagRecord.dispose());
     this.activeTodos = $derived(
       this.todos.placed.filter((todo) =>
         matchesFilter(todo, "ACTIVE", this.now),
@@ -4527,6 +4549,9 @@ export class MailState {
       this.changeLabelsAll(choice.remove, [], [labelId]);
     }
     if (choice.add.length > 0) this.changeLabelsAll(choice.add, [labelId], []);
+    if (choice.state !== "all" && !choice.untaggable) {
+      this.tagRecord.use([label.name]);
+    }
     if (choice.untaggable) this.#showNotice(untaggableText(label.name));
     const texts = this.todos.setTexts(choice.edits);
     if (texts !== null) {

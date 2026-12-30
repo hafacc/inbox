@@ -238,6 +238,7 @@ private fun TodoRowBody(
     val woke = !done && !snoozed && todo.snoozeUntil != null
     val editing = context.editingId == todo.id
     val labelTagNames = LocalLabelTags.current.names
+    val tagRecord = LocalTagRecord.current.record
     val haptics = LocalHapticFeedback.current
     val textStyle = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (done) TextDecoration.LineThrough else null)
     val textColor = if (done) paper.textSecondary else paper.text
@@ -357,7 +358,7 @@ private fun TodoRowBody(
                     onEnter = { text -> text.isNotBlank() && actions.enter(todo.id) },
                     onBlur = { actions.finishEditing(todo.id) },
                     continues = actions.continues(todo.id),
-                    suggest = { text, prefix -> Tags.suggest(context.tagUses, text, prefix, offered = labelTagNames) },
+                    suggest = { text, prefix -> Tags.suggest(context.tagUses, text, prefix, offered = labelTagNames, recent = tagRecord) },
                     style = textStyle,
                     color = textColor,
                     label = "Todo",
@@ -498,6 +499,7 @@ internal fun EmailTodoLine(
 ) {
     val focusManager = LocalFocusManager.current
     val labelTagNames = LocalLabelTags.current.names
+    val tagRecord = LocalTagRecord.current.record
     val textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp)
     LayerBackHandler(open = editing) { focusManager.clearFocus() }
     var pressCaret by remember { mutableStateOf<Int?>(null) }
@@ -511,7 +513,7 @@ internal fun EmailTodoLine(
                 onChange = { actions.edit(todo.id, it) },
                 onEnter = { false },
                 onBlur = { actions.finishEditing(todo.id) },
-                suggest = { text, prefix -> Tags.suggest(tagUses, text, prefix, offered = labelTagNames) },
+                suggest = { text, prefix -> Tags.suggest(tagUses, text, prefix, offered = labelTagNames, recent = tagRecord) },
                 style = textStyle,
                 color = paper.text,
                 label = "Todo",
