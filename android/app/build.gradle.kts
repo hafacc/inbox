@@ -41,8 +41,8 @@ android {
         applicationId = "cc.hafa.inbox"
         minSdk = 34
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.2.0"
+        versionCode = 11
+        versionName = "0.3.0"
     }
 
     // storeFile, storePassword, keyAlias and keyPassword come from android/keystore.properties
