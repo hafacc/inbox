@@ -51,6 +51,7 @@ import androidx.core.net.toUri
 import cc.hafa.inbox.core.calendar.Attendee
 import cc.hafa.inbox.core.calendar.CalendarEvent
 import cc.hafa.inbox.core.calendar.EventTime
+import cc.hafa.inbox.core.calendar.eventWhenText
 import cc.hafa.inbox.core.compose.buildProblem
 import cc.hafa.inbox.core.filters.ConditionGroup
 import cc.hafa.inbox.core.filters.FilterConditions
@@ -75,8 +76,6 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private val DAY = DateTimeFormatter.ofPattern("EEE, MMM d", LABEL_LOCALE)
-private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", LABEL_LOCALE)
 private val MONTH = DateTimeFormatter.ofPattern("MMM", LABEL_LOCALE)
 
 /** Open a web page in a Custom Tab (the browser when there is none); [onNoApp] hears why when nothing can. */
@@ -196,33 +195,6 @@ private fun startDate(time: EventTime, zone: ZoneId): LocalDate = when (time) {
     is EventTime.DateTime -> Instant.ofEpochMilli(time.epochMs).atZone(zone).toLocalDate()
 }
 
-/** When an event happens, in the device zone, 24-hour: `Thu, Nov 5 · 10:00–10:30`. */
-private fun eventWhen(event: CalendarEvent, zone: ZoneId = ZoneId.systemDefault()): String {
-    val start = event.start
-    val end = event.end
-    return when {
-        start is EventTime.DateOnly -> {
-            val first = LocalDate.parse(start.date)
-            val last = (end as? EventTime.DateOnly)?.let { LocalDate.parse(it.date).minusDays(1) } ?: first
-            if (!last.isAfter(first)) "${DAY.format(first)} · All day" else "${DAY.format(first)} – ${DAY.format(last)}"
-        }
-        start is EventTime.DateTime && end is EventTime.DateTime -> {
-            val from = Instant.ofEpochMilli(start.epochMs).atZone(zone)
-            val to = Instant.ofEpochMilli(end.epochMs).atZone(zone)
-            if (from.toLocalDate() == to.toLocalDate()) {
-                "${DAY.format(from)} · ${CLOCK.format(from)}–${CLOCK.format(to)}"
-            } else {
-                "${DAY.format(from)} ${CLOCK.format(from)} – ${DAY.format(to)} ${CLOCK.format(to)}"
-            }
-        }
-        start is EventTime.DateTime -> {
-            val from = Instant.ofEpochMilli(start.epochMs).atZone(zone)
-            "${DAY.format(from)} · ${CLOCK.format(from)}"
-        }
-        else -> ""
-    }
-}
-
 private val ANSWER_WORDS = mapOf("ACCEPTED" to "accepted", "TENTATIVE" to "said maybe", "DECLINED" to "declined")
 
 /** The invite card: date, title, time and place, conflicts, and Yes / Maybe / No. */
@@ -262,7 +234,7 @@ fun InviteCardView(card: InviteCard, canAnswer: Boolean, onError: (String) -> Un
             )
             val place = event.location.trim()
             Text(
-                listOf(eventWhen(event, zone), place).filter { it.isNotEmpty() }.joinToString(" · "),
+                listOf(eventWhenText(event.start, event.end, zone.id), place).filter { it.isNotEmpty() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = paper.textSecondary,
             )

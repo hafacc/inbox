@@ -4,6 +4,8 @@ import {
   buildReply,
   type CalendarInvite,
   type CalendarPerson,
+  type EventTime,
+  eventWhenText,
   findAttendee,
   foldLine,
   parseCalendar,
@@ -23,6 +25,12 @@ type Fixtures = {
     expect: CalendarInvite | null;
   }[];
   recurrence: { rrule: string; timeZone: string; expect: string }[];
+  when: {
+    start: EventTime;
+    end: EventTime;
+    timeZone: string;
+    expect: string;
+  }[];
   reply: {
     name: string;
     invite: string;
@@ -71,6 +79,13 @@ describe("calendar fixtures (must match Android)", () => {
           fixture.defaultTimeZone,
         ),
       ).toEqual(fixture.expect);
+    });
+  }
+  for (const fixture of fixtures.when) {
+    test(`when: ${fixture.expect} (${fixture.timeZone})`, () => {
+      expect(eventWhenText(fixture.start, fixture.end, fixture.timeZone)).toBe(
+        fixture.expect,
+      );
     });
   }
   for (const fixture of fixtures.recurrence) {

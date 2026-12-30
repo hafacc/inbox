@@ -565,6 +565,66 @@ export function recurrenceText(rrule: string, timeZone: string): string {
   return sentence;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const DAY_PARTS: Intl.DateTimeFormatOptions = {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+};
+
+// a `yyyy-mm-dd` day as `Thu, Nov 5`.
+function wholeDayText(date: string): string {
+  return dateTimeFormat({ ...DAY_PARTS, timeZone: "UTC" }).format(
+    Date.parse(`${date}T00:00:00Z`),
+  );
+}
+
+/**
+ * when an event happens, 24-hour, its instants in `timeZone`: `Thu, Nov 5 · 10:00–10:30`,
+ * `Thu, Nov 5 22:00 – Fri, Nov 6 01:00`, `Thu, Nov 5 · All day` or `Thu, Nov 5 – Sat, Nov 7`.
+ */
+export function eventWhenText(
+  start: EventTime,
+  end: EventTime,
+  timeZone: string,
+): string {
+  if (start.kind === "date") {
+    const last =
+      end.kind === "date"
+        ? new Date(Date.parse(`${end.date}T00:00:00Z`) - DAY_MS)
+            .toISOString()
+            .slice(0, 10)
+        : start.date;
+    return last > start.date
+      ? `${wholeDayText(start.date)} – ${wholeDayText(last)}`
+      : `${wholeDayText(start.date)} · All day`;
+  } else {
+    const day = dateTimeFormat({ ...DAY_PARTS, timeZone });
+    const clock = dateTimeFormat({
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    const ymd = dateTimeFormat({
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const from = Date.parse(start.utc);
+    if (end.kind === "date") {
+      return `${day.format(from)} · ${clock.format(from)}`;
+    } else {
+      const to = Date.parse(end.utc);
+      return ymd.format(from) === ymd.format(to)
+        ? `${day.format(from)} · ${clock.format(from)}–${clock.format(to)}`
+        : `${day.format(from)} ${clock.format(from)} – ${day.format(to)} ${clock.format(to)}`;
+    }
+  }
+}
+
 /** Text escaped for an iCalendar TEXT value. */
 export function escapeText(value: string): string {
   return value

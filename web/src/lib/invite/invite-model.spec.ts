@@ -53,7 +53,7 @@ test("all-day events show their days, the end being exclusive", () => {
     start: { kind: "date", date: "2026-11-05" },
     end: { kind: "date", date: "2026-11-06" },
   });
-  expect(inviteWhen(oneDay, ZONE).text).toBe("Thu, Nov 5");
+  expect(inviteWhen(oneDay, ZONE).text).toBe("Thu, Nov 5 · All day");
   const three = event({
     start: { kind: "date", date: "2026-11-05" },
     end: { kind: "date", date: "2026-11-08" },
