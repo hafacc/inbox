@@ -145,7 +145,7 @@
   />
   <Switch
     label="Bundle in inbox"
-    hint="Three or more threads fold into one row, listed with the newest."
+    hint="Three or more threads fold into one row."
     checked={prefs.bundle}
     onchange={(checked) => set({ bundle: checked })}
   />

@@ -163,9 +163,7 @@
         class="rounded-xl border border-border-strong bg-field focus-within:border-focus focus-within:ring-1 focus-within:ring-focus"
       />
     </div>
-    <p class={[hint, "mt-2"]}>
-      Added under every message you send, after a “-- ” line in plain text.
-    </p>
+    <p class={[hint, "mt-2"]}>Added below every message you send.</p>
   </section>
 
   <section aria-labelledby="from-title" class={card}>
@@ -244,10 +242,7 @@
         <h2 class={heading}>
           <label for="settings-vary">Vary scheduled send times</label>
         </h2>
-        <p class={[hint, "mt-1"]}>
-          Suggested times shift by a few minutes either way, so mail doesn't
-          land on the exact hour.
-        </p>
+        <p class={[hint, "mt-1"]}>So mail doesn't go out right on the hour.</p>
       </div>
       <input
         id="settings-vary"
@@ -293,10 +288,7 @@
         <h2 class={heading}>
           <label for="settings-send-done">Send marks the thread done</label>
         </h2>
-        <p class={[hint, "mt-1"]}>
-          Sending a reply also marks its thread done, and the menu beside Send
-          offers plain Send. Off, that menu offers Send &amp; done.
-        </p>
+        <p class={[hint, "mt-1"]}>Plain Send moves to the menu beside Send.</p>
       </div>
       <input
         id="settings-send-done"
@@ -318,8 +310,7 @@
           <label for="settings-todos">Show todos</label>
         </h2>
         <p class={[hint, "mt-1"]}>
-          Todos sit among your mail and in a list of their own. They snooze and
-          pin like mail, and can repeat.
+          Todos sit among your mail and snooze like it.
         </p>
       </div>
       <input
@@ -344,9 +335,7 @@
           >
         </h2>
         <p class={[hint, "mt-1"]}>
-          New mail that goes into a bundle, and bundled mail or todos coming
-          back from snooze on Android, arrive without a notification. Everything
-          else still notifies.
+          Also for bundled mail and todos coming back from snooze.
         </p>
       </div>
       <input
@@ -365,9 +354,8 @@
   <section aria-labelledby="offline-title" class={card}>
     <h2 id="offline-title" class={heading}>Offline</h2>
     <p class={[hint, "mt-1"]}>
-      Saved mail opens without a connection. Your inbox, snoozed mail and drafts
-      are always saved, and so is encrypted mail, so search can find words
-      inside it. Attachments and images open when you're back online.
+      Your inbox, snoozed mail, drafts and encrypted mail are always saved to
+      read offline.
     </p>
     <div class="mt-3 flex items-center gap-4">
       <label for="settings-offline-days" class="text-sm w-40 shrink-0"
@@ -450,8 +438,7 @@
       </fieldset>
     </div>
     <p class={[hint, "mt-1"]}>
-      The bottom corner a phone's round buttons sit in. Set per device; you can
-      also drag a button down, then across to the other corner.
+      The corner a phone's round buttons sit in, on this device.
     </p>
   </section>
 
@@ -462,11 +449,9 @@
   <section aria-labelledby="delete-title" class={card}>
     <h2 id="delete-title" class={heading}>Delete account</h2>
     <p class={[hint, "mt-1"]}>
-      Deletes everything Inbox keeps about you: settings, snooze times,
-      scheduled sends, push tokens, your @hafa.cc address and your encryption
-      keys. It also ends Inbox's access to your Google account and clears this
-      browser. Your mail stays in Gmail; snoozed threads go back to your inbox.
-      This can't be undone.
+      Deletes everything Inbox keeps about you, including your @hafa.cc address
+      and encryption keys, and ends its access to your Google account. Your mail
+      stays in Gmail. This can't be undone.
     </p>
     <DeleteAccountForm onDelete={onDeleteAccount} />
   </section>

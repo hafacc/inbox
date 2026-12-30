@@ -134,7 +134,7 @@ fun FiltersScreen(state: MailState, labels: List<GmailLabel>, onBack: () -> Unit
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "These are your Gmail filters, so they sort mail everywhere you read it. Saving an edit replaces the filter in Gmail.",
+                "Gmail filters sort mail everywhere you read it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = paper.textSecondary,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),

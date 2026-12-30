@@ -373,10 +373,10 @@ private fun LabelEditor(
                     .padding(horizontal = 12.dp),
             ) {
                 Text("Nest under", color = paper.textSecondary, modifier = Modifier.weight(1f))
-                Text(parent ?: "Nothing", color = paper.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(parent ?: "Top level", color = paper.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = parentMenu, onDismissRequest = { parentMenu = false }, containerColor = paper.raised) {
-                DropdownMenuItem(text = { Text("Nothing", color = paper.text) }, onClick = {
+                DropdownMenuItem(text = { Text("Top level", color = paper.text) }, onClick = {
                     parent = null
                     error = null
                     parentMenu = false

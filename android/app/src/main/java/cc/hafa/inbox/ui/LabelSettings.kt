@@ -198,7 +198,7 @@ fun LabelSettingsSheet(state: MailState, label: GmailLabel, prefs: LabelPrefs?, 
                     "Bundle in inbox",
                     current.bundle,
                     { state.setLabelPrefs(label.id, mapOf("bundle" to it)) },
-                    detail = "Three or more threads fold into one row, listed with the newest.",
+                    detail = "Three or more threads fold into one row.",
                 )
             }
             if (editable) IconPicker(current.icon) { state.setLabelPrefs(label.id, mapOf("icon" to it)) }

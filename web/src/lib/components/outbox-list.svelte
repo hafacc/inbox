@@ -318,9 +318,7 @@
 {/snippet}
 
 {#if sections.length === 0}
-  <p class="pt-16 text-center text-text-secondary">
-    Nothing waiting to go. Schedule a message from the arrow next to Send.
-  </p>
+  <p class="pt-16 text-center text-text-secondary">Nothing waiting to send.</p>
 {:else}
   {#each sections as section (section.key)}
     <section aria-label={section.title} class="mb-2">
