@@ -25,7 +25,10 @@ export function parseYmd(ymd: string): Date {
   return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
 }
 
-/** Sunday-first weeks covering `month` (0-based) of `year`, padded with neighboring days. */
+// Six weeks fit any month, so the grid keeps one height from month to month.
+const GRID_DAYS = 6 * 7;
+
+/** Six Sunday-first weeks covering `month` (0-based) of `year`, padded with neighboring days. */
 export function monthGrid(
   year: number,
   month: number,
@@ -33,11 +36,9 @@ export function monthGrid(
 ): CalendarDay[] {
   const first = new Date(year, month, 1);
   const lead = first.getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const cells = Math.ceil((lead + daysInMonth) / 7) * 7;
   const todayYmd = toYmd(today);
   const out: CalendarDay[] = [];
-  for (let index = 0; index < cells; index++) {
+  for (let index = 0; index < GRID_DAYS; index++) {
     const date = new Date(year, month, 1 - lead + index);
     const ymd = toYmd(date);
     out.push({

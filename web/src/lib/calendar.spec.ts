@@ -8,12 +8,19 @@ import {
   toYmd,
 } from "./calendar";
 
-test("September 2026 starts on a Tuesday and fills whole Sunday-first weeks", () => {
+test("September 2026 starts on a Tuesday and fills six Sunday-first weeks", () => {
   const grid = monthGrid(2026, 8, new Date(2026, 8, 22));
-  expect(grid).toHaveLength(35);
+  expect(grid).toHaveLength(42);
   expect(grid[0]).toMatchObject({ ymd: "2026-08-30", inMonth: false });
   expect(grid[2]).toMatchObject({ ymd: "2026-09-01", day: 1, inMonth: true });
-  expect(grid[34]).toMatchObject({ ymd: "2026-10-03", inMonth: false });
+  expect(grid[41]).toMatchObject({ ymd: "2026-10-10", inMonth: false });
+});
+
+test("every month has six weeks, so the grid keeps one height", () => {
+  const today = new Date(2026, 0, 1);
+  for (let month = 0; month < 12; month++) {
+    expect(monthGrid(2026, month, today)).toHaveLength(42);
+  }
 });
 
 test("marks today and the days before it", () => {
