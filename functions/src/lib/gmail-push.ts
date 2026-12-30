@@ -97,8 +97,8 @@ export interface Store {
   emailTodoText(uid: string, threadId: string): Promise<string | null>;
   /** FCM tokens of a user's devices running inbox's apps (not latr's phones). */
   deviceTokens(uid: string): Promise<string[]>;
-  /** FCM tokens of a user's Android devices running inbox's app (not latr's). */
-  androidTokens(uid: string): Promise<string[]>;
+  /** FCM tokens of a user's Android and iOS devices running inbox's apps (not latr's phones). */
+  phoneTokens(uid: string): Promise<string[]>;
   /** Forget devices FCM no longer knows. */
   removeDevices(uid: string, tokens: readonly string[]): Promise<void>;
   /** Store a notification action; false (storing nothing) when the account is gone. */
@@ -377,7 +377,7 @@ const MAX_CLAIM_ROUNDS = 3;
 /**
  * Handle one Gmail push: read history since the stored id (or recent inbox mail when Gmail no
  * longer has it), notify about new inbox mail that is still unread (and, when the user asked for
- * that, outside a bundle), and ask Android phones to clear notifications of threads read or taken
+ * that, outside a bundle), and ask Android phones and iPhones to clear notifications of threads read or taken
  * out of the inbox.
  *
  * Nothing is acted on until the run has moved the stored id past what it read. When another run
@@ -496,7 +496,7 @@ async function handleRange(
   return { mailArrived };
 }
 
-/** Ask the user's Android phones to clear notifications about these threads; a failure is only logged. */
+/** ask the user's Android and iOS phones to clear notifications about these threads; a failure is only logged. */
 async function clearNotifications(
   deps: Deps,
   account: Account,
@@ -505,7 +505,7 @@ async function clearNotifications(
   if (threadIds.length === 0) return;
   const { uid } = account;
   try {
-    let tokens = await deps.store.androidTokens(uid);
+    let tokens = await deps.store.phoneTokens(uid);
     for (const data of clearData(threadIds, account.email)) {
       if (tokens.length === 0) break;
       tokens = await sendToDevices(deps, uid, tokens, data);

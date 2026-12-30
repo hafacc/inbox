@@ -3,6 +3,10 @@ import type { MulticastMessage } from "firebase-admin/messaging";
 import { newActionToken } from "./action-token.js";
 import type { GmailMessage } from "./gmail-api.js";
 import {
+  APNS_CODE_CATEGORY,
+  APNS_MESSAGE_CATEGORY,
+  apnsAlert,
+  apnsBackground,
   clearData,
   fcmMessage,
   MAX_CLEARED_THREADS,
@@ -13,6 +17,9 @@ import {
 
 // FCM's documented limits: https://firebase.google.com/docs/cloud-messaging/concept-options
 const FCM_DATA_LIMIT_BYTES = 4096;
+// APNs' limit on a notification's JSON, `aps` and the data keys beside it, less room for the keys
+// FCM adds (`gcm.message_id`, `google.c.*`).
+const APNS_PAYLOAD_LIMIT_BYTES = 4096 - 400;
 const FCM_MAX_TTL_MS = 28 * 24 * 60 * 60 * 1000;
 const RESERVED_KEYS: ReadonlySet<string> = new Set([
   "from",
@@ -316,6 +323,21 @@ describe("fcmMessage", () => {
         [],
       );
     }
+    const { aps } = apnsAlert(data, 0).payload ?? { aps: {} };
+    // what APNs gets: FCM writes `aps` in APNs' own key names and puts the data keys beside it.
+    const sent = JSON.stringify({
+      aps: {
+        alert: aps.alert,
+        sound: aps.sound,
+        "mutable-content": 1,
+        category: aps.category,
+        "thread-id": aps.threadId,
+      },
+      ...data,
+    });
+    expect(Buffer.byteLength(sent)).toBeLessThanOrEqual(
+      APNS_PAYLOAD_LIMIT_BYTES,
+    );
   });
 
   it("sends the largest clear push FCM takes", () => {
@@ -339,5 +361,123 @@ describe("fcmMessage", () => {
     expect(
       fcmProblems(fcmMessage(tokens, { kind: "message", from: "Ana" }, "high")),
     ).toEqual(["reserved data key from"]);
+  });
+});
+
+describe("apnsAlert", () => {
+  const plain: GmailMessage = {
+    id: "m1",
+    threadId: "t1",
+    snippet: "See you at 18:00 &amp; bring cake",
+    internalDate: "1700000000000",
+    payload: {
+      headers: [
+        { name: "From", value: "Ana Lima <ana@example.com>" },
+        { name: "Subject", value: "Dinner" },
+      ],
+    },
+  };
+
+  it("shows the sender, subject and text, grouped by thread", () => {
+    const apns = apnsAlert(notificationData(plain, "user@hafa.cc", "tok"), 0);
+    expect(apns.payload?.aps).toEqual({
+      alert: {
+        title: "Ana Lima",
+        body: "Dinner\nSee you at 18:00 & bring cake",
+      },
+      sound: "default",
+      mutableContent: true,
+      category: APNS_MESSAGE_CATEGORY,
+      threadId: "t1",
+    });
+  });
+
+  it("names the code category when the mail carries a sign-in code", () => {
+    const coded: GmailMessage = {
+      ...plain,
+      snippet: "Your verification code is 731204.",
+    };
+    const apns = apnsAlert(notificationData(coded, "user@hafa.cc", "tok"), 0);
+    expect(apns.payload?.aps.category).toBe(APNS_CODE_CATEGORY);
+  });
+
+  it("names only the sender of encrypted mail", () => {
+    const encrypted: GmailMessage = {
+      ...plain,
+      snippet: "-----BEGIN PGP MESSAGE----- hQIMA",
+    };
+    const apns = apnsAlert(
+      notificationData(encrypted, "user@hafa.cc", "tok"),
+      0,
+    );
+    expect(apns.payload?.aps.alert).toEqual({
+      title: "Ana Lima",
+      body: "Encrypted message from Ana Lima",
+    });
+    expect(JSON.stringify(apns)).not.toContain("Dinner");
+  });
+
+  it("falls back to the address, then to Someone", () => {
+    const bare = notificationData(
+      { ...plain, payload: { headers: [] } },
+      "user@hafa.cc",
+      "tok",
+    );
+    expect(apnsAlert(bare, 0).payload?.aps.alert).toEqual({
+      title: "Someone",
+      body: "See you at 18:00 & bring cake",
+    });
+    expect(
+      apnsAlert({ ...bare, senderAddress: "ana@example.com" }, 0).payload?.aps
+        .alert,
+    ).toEqual({
+      title: "ana@example.com",
+      body: "See you at 18:00 & bring cake",
+    });
+  });
+
+  it("is sent at once as an alert and kept as long as Android's", () => {
+    const now = 1_700_000_000_000;
+    const headers =
+      apnsAlert(notificationData(plain, "user@hafa.cc", "tok"), now).headers ??
+      {};
+    expect(headers).toEqual({
+      "apns-priority": "10",
+      "apns-push-type": "alert",
+      "apns-expiration": String((now + 24 * 60 * 60 * 1000) / 1000),
+    });
+  });
+
+  it("leaves the Android and web parts as they were", () => {
+    const data = { ...notificationData(plain, "user@hafa.cc", "tok") };
+    const apns = apnsAlert(notificationData(plain, "user@hafa.cc", "tok"), 0);
+    const { apns: sent, ...rest } = fcmMessage(["a"], data, "high", apns);
+    expect(sent).toBe(apns);
+    expect(rest).toEqual(fcmMessage(["a"], data, "high"));
+    expect("apns" in fcmMessage(["a"], data, "high")).toBe(false);
+  });
+});
+
+describe("apnsBackground", () => {
+  it("wakes the iPhone app without an alert, kept as long as Android's", () => {
+    const now = 1_700_000_000_000;
+    expect(apnsBackground(now)).toEqual({
+      headers: {
+        "apns-priority": "5",
+        "apns-push-type": "background",
+        "apns-expiration": String((now + 24 * 60 * 60 * 1000) / 1000),
+      },
+      payload: { aps: { contentAvailable: true } },
+    });
+  });
+
+  it("leaves the Android and web parts of a clear push as they were", () => {
+    const [data] = clearData(["t1", "t2"], "user@hafa.cc");
+    const plain = { ...data };
+    const apns = apnsBackground(0);
+    const { apns: sent, ...rest } = fcmMessage(["a"], plain, "normal", apns);
+    expect(sent).toBe(apns);
+    expect(rest).toEqual(fcmMessage(["a"], plain, "normal"));
+    expect(fcmProblems(fcmMessage(["a"], plain, "normal", apns))).toEqual([]);
   });
 });

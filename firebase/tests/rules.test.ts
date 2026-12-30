@@ -932,6 +932,13 @@ describe("users/{uid}/meta/snoozeWaits", () => {
       updateDoc(waits(owner), "waits.phone2", wait({ itemId: "other" })),
     );
     await assertSucceeds(
+      updateDoc(
+        waits(owner),
+        "waits.phone2",
+        wait({ scheduledThrough: "2027-01-16T08:00:00" }),
+      ),
+    );
+    await assertSucceeds(
       updateDoc(waits(owner), "waits.phone2", deleteField()),
     );
     await assertSucceeds(getDoc(waits(owner)));
@@ -959,6 +966,7 @@ describe("users/{uid}/meta/snoozeWaits", () => {
       wait({ snoozeUntil: "2027-01-15T08:00:00Z" }),
       wait({ snoozeUntil: 5 }),
       wait({ itemId: "" }),
+      wait({ scheduledThrough: "2027-01-16T08:00:00Z" }),
       wait({ extra: 1 }),
       { itemId: "18c2f0a1b2c3d4e5", updatedAt: serverTimestamp() },
       { updatedAt: 5 },

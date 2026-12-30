@@ -34,8 +34,8 @@ class MemoryStore implements Store {
   /** threads with a snooze doc */
   snoozed = new Set<string>();
   devices = ["device-a", "device-b"];
-  /** the Android ones among them */
-  android = ["device-b"];
+  /** the Android and iOS ones among them */
+  phones = ["device-b"];
   actions = new Map<string, StoredAction>();
   watches: { uid: string; historyId: string; expiresAt: number }[] = [];
   raceOnClaim = false;
@@ -97,8 +97,8 @@ class MemoryStore implements Store {
     if (this.tokensError) throw new Error("unavailable");
     return [...this.devices];
   }
-  async androidTokens() {
-    return this.devices.filter((token) => this.android.includes(token));
+  async phoneTokens() {
+    return this.devices.filter((token) => this.phones.includes(token));
   }
   async removeDevices(_uid: string, tokens: readonly string[]) {
     this.devices = this.devices.filter((token) => !tokens.includes(token));
@@ -316,7 +316,9 @@ describe("handleGmailPush", () => {
     expect(store.accounts.get(UID)?.historyId).toBe("105");
   });
 
-  it("asks Android phones to clear threads read or archived elsewhere", async () => {
+  it("asks Android and iOS phones to clear threads read or archived elsewhere", async () => {
+    store.devices = ["device-a", "device-b", "device-c"];
+    store.phones = ["device-b", "device-c"];
     gmail.history = [
       {
         history: [
@@ -335,14 +337,14 @@ describe("handleGmailPush", () => {
     expect(sent).toHaveLength(0);
     expect(cleared).toEqual([
       {
-        tokens: ["device-b"],
+        tokens: ["device-b", "device-c"],
         data: { kind: "clear", account: EMAIL, threadIds: "t1,t2" },
       },
     ]);
   });
 
-  it("sends no clear push without Android phones", async () => {
-    store.android = [];
+  it("sends no clear push without phones", async () => {
+    store.phones = [];
     gmail.history = [
       {
         history: [

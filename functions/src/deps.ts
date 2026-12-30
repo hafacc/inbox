@@ -1,5 +1,5 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { getMessaging } from "firebase-admin/messaging";
+import { type ApnsConfig, getMessaging } from "firebase-admin/messaging";
 import { logger } from "firebase-functions/v2";
 import { gmailForUser } from "./account-access.js";
 import { db, type PrivateDoc, privateDoc, userDoc } from "./admin.js";
@@ -13,7 +13,7 @@ import type {
   Store,
   StoredAction,
 } from "./lib/gmail-push.js";
-import { fcmMessage } from "./lib/notification.js";
+import { apnsAlert, apnsBackground, fcmMessage } from "./lib/notification.js";
 
 function accountFrom(uid: string, data: PrivateDoc): Account {
   return {
@@ -139,10 +139,10 @@ function firestoreStore(seen: Map<string, PrivateDoc>): Store {
       const found = await userDoc(uid).collection("devices").get();
       return inboxTokens(deviceDocs(found));
     },
-    async androidTokens(uid) {
+    async phoneTokens(uid) {
       const found = await userDoc(uid)
         .collection("devices")
-        .where("platform", "==", "android")
+        .where("platform", "in", ["android", "ios"])
         .get();
       return inboxTokens(deviceDocs(found));
     },
@@ -194,16 +194,18 @@ function firestoreStore(seen: Map<string, PrivateDoc>): Store {
 }
 
 /**
- * Send FCM data to several devices through the Admin SDK, kept for a day while a device is
- * offline: high priority unless told otherwise. Returns a result per token, in order.
+ * send FCM data to several devices through the Admin SDK, with `apns` for iPhones when given, kept
+ * for a day while a device is offline: high priority unless told otherwise. Returns a result per
+ * token, in order.
  */
 export async function sendFcm(
   tokens: string[],
   data: Record<string, string>,
   priority: "high" | "normal" = "high",
+  apns?: ApnsConfig,
 ): Promise<SendResult[]> {
   const response = await getMessaging().sendEachForMulticast(
-    fcmMessage(tokens, data, priority),
+    fcmMessage(tokens, data, priority, apns),
   );
   return response.responses.map((result) => ({
     success: result.success,
@@ -216,7 +218,9 @@ export async function sendFcm(
 const fcmMessenger: Messenger = {
   // A clear shows nothing, and FCM demotes apps whose high-priority pushes show nothing.
   send: (tokens, data) =>
-    sendFcm(tokens, { ...data }, data.kind === "clear" ? "normal" : "high"),
+    data.kind === "clear"
+      ? sendFcm(tokens, { ...data }, "normal", apnsBackground(Date.now()))
+      : sendFcm(tokens, { ...data }, "high", apnsAlert(data, Date.now())),
 };
 
 /** The production wiring of the Gmail push and notification handlers; call only inside a handler. */

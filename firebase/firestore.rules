@@ -261,7 +261,8 @@ service cloud.firestore {
       allow delete: if isOwner(uid) && !(collection in ['outbox', 'labelPrefs', 'threads', 'todos']);
     }
 
-    // One phone's entry: the snooze it waits on (none when both fields are missing) and when it
+    // one phone's entry: the snooze it waits on (none when both fields are missing), the latest
+    // snooze end it set an alarm for ahead of time (`scheduledThrough`, iOS only) and when it
     // worked that out. An entry the write changes must carry the write's own time. The item is a
     // thread id or `todo:` and a todo's id (up to 128 characters).
     // An entry the write leaves as it was passes at once, so a write checks only what it changes and
@@ -271,11 +272,12 @@ service cloud.firestore {
       return (key in old && old[key] == entry)
         || (key.size() <= 512
           && entry is map
-          && entry.keys().hasOnly(['itemId', 'snoozeUntil', 'updatedAt'])
+          && entry.keys().hasOnly(['itemId', 'snoozeUntil', 'scheduledThrough', 'updatedAt'])
           && ('itemId' in entry) == ('snoozeUntil' in entry)
           && (!('itemId' in entry)
             || (entry.itemId is string && entry.itemId.size() > 0 && entry.itemId.size() <= 133
               && isLocalTime(entry.snoozeUntil)))
+          && (!('scheduledThrough' in entry) || isLocalTime(entry.scheduledThrough))
           && entry.updatedAt == request.time);
     }
 

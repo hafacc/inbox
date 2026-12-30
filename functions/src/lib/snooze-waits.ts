@@ -13,6 +13,8 @@ export interface SnoozeWait {
   itemId?: string;
   /** when that snooze ends, a local wall time (`YYYY-MM-DDTHH:mm:ss`) */
   snoozeUntil?: string;
+  /** the latest snooze end the phone set an alarm for ahead of time (iOS books several), a local wall time; missing when it sets one alarm only */
+  scheduledThrough?: string;
   /** when the phone wrote this, in epoch milliseconds (server time); it reads the snoozes again after, so the entry accounts for every snooze written before it */
   updatedAt: number;
 }
@@ -22,6 +24,7 @@ function isWait(value: unknown): value is {
   updatedAt: { toMillis(): number };
   itemId?: unknown;
   snoozeUntil?: unknown;
+  scheduledThrough?: unknown;
 } {
   const updatedAt = (value as { updatedAt?: { toMillis?: unknown } } | null)
     ?.updatedAt;
@@ -35,37 +38,57 @@ export function readWaits(
   const waits = new Map<string, SnoozeWait>();
   for (const [token, value] of Object.entries(data?.waits ?? {})) {
     if (!isWait(value)) continue;
-    const { itemId, snoozeUntil } = value;
+    const { itemId, snoozeUntil, scheduledThrough } = value;
     waits.set(token, {
       ...(typeof itemId === "string" && typeof snoozeUntil === "string"
         ? { itemId, snoozeUntil }
         : {}),
+      ...(typeof scheduledThrough === "string" ? { scheduledThrough } : {}),
       updatedAt: value.updatedAt.toMillis(),
     });
   }
   return waits;
 }
 
+/** how far the furthest-behind time zone (UTC−12) trails UTC. */
+const LATEST_ZONE_LAG_MS = 12 * 60 * 60 * 1000;
+
 /**
- * The phones (push tokens) to ping after `itemId`'s snooze became `snoozeUntil` (null: removed) in
- * a write at `writtenAt`: one waiting on that item whose time no longer matches, and one that, when it
- * last worked out its wait, hadn't seen this write and waits on something later or on nothing. Local
- * wall times compare as strings; no time zone is involved.
+ * the phones (push tokens) to ping after `itemId`'s snooze went from `before` to `snoozeUntil` (null:
+ * none) in a write at `writtenAt`: one waiting on that item whose time no longer matches; one that,
+ * when it last worked out its wait, hadn't seen this write and waits on something later or on
+ * nothing; and one with alarms set through `scheduledThrough` when the old or new time is at or
+ * before it, as an alarm it set may have to move or go (whenever the write was, since it may have
+ * set them from an earlier read), or when it hadn't seen this write and the new time is any other,
+ * as it has no alarm for it. A time already past in every time zone at `writtenAt` books nothing,
+ * as its alarm has gone off. Local wall times compare as strings; the phone's zone isn't known.
  */
 export function phonesToPing(
   waits: ReadonlyMap<string, SnoozeWait>,
   itemId: string,
+  before: string | null,
   snoozeUntil: string | null,
   writtenAt: number,
 ): string[] {
   const tokens: string[] = [];
+  const lapsedBefore = new Date(writtenAt - LATEST_ZONE_LAG_MS)
+    .toISOString()
+    .slice(0, 19);
   for (const [token, wait] of waits) {
+    const through = wait.scheduledThrough;
+    const booked =
+      through !== undefined &&
+      [before, snoozeUntil].some(
+        (until) => until !== null && until >= lapsedBefore && until <= through,
+      );
+    const unseen = snoozeUntil !== null && writtenAt > wait.updatedAt;
     const ping =
-      wait.itemId === itemId
+      booked ||
+      (through !== undefined && unseen) ||
+      (wait.itemId === itemId
         ? wait.snoozeUntil !== snoozeUntil
-        : snoozeUntil !== null &&
-          writtenAt > wait.updatedAt &&
-          (wait.snoozeUntil === undefined || snoozeUntil < wait.snoozeUntil);
+        : unseen &&
+          (wait.snoozeUntil === undefined || snoozeUntil < wait.snoozeUntil));
     if (ping) tokens.push(token);
   }
   return tokens;

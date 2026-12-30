@@ -150,8 +150,9 @@ users/{uid}
                      picks?, pickLog? }          // changed only by increment() so devices never overwrite;
                                                  // latr's apps share it and add their opt-in pick log
   meta/sendStats: { setCounts, tod, lastCustom } // learned send-time suggestions, same format, kept apart
-  meta/snoozeWaits: { waits: { [fcmToken]: { itemId?, snoozeUntil?, updatedAt } } }
-                                                 // the snooze each phone waits on (Notifications)
+  meta/snoozeWaits: { waits: { [fcmToken]: { itemId?, snoozeUntil?, scheduledThrough?, updatedAt } } }
+                                                 // the snooze each phone waits on and, on an iPhone,
+                                                 // the latest end it set a reminder for (Notifications)
   meta/tagUses: { uses: { [tagKey]: epoch ms } } // when the user last typed or applied each tag or label,
                                                  // ranking tag suggestions (Tags and labels); at most 300
 
@@ -1345,11 +1346,14 @@ result. Nothing else is offered afterwards.
 ### Notifications
 
 FCM to every device in `users/{uid}/devices` but latr's phones (`app: "latr"`, which get only the
-todo snooze pings below) — Android natively, the web app through its service worker. On the web,
-notifications carry Done (runs without opening the app) and Reply. On Android they carry Done,
-Snooze (to the first time the snooze sheet suggests, named on the button, e.g.
-"Snooze until 18:00"; no button while the sheet has no learned suggestion), both working with the
-app closed, and Reply. On both, Reply opens the app on the thread with the full composer already
+todo snooze pings below) — Android natively, the web app through its service worker, iPhones through
+APNs. Android and the web build each notification from the push's data; an
+iPhone shows the alert the push carries beside that data (`apnsAlert`): the same sender, subject and
+text (clipped to 240 characters), or "Encrypted message from" the sender for encrypted mail, in the
+`message` category (Done, Snooze, Reply) and grouped by thread. On the web, notifications carry
+Done (runs without opening the app) and Reply. On Android they carry Done, Snooze (to the first
+time the snooze sheet suggests, named on the button, e.g. "Snooze until 18:00"; no button while the
+sheet has no learned suggestion), both working with the app closed, and Reply. On both, Reply opens the app on the thread with the full composer already
 answering its last message, as the thread's own Reply button does (a reply this device already
 started in the thread opens again instead). The button says Reply all, and opens a reply all, when
 the message it is about reaches more than one other person (`offersReplyAll`, the rule the
@@ -1383,9 +1387,14 @@ zip codes and street numbers, and promo, zip or booking codes don't count, and e
 never has one. On Android the notification gets
 "Copy 123456" in Snooze's place (three buttons fit; a code goes stale in minutes), then Done and
 Reply. Copy puts the code on the clipboard marked sensitive, then, with the app closed or not,
-marks the thread done exactly as Done does, and the notification goes. A browser can't copy from
-a notification, so on the web the title shows the code before the sender ("Code 123456 · Ana");
-Done and Reply stay as they are.
+marks the thread done exactly as Done does, and the notification goes. On an iPhone the server
+names the `message.code` category (Copy code, Done, Reply), and the notification extension
+registers a category for that code, whose first button says "Copy 123456", before the
+notification shows; the app keeps such categories registered beside its own (those of delivered
+notifications, and up to 16 in all). Copy runs in the background as Done does: it writes the code
+to the pasteboard (this phone only, not Universal Clipboard), marks the thread done and the
+notification goes. A browser can't copy from a notification, so on the web the title shows the
+code before the sender ("Code 123456 · Ana"); Done and Reply stay as they are.
 
 Android groups new mail and reminders apart (each its own channel and
 summary). While the app is on screen it refreshes instead of notifying. Gmail's watch only reports changes that touch
@@ -1394,11 +1403,10 @@ summary). While the app is on screen it refreshes instead of notifying. Gmail's 
 An Android notification goes once its thread is opened, done, snoozed or read in the app, or once
 the app's mail shows it read, out of the inbox or snoozed. For changes made elsewhere,
 `gmailChanged` also reads `labelRemoved` history: threads where a message lost `UNREAD` or `INBOX`
-(but for those it notifies about in the same run) go to the account's Android devices (device docs
-with `platform: "android"`, latr's left out) as a `{ kind: "clear", account, threadIds }` data
-message, up to 100
-comma-separated ids each, and the phone takes those notifications away. Web devices get none: a web
-push must show a notification.
+(but for those it notifies about in the same run) go to the account's phones (device docs with
+`platform: "android"` or `"ios"`, latr's left out) as a `{ kind: "clear", account, threadIds }` data
+message, up to 100 comma-separated ids each (to iPhones as a background push, `apnsBackground`), and
+the phone takes those notifications away. Web devices get none: a web push must show a notification.
 With "Skip notifications for bundled mail" on (`settings.quietBundles`, off by default; web and
 Android settings), `gmailChanged` sends nothing for new mail that counts as bundled: its thread
 (every message's labels) has a label that bundles, a user label or a category other than Primary
@@ -1445,9 +1453,12 @@ schedules nothing, it only tells a phone when a snooze change concerns it:
   `threads/{id}`. When `snoozeUntil` didn't change (a watermark write, the same time written again)
   it exits before reading anything. Otherwise it reads the one `meta/snoozeWaits` doc and sends a
   `{ kind: "snooze" }` data message to each phone whose awaited snooze is this one and no longer
-  says the same time, and to each phone whose entry predates the write and waits on a later time or
-  on nothing, leaving out latr's phones, which wait on todos only. Wall times compare as strings,
-  so no time zone is involved. That is one read per
+  says the same time, to each phone whose entry predates the write and waits on a later time or
+  on nothing, and to each phone with reminders set through `scheduledThrough` when the old or new
+  time is at or before it, whenever the write was, as one of those reminders may have to move or
+  go, or when its entry predates the write and the new time is any other, as it has no reminder
+  for it. latr's phones, which wait on todos only, are left out. Wall times compare as strings, so no
+  time zone is involved. That is one read per
   snooze change, none for other writes, plus a read of the device docs and a delete of the entries
   of phones whose device doc is gone or whose push token FCM no longer knows, so phones that left
   don't hold the 10 entries the rules allow. Removing a device doc for a refused token clears its
@@ -1463,6 +1474,13 @@ schedules nothing, it only tells a phone when a snooze change concerns it:
   bundles, however many items carry that label (`bundledOnWake`, the `wake` cases of
   `arrival-bundle-fixtures.json`). With the app closed, only the snoozes already over are judged
   (their threads' cached labels, the label prefs, their todos), the rest when their alarm comes.
+- **An iPhone sets its reminders ahead.** iOS runs no code at a chosen time, so a check there also
+  schedules a local notification at the wall time of every snooze ahead (up to 48), judged as of
+  the check, records the latest as `scheduledThrough` in its entry, and asks for a background
+  refresh at the earliest. The server's ping reaches an iPhone as a background push, which iOS
+  may delay and doesn't deliver to an app the user force-quit: such a phone may show a reminder
+  for a snooze another device moved or removed, until the app is next opened, when it checks
+  again and resets its reminders.
 - Sign-out cancels the alarm, forgets the last check, and removes the phone's entry with its
   device doc. The web app gives no reminder while it is closed; open, it just shows the thread
   again.

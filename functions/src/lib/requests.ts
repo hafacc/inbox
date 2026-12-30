@@ -2,7 +2,7 @@
 export interface SignInInput {
   /** authorization code from the Google Identity Services code client */
   code: string;
-  /** redirect URI the code was issued for: `postmessage` for the web popup, empty for an Android server auth code */
+  /** redirect URI the code was issued for: `postmessage` for the web popup, empty for an Android server auth code, `https://inbox.hafa.cc/oauth/ios` for the iPhone's web sign-in */
   redirectUri: string;
 }
 
