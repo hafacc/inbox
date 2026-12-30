@@ -58,6 +58,7 @@ import cc.hafa.inbox.core.mail.BUNDLE_PAGE_SIZE
 import cc.hafa.inbox.core.mail.BundleList
 import cc.hafa.inbox.core.mail.FOCUS_KEY
 import cc.hafa.inbox.core.mail.HeldPlaces
+import cc.hafa.inbox.core.mail.InboxAction
 import cc.hafa.inbox.core.mail.InboxPageRequest
 import cc.hafa.inbox.core.mail.InlinePart
 import cc.hafa.inbox.core.mail.LabelChange
@@ -115,6 +116,7 @@ import cc.hafa.inbox.core.mail.focusQuery
 import cc.hafa.inbox.core.mail.holdPlaces
 import cc.hafa.inbox.core.mail.importantChange
 import cc.hafa.inbox.core.mail.inLapseWindow
+import cc.hafa.inbox.core.mail.inboxAction
 import cc.hafa.inbox.core.mail.inboxExclusion
 import cc.hafa.inbox.core.mail.inboxNextPage
 import cc.hafa.inbox.core.mail.inboxPlan
@@ -899,6 +901,8 @@ class MailState(
         sending.online = { !state.value.offline }
         sending.offlineDrafts = ::offlineDrafts
         sending.scheduledSaved = { refresh(force = false) }
+        sending.markDone = ::doneWithSend
+        sending.undoDone = ::undoDone
         encryption.onLocked = {
             sending.drafts.lock()
             bodiesForgotten++
@@ -2096,6 +2100,34 @@ class MailState(
         carryOut(archivePlan(undoItems(gmailThreads(ids), assumed), ids), origin)
     }
 
+    /**
+     * done on the thread a reply was sent in ("Send & done"), with no undo bar of its own: the
+     * send's undo puts it back through [undoDone]. Returns what that needs, or null when the thread
+     * isn't in the inbox (nothing to mark done).
+     */
+    fun doneWithSend(threadId: String): UndoEntry? {
+        val model = state.value
+        val key = model.rowKeyOf(threadId)
+        val summary = model.rowSummary(key) ?: return null
+        if (inboxAction(model.filtered(summary, model.rowStatus(key))) != InboxAction.DONE) return null
+        val items = undoItems(gmailThreads(listOf(key)))
+        if (items.isEmpty()) return null
+        val origin = if (model.openId == key) ActOrigin.THREAD else ActOrigin.ROW
+        carryOut(archivePlan(items, listOf(key)).copy(undo = null), origin)
+        return UndoEntry(UndoKind.DONE, items)
+    }
+
+    /**
+     * put back threads [doneWithSend] marked done, as their send is undone or fails; with [reopen]
+     * (the user's undo), open the thread again if none is open.
+     */
+    fun undoDone(entry: UndoEntry, reopen: Boolean) {
+        val keys = entry.items.map { state.value.rowKeyOf(it.id) }.distinct()
+        dispatch(ListEvent.Restore(keys.map(::threadRowKey)))
+        restore(entry)
+        if (reopen && state.value.openId == null) keys.firstOrNull()?.let(::open)
+    }
+
     // The threads of [ids] as undo holds them: those read, else as having [assumed] labels.
     private fun undoItems(ids: List<String>, assumed: List<String>? = null): List<UndoItem> {
         val snoozes = state.value.snoozeDocs
@@ -2727,11 +2759,17 @@ class MailState(
         undoRest?.let { (restOf, job) -> if (restOf === entry) job.cancel() }
         undoRest = null
         dispatch(ListEvent.Undo)
+        restore(entry)
+        undoState.value = null
+    }
+
+    // put back what [entry]'s action changed: its todos, its threads' labels and their snoozes.
+    private fun restore(entry: UndoEntry) {
         entry.todos?.let(todos::restore)
         // A label made since the action is on its threads under Gmail's id by now.
-        val restore = gmailIds(entry.labels ?: undoLabels(entry.kind, emptyList()))
+        val restoredLabels = gmailIds(entry.labels ?: undoLabels(entry.kind, emptyList()))
         val changes = entry.items.mapNotNull { item ->
-            val (add, remove) = undoChange(item.labelIds, state.value.summaries[item.id]?.labelIds.orEmpty(), restore)
+            val (add, remove) = undoChange(item.labelIds, state.value.summaries[item.id]?.labelIds.orEmpty(), restoredLabels)
             ThreadChange(item.id, add, remove).takeIf { add.isNotEmpty() || remove.isNotEmpty() }
         }
         changeAll(changes)
@@ -2742,7 +2780,6 @@ class MailState(
             }
         }
         entry.statsUndo?.let(snoozeStats::undo)
-        undoState.value = null
     }
 
     /** "Done all" on the section with [key]: its unpinned threads and todos, as one undo. */

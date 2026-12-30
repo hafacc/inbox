@@ -6,6 +6,7 @@
     parksOnRelease,
     parkTitle,
   } from "@inbox/shared/compose-park";
+  import { sendChoices } from "@inbox/shared/send-done";
   import { formatSize, formatWakeTime } from "@inbox/shared/time-format";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Bold from "@lucide/svelte/icons/bold";
@@ -47,7 +48,7 @@
     retryView,
   } from "../compose/outbox";
   import { swallowReleaseClick } from "../hold";
-  import { isCommandChord, isMacPlatform } from "../keyboard";
+  import { isCommandChord, isMacPlatform, touchOnly } from "../keyboard";
   import { getMailState } from "../mail-state.svelte";
   import { cleanMessageHtml } from "../sanitize";
   import { chordTitle } from "../shortcuts";
@@ -84,6 +85,8 @@
   const hub = getComposeHub();
   const mail = getMailState();
   const commandKey = isMacPlatform() ? "⌘" : "Ctrl+";
+  const sendKeys = `${commandKey}↵`;
+  const otherKeys = isMacPlatform() ? "⇧⌘↵" : "Ctrl+Shift+↵";
   let editor = $state<RichEditor>();
   let imagePicker = $state<HTMLInputElement>();
   let filePicker = $state<HTMLInputElement>();
@@ -115,6 +118,29 @@
           : "reply",
     ),
   );
+  // send's own action and the menu's other one: Send & done on a reply, by the setting.
+  const choices = $derived(
+    sendChoices(
+      composer.mode !== "new" && composer.threadId !== null,
+      hub.settings.send.sendMarksDone,
+    ),
+  );
+  // a message opened from the Outbox keeps its schedule (or shows why it failed) while edited.
+  const outboxEntry = $derived(hub.outboxOf(composer));
+  // the menu's "Mark the thread done" for a scheduled send, once changed here; else the setting's,
+  // but off for a message opened from the Outbox, whose thread wasn't being answered just now.
+  let scheduleDoneChoice = $state<boolean | null>(null);
+  const scheduleDone = $derived(
+    choices.scheduleDone === null
+      ? null
+      : (scheduleDoneChoice ??
+          (outboxEntry !== null ? false : choices.scheduleDone)),
+  );
+  // ⌘ (Ctrl) and Shift held while focus is in the composer show the send shortcuts.
+  let chordHeld = $state(false);
+  let shiftHeld = $state(false);
+  let focusWithin = $state(false);
+  const keyHints = $derived(focusWithin && chordHeld && !touchOnly());
   const encryption = $derived(hub.encryptionOf(composer));
   // Locked still goes encrypted: Send asks to unlock first, unless the user chose otherwise.
   const encrypted = $derived(
@@ -136,8 +162,6 @@
   const keyed = (email: string): boolean =>
     isEncryptingAddress(composer.from) &&
     typeof hub.recipientKeys.get(addressKey(email)) === "string";
-  // A message opened from the Outbox keeps its schedule (or shows why it failed) while edited.
-  const outboxEntry = $derived(hub.outboxOf(composer));
   // While its send is under way the message can't change; canceling the send unlocks it.
   const locked = $derived(isLocked(outboxEntry));
   // a file of its Gmail draft didn't load: nothing changes until it does, so no save drops it.
@@ -422,34 +446,50 @@
     changed();
   }
 
-  function send() {
+  // send now; `done` marks a reply's thread done too.
+  function send(done: boolean) {
     if (readOnly) return;
     if (composer.loadingFiles > 0) {
       composer.error = "Wait for the files to finish adding.";
       return;
     }
-    if (check()) void hub.send(composer);
+    if (check()) void hub.send(composer, done);
   }
 
   // The explicit choice to send unencrypted when this device can't encrypt; it sends at once.
   function sendPlain() {
     if (readOnly) return;
     composer.sendPlain = true;
-    send();
+    send(choices.primary.done);
   }
 
   // Submit (and the send shortcut) keeps a scheduled message's time rather than sending early.
   function submit() {
     if (readOnly) return;
     if (scheduled !== null) void hub.keepSchedule(composer);
-    else send();
+    else send(choices.primary.done);
+  }
+
+  // the menu's other way to send (and its shortcut): Send & done, or plain Send when that's Send's.
+  function sendOther() {
+    if (readOnly || scheduled !== null || choices.other === null) return;
+    menuOpen = false;
+    send(choices.other.done);
+  }
+
+  function trackModifiers(event: KeyboardEvent) {
+    chordHeld = isMacPlatform()
+      ? event.metaKey && !event.ctrlKey
+      : event.ctrlKey && !event.metaKey;
+    shiftHeld = event.shiftKey;
   }
 
   function onKeydown(event: KeyboardEvent) {
     if (isCommandChord(event) && event.key === "Enter") {
       event.preventDefault();
       event.stopPropagation();
-      submit();
+      if (event.shiftKey) sendOther();
+      else submit();
       return;
     }
     // Enter in a one-line field would submit the form, which is Send.
@@ -517,6 +557,15 @@
   {/if}
 {/snippet}
 
+<svelte:window
+  onkeydowncapture={trackModifiers}
+  onkeyupcapture={trackModifiers}
+  onblur={() => {
+    chordHeld = false;
+    shiftHeld = false;
+  }}
+/>
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: keys and drops for the whole composer -->
 <form
   bind:this={form}
@@ -531,6 +580,11 @@
     ) {
       lastFocus = target;
     }
+    focusWithin = true;
+  }}
+  onfocusout={(event) => {
+    const next = event.relatedTarget;
+    focusWithin = next instanceof Node && event.currentTarget.contains(next);
   }}
   onsubmit={(event) => {
     event.preventDefault();
@@ -952,11 +1006,13 @@
           <button
             type="submit"
             aria-label={encrypted && scheduled === null
-              ? "Send encrypted"
+              ? choices.primary.done
+                ? "Send encrypted & done"
+                : "Send encrypted"
               : undefined}
             title={encrypted
               ? "Every recipient has a key"
-              : chordTitle("Send", `${commandKey}↵`)}
+              : chordTitle(choices.primary.label, sendKeys)}
             aria-keyshortcuts={isMacPlatform() ? "Meta+Enter" : "Control+Enter"}
             class="h-10 max-sm:h-12 flex items-center gap-2 pl-5 pr-3 rounded-l-full bg-accent text-on-accent text-sm font-semibold hover:bg-accent-strong transition-colors"
           >
@@ -965,16 +1021,27 @@
             {/if}
             {scheduled !== null
               ? "Keep schedule"
-              : encrypted
+              : encrypted && !choices.primary.done
                 ? "Encrypted"
-                : "Send"}
+                : choices.primary.label}
+            {#if keyHints}
+              <kbd class="font-sans text-[13px] font-medium opacity-75"
+                >{sendKeys}</kbd
+              >
+            {/if}
           </button>
           <button
             type="button"
             aria-label={scheduled !== null
               ? "Change schedule"
-              : "Schedule send"}
-            title={scheduled !== null ? "Change schedule" : "Schedule send"}
+              : choices.other !== null
+                ? "More ways to send"
+                : "Schedule send"}
+            title={scheduled !== null
+              ? "Change schedule"
+              : choices.other !== null
+                ? `${choices.other.label} or schedule`
+                : "Schedule send"}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onclick={() => {
@@ -987,6 +1054,13 @@
           </button>
           {#if menuOpen}
             <SendMenu
+              other={scheduled === null ? choices.other : null}
+              otherKeys={keyHints && shiftHeld ? otherKeys : null}
+              onOther={sendOther}
+              markDone={scheduleDone}
+              onMarkDone={(on) => {
+                scheduleDoneChoice = on;
+              }}
               onPick={(pick) => {
                 menuOpen = false;
                 void hub.schedule(
@@ -996,18 +1070,31 @@
                   pick.source,
                   pick.keyId,
                   pick.typed,
+                  scheduleDone === true,
                 );
               }}
               onClose={() => {
                 menuOpen = false;
               }}
             />
+          {:else if keyHints &&
+            shiftHeld &&
+            scheduled === null &&
+            choices.other !== null}
+            <!-- the menu's other way to send, with its shortcut, where the menu would open. -->
+            <span
+              aria-hidden="true"
+              class="absolute left-0 bottom-full mb-2 h-8 px-3 flex items-center gap-3 rounded-full bg-surface-raised shadow-pop text-[13px] text-text whitespace-nowrap pointer-events-none"
+            >
+              {choices.other.label}
+              <kbd class="font-sans text-text-secondary">{otherKeys}</kbd>
+            </span>
           {/if}
         </div>
         {#if scheduled !== null}
           <button
             type="button"
-            onclick={send}
+            onclick={() => send(choices.primary.done)}
             class="h-9 mr-2 px-3 shrink-0 rounded-full border border-border text-sm font-medium hover:bg-surface-hover transition-colors"
           >
             Send now

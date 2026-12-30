@@ -188,6 +188,15 @@ fun SettingsScreen(
                 if (settings.vary.enabled) {
                     MaxShiftRow(settings.vary.maxMinutes, sending.account::setVarySendMaxMinutes)
                 }
+                SwitchRow(
+                    title = "Send marks the thread done",
+                    checked = settings.sendMarksDone,
+                    onChange = sending.account::setSendMarksDone,
+                    detail = "Sending a reply also marks its thread done, and the menu beside Send offers plain Send. Off, that menu offers Send & done.",
+                    icon = Icons.Outlined.Check,
+                    minHeight = 64.dp,
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
             SectionTitle("Look")
             Group {

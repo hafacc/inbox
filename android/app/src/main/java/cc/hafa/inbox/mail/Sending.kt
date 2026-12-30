@@ -132,6 +132,7 @@ private const val SEND_AS_MAX_AGE_MS = 24 * 60 * 60 * 1000L
 private const val NOTICE_MS = 5_000L
 private const val MAX_DRAFT_PAGES = 5
 // Said when a draft can't be opened offline.
+private const val THREAD_BACK = "The thread is back in your inbox."
 private const val OPENS_ONLINE = "This draft opens once you're back online."
 
 /** What the bar at the bottom says about sending. */
@@ -144,6 +145,8 @@ sealed interface SendNotice {
         val localId: String,
         /** when the undo window closes (epoch milliseconds) */
         val until: Long,
+        /** the thread "Send & done" marked done, which undo puts back */
+        val done: UndoEntry? = null,
     ) : SendNotice
 
     /** Scheduled for [sendAt]; undo cancels it. */
@@ -154,6 +157,8 @@ sealed interface SendNotice {
         val localId: String,
         /** when it sends (epoch milliseconds) */
         val sendAt: Long,
+        /** the thread scheduling marked done, which undo puts back */
+        val done: UndoEntry? = null,
     ) : SendNotice
 
     /** Gone. */
@@ -282,6 +287,12 @@ class Sending(
     /** Read mail again: a scheduled send's draft was saved, which Gmail's push (inbox only) doesn't announce. */
     var scheduledSaved: () -> Unit = {}
 
+    /** mark a reply's thread done as it sends, with no undo bar of its own; what puts it back, or null when nothing changed. */
+    var markDone: (threadId: String) -> UndoEntry? = { null }
+
+    /** put back a thread [markDone] marked done, as its send is undone (reopening it) or fails (leaving it closed). */
+    var undoDone: (entry: UndoEntry, reopen: Boolean) -> Unit = { _, _ -> }
+
     /** What the saved copy and this device know of drafts, to open one offline. */
     var offlineDrafts: suspend () -> OfflineDraftsInput? = { null }
 
@@ -339,6 +350,17 @@ class Sending(
     private val remoteHeads = MutableStateFlow<Map<String, Pair<String, List<Person>>>>(emptyMap())
     private val headsRequested = mutableSetOf<String>()
     private val failuresShown = mutableSetOf<String>()
+
+    // what puts back the thread a "Send & done" marked done, by outbox id, until the send goes or is
+    // undone; a send that fails puts the thread back.
+    private val sendDone = ConcurrentHashMap<String, UndoEntry>()
+
+    // puts back the thread a failed "Send & done" of [outboxId] marked done; what the failure's message adds then.
+    private fun putBackDone(outboxId: String?): String {
+        val entry = outboxId?.let(sendDone::remove) ?: return ""
+        undoDone(entry, false)
+        return " $THREAD_BACK"
+    }
     // Bcc copy docs written for each send, by send id, so undo finds them before the outbox listener does.
     private val copiesWritten = mutableMapOf<String, MutableMap<String, String>>()
     // Outbox docs of sends this device wrote this run that the outbox hasn't shown yet.
@@ -615,6 +637,7 @@ class Sending(
             when (doc.status) {
                 OutboxStatus.SENT -> {
                     if (doc.id == tracked) noticeState.value = SendNotice.Sent
+                    sendDone -= doc.id
                     val sendId = baseOutboxId(doc.id)
                     // An encrypted send's draft stays until its Bcc copies have gone too.
                     val local = localByOutbox.value[sendId]?.takeIf { sendFinished(docs, sendId) }
@@ -637,7 +660,8 @@ class Sending(
                 }
                 OutboxStatus.FAILED -> {
                     stopSending(doc.id)
-                    if (failuresShown.add(doc.id)) noticeState.value = SendNotice.Failed(failureText(doc.errorCode, doc.errorMessage))
+                    val back = putBackDone(doc.id)
+                    if (failuresShown.add(doc.id)) noticeState.value = SendNotice.Failed(failureText(doc.errorCode, doc.errorMessage) + back)
                 }
                 OutboxStatus.RETRYING -> if (doc.id == tracked && retriesShown.add(doc.id)) {
                     noticeState.value = SendNotice.Info(retryingText(doc.nextAttemptAt))
@@ -1259,11 +1283,14 @@ class Sending(
 
     /**
      * Send the composer's message at [sendAt] (now plus the undo delay for Send). The draft goes
-     * to Gmail first; the outbox doc follows once Gmail has given it an id.
+     * to Gmail first; the outbox doc follows once Gmail has given it an id. With [done] ("Send &
+     * done") a reply also marks its thread done, and undo puts the thread back.
      */
-    fun send(session: ComposeSession, sendAt: Long, chosenAt: Long?, undoable: Boolean) {
+    fun send(session: ComposeSession, sendAt: Long, chosenAt: Long?, undoable: Boolean, done: Boolean = false) {
         if (session.missingFiles.isNotEmpty()) return
         takeDown(session)
+        val threadId = session.threadId
+        val doneEntry = if (done && session.kind != ComposeKind.NEW && threadId != null) markDone(threadId) else null
         val existing = session.outboxId?.let { id -> outbox.docs.value.firstOrNull { it.id == id } }
         val reuse = existing != null && existing.status in setOf(OutboxStatus.WAITING, OutboxStatus.FAILED, OutboxStatus.BLOCKED)
         val outboxId = if (reuse) existing.id else OutboxStore.newId()
@@ -1271,11 +1298,12 @@ class Sending(
         // A doc used again may fail again, and that is said again.
         failuresShown -= outboxId
         retriesShown -= outboxId
+        if (doneEntry != null && undoable) sendDone[outboxId] = doneEntry else sendDone -= outboxId
         val content = session.content().copy(outboxId = outboxId)
         noticeState.value = if (undoable) {
-            SendNotice.Sending(outboxId, content.localId, sendAt)
+            SendNotice.Sending(outboxId, content.localId, sendAt, doneEntry)
         } else {
-            SendNotice.Scheduled(outboxId, content.localId, sendAt)
+            SendNotice.Scheduled(outboxId, content.localId, sendAt, doneEntry)
         }
         if (undoable) sendingLocal += content.localId else sendingLocal -= content.localId
         // Untouched since it opened from Gmail, its Gmail draft already holds it, unless a save is
@@ -1336,11 +1364,13 @@ class Sending(
         return senders.value.firstOrNull { addressKey(it.email) in reached } ?: defaultFrom()
     }
 
-    /** Take back a send: cancel its outbox doc (or the write still waiting) and reopen the draft. */
-    fun undoSend(outboxId: String, localId: String) {
+    /** take back a send: cancel its outbox doc (or the write still waiting), put back the thread it marked [done], and reopen the draft. */
+    fun undoSend(outboxId: String, localId: String, done: UndoEntry? = null) {
         sendingLocal -= localId
         pressed.remove(localId)
         noticeState.value = null
+        sendDone -= outboxId
+        done?.let { undoDone(it, true) }
         scope.launch {
             // Saved again whole, so an encrypted send's main draft gets its Bcc list back.
             withdrawHeld(localId, outboxId) { it?.copy(pendingSend = null, dirty = true, content = it.content.copy(outboxId = null)) }
@@ -1549,12 +1579,13 @@ class Sending(
                     )
                 }
                 sendingLocal -= localId
+                val back = putBackDone(draft.pendingSend?.outboxId)
                 noticeState.value = SendNotice.Failed(
                     when {
                         problem == null -> "Gmail didn't take the draft: ${error.message}"
                         draft.pendingSend != null -> "Not sent. $problem"
                         else -> "Couldn't save the draft to Gmail. $problem"
-                    },
+                    } + back,
                 )
                 // Put away on Send; brought back to fix.
                 if (problem != null && draft.pendingSend != null && composerState.value == null) openLocal(localId)
@@ -1780,7 +1811,7 @@ class Sending(
         }
         sendingLocal -= draft.content.localId
         refreshLocal()
-        noticeState.value = SendNotice.Failed("Not sent: encrypted mail is locked on this device.")
+        noticeState.value = SendNotice.Failed("Not sent: encrypted mail is locked on this device." + putBackDone(pending.outboxId))
     }
 
     /**

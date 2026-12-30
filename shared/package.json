@@ -8,6 +8,7 @@
     "./snooze-suggest": "./src/snooze-suggest.ts",
     "./snooze-stats-wire": "./src/snooze-stats-wire.ts",
     "./send-suggest": "./src/send-suggest.ts",
+    "./send-done": "./src/send-done.ts",
     "./themes": "./src/themes.ts",
     "./dark-mail": "./src/dark-mail.ts",
     "./label-prefs": "./src/label-prefs.ts",

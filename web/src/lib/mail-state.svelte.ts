@@ -3737,20 +3737,52 @@ export class MailState {
     this.#act(this.#fromFor(ids), () => {
       const items = this.#undoItemsAssuming(ids, assumed);
       if (items.length === 0) return;
-      this.#closeIfOpen(ids);
-      this.#changeAll(
-        items.map((item) => ({
-          threadId: item.id,
-          add: [],
-          remove: [LABEL.inbox],
-        })),
-      );
-      this.#setSnoozes(
-        items.filter((item) => item.snooze).map((item) => [item.id, null]),
-      );
+      this.#archive(ids, items);
       this.#setUndo({ kind: "done", items });
     });
   };
+
+  /**
+   * mark done the thread a reply was sent in ("Send & done"), with no undo pill of its own: the
+   * send's undo puts it back through {@link undoDone}. Returns what that needs, or null when the
+   * thread isn't in the inbox (nothing to mark done).
+   */
+  doneWithSend = (threadId: string): UndoEntry | null => {
+    const id = this.rowOf(threadId);
+    if (this.inboxActionOf(id) !== "done") return null;
+    let entry: UndoEntry | null = null;
+    this.#act(this.#fromFor([id]), () => {
+      const items = this.#undoItems(id);
+      if (items.length === 0) return;
+      this.#archive([id], items);
+      entry = { kind: "done", items };
+    });
+    return entry;
+  };
+
+  /** put back threads {@link doneWithSend} marked done, as the send they went with is undone. */
+  undoDone = (entry: UndoEntry): void => {
+    this.dispatch({
+      type: "restore",
+      keys: [...new Set(entry.items.map((item) => threadRowKey(item.row)))],
+    });
+    this.#restore(entry);
+  };
+
+  // out of Gmail's inbox, with their snoozes dropped: rows `ids`, threads `items`.
+  #archive(ids: readonly string[], items: readonly UndoItem[]): void {
+    this.#closeIfOpen(ids);
+    this.#changeAll(
+      items.map((item) => ({
+        threadId: item.id,
+        add: [],
+        remove: [LABEL.inbox],
+      })),
+    );
+    this.#setSnoozes(
+      items.filter((item) => item.snooze).map((item) => [item.id, null]),
+    );
+  }
 
   /** Move to inbox: put threads that are neither in the inbox nor snoozed back in it, undoable like Done. */
   moveToInbox = (ids: readonly string[]): void => {
@@ -5284,6 +5316,12 @@ export class MailState {
     const entry = this.lastUndo;
     if (!entry) return;
     this.dispatch({ type: "undo" });
+    this.#restore(entry);
+    this.#clearUndo();
+  };
+
+  // put back what `entry`'s action changed: its todos, its threads' labels and their snoozes.
+  #restore(entry: UndoEntry): void {
     if (entry.todos) this.todos.restore(entry.todos);
     const changes: NewLabelChange[] = [];
     const snoozes: [string, SnoozeDoc | null][] = [];
@@ -5305,8 +5343,7 @@ export class MailState {
     this.#setSnoozes(snoozes);
     this.#changeAll(changes);
     if (entry.statsUndo) this.#stats.undo(entry.statsUndo);
-    this.#clearUndo();
-  };
+  }
 
   /** "Done all" on a section: its unpinned threads and todos, as one undo. */
   doneSection = (key: string): void => {

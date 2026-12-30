@@ -67,6 +67,8 @@ data class AccountSettings(
     val showTodos: Boolean = true,
     /** whether mail landing in a bundle sends no notification (`settings.quietBundles`, off unless true) */
     val quietBundles: Boolean = false,
+    /** whether Send on a reply also marks its thread done (`settings.sendMarksDone`, off unless true) */
+    val sendMarksDone: Boolean = false,
     /** whether the account doc has been read at least once */
     val loaded: Boolean = false,
 )
@@ -125,6 +127,7 @@ class AccountStore(private val firestore: FirebaseFirestore, private val uid: St
             theme = ThemePalette.themeIdFrom(settings?.get("theme")),
             showTodos = settings?.get("showTodos") != false,
             quietBundles = settings?.get("quietBundles") == true,
+            sendMarksDone = settings?.get("sendMarksDone") == true,
             loaded = true,
         )
         firstReadState.value = true
@@ -177,6 +180,12 @@ class AccountStore(private val firestore: FirebaseFirestore, private val uid: St
     fun setQuietBundles(on: Boolean) {
         state.value = state.value.copy(quietBundles = on)
         writeSetting("quietBundles", on)
+    }
+
+    /** make Send on a reply also mark its thread done (or not), for every device. */
+    fun setSendMarksDone(on: Boolean) {
+        state.value = state.value.copy(sendMarksDone = on)
+        writeSetting("sendMarksDone", on)
     }
 
     /** Save how remote images are shown. */

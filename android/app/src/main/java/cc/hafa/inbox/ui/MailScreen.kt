@@ -832,8 +832,8 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                             SendBar(
                                 notice = current,
                                 onUndo = when (current) {
-                                    is SendNotice.Sending -> ({ sending.undoSend(current.outboxId, current.localId) })
-                                    is SendNotice.Scheduled -> ({ sending.undoSend(current.outboxId, current.localId) })
+                                    is SendNotice.Sending -> ({ sending.undoSend(current.outboxId, current.localId, current.done) })
+                                    is SendNotice.Scheduled -> ({ sending.undoSend(current.outboxId, current.localId, current.done) })
                                     is SendNotice.Discarded -> ({ sending.undoDiscard(current.localId) })
                                     is SendNotice.Sent, is SendNotice.Failed, is SendNotice.Saved, is SendNotice.Info -> null
                                 },
