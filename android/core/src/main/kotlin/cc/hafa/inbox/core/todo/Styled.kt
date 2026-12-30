@@ -102,16 +102,41 @@ fun styledTree(text: String): List<StyledNode> {
     return build(text.length, 0)
 }
 
-/** A todo's text as a one-line summary shows it: its style markers dropped, its tags and web addresses kept whole. */
-fun styledPlain(text: String): String {
-    fun flatten(nodes: List<StyledNode>): String = nodes.joinToString("") { node ->
-        when (node) {
-            is StyledNode.Span -> flatten(node.children)
-            is StyledNode.Marker -> ""
-            is StyledNode.Text -> node.text
-            is StyledNode.Tag -> node.text
-            is StyledNode.Link -> node.text
+/** a piece of a todo's one-line summary: plain [text], or a `#tag` drawn as a chip ([tag]). */
+data class PlainPiece(
+    /** the piece's text */
+    val text: String,
+    /** whether it is a `#tag` */
+    val tag: Boolean = false,
+)
+
+/**
+ * a todo's text as a one-line summary shows it, in pieces: its style markers dropped, its web
+ * addresses kept as text, its tags their own pieces, neighboring text joined, and the whole trimmed.
+ * Web's `plainPieces` is the same.
+ */
+fun plainPieces(text: String): List<PlainPiece> {
+    val pieces = mutableListOf<PlainPiece>()
+    fun add(piece: String, tag: Boolean) {
+        val last = pieces.lastOrNull()
+        if (!tag && last != null && !last.tag) pieces[pieces.lastIndex] = PlainPiece(last.text + piece) else pieces += PlainPiece(piece, tag)
+    }
+    fun walk(nodes: List<StyledNode>) {
+        for (node in nodes) {
+            when (node) {
+                is StyledNode.Span -> walk(node.children)
+                is StyledNode.Marker -> Unit
+                is StyledNode.Tag -> add(node.text, tag = true)
+                is StyledNode.Text -> add(node.text, tag = false)
+                is StyledNode.Link -> add(node.text, tag = false)
+            }
         }
     }
-    return flatten(styledTree(text)).trim()
+    walk(styledTree(text))
+    pieces.firstOrNull()?.takeIf { !it.tag }?.let { pieces[0] = it.copy(text = it.text.trimStart()) }
+    pieces.lastOrNull()?.takeIf { !it.tag }?.let { pieces[pieces.lastIndex] = it.copy(text = it.text.trimEnd()) }
+    return pieces.filter { it.text.isNotEmpty() }
 }
+
+/** A todo's text as a one-line summary shows it: its style markers dropped, its tags and web addresses kept whole. */
+fun styledPlain(text: String): String = plainPieces(text).joinToString("") { it.text }

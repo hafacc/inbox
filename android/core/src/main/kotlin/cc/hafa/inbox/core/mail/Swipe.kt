@@ -117,17 +117,14 @@ enum class BundleSwipeAction {
 }
 
 /**
- * What a swipe toward [side] on a bundle's row does, or null where it doesn't move.
+ * what a swipe toward [side] on a bundle's row does.
  *
- * Only a closed bundle swipes, as a thread's row does: rightward snoozes every thread in it,
- * leftward marks them all done (its Done all). An [open] bundle's header doesn't swipe. While rows
- * are selected it acts on this bundle alone, as a thread's swipe does.
+ * A closed bundle's row and an open bundle's header swipe alike, as a thread's row does: rightward
+ * snoozes every thread and todo in it, leftward marks them all done (its Done all). While rows are
+ * selected it acts on this bundle alone, as a thread's swipe does.
  */
-fun bundleSwipeAction(side: SwipeSide, open: Boolean): BundleSwipeAction? = when {
-    open -> null
-    side == SwipeSide.START -> BundleSwipeAction.SNOOZE
-    else -> BundleSwipeAction.DONE
-}
+fun bundleSwipeAction(side: SwipeSide): BundleSwipeAction =
+    if (side == SwipeSide.START) BundleSwipeAction.SNOOZE else BundleSwipeAction.DONE
 
 /** The name shown under a swiped bundle: its [action] with how many [threads] it acts on, as "Done · 14" or "Snooze · 10+". */
 fun bundleSwipeLabel(action: BundleSwipeAction, threads: String): String =

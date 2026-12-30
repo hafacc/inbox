@@ -2,6 +2,8 @@ package cc.hafa.inbox.core.mail
 
 import cc.hafa.inbox.core.gmail.GmailHistoryRecord
 import cc.hafa.inbox.core.search.labelQueryValue
+import cc.hafa.inbox.core.todo.PlainPiece
+import cc.hafa.inbox.core.todo.plainPieces
 
 /** Threads a bundle's own inbox list asks Gmail for up front. */
 const val BUNDLE_FIRST_PAGE = 10
@@ -150,13 +152,28 @@ fun bundledOnWake(labelIds: List<String>, pinned: Boolean, bundleLabelIds: Colle
 /** How many subjects and todo texts a closed bundle row's line names. */
 const val BUNDLE_LINE_ITEMS = 3
 
+/** an email's subject, or a todo's text (style markers and all) when [todo], as a closed bundle row's line names it. */
+data class BundleLineItem(
+    /** the subject or the todo's text */
+    val text: String,
+    /** whether it is a todo's text */
+    val todo: Boolean,
+)
+
 /**
- * A closed bundle row's line after its senders: [texts] (its emails' subjects and its todos' plain
- * texts, in the bundle's order) trimmed, blank and repeated ones left out, the first
- * [BUNDLE_LINE_ITEMS] joined by " · ". Web's `bundleLine` is the same.
+ * a closed bundle row's line after its senders, as the pieces of each name it shows (drawn joined
+ * by " · "): [items] (its emails' subjects and its todos' texts, in the bundle's order) trimmed, a
+ * todo's as its one-line summary with its tags as their own pieces ([plainPieces]), blank and
+ * repeated ones (the same shown text) left out, the first [BUNDLE_LINE_ITEMS]. Web's `bundleLine`
+ * is the same.
  */
-fun bundleLine(texts: List<String>): String =
-    texts.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(BUNDLE_LINE_ITEMS).joinToString(" · ")
+fun bundleLine(items: List<BundleLineItem>): List<List<PlainPiece>> =
+    items.asSequence()
+        .map { item -> if (item.todo) plainPieces(item.text) else listOf(PlainPiece(item.text.trim())) }
+        .filter { pieces -> pieces.joinToString("") { it.text }.isNotEmpty() }
+        .distinctBy { pieces -> pieces.joinToString("") { it.text } }
+        .take(BUNDLE_LINE_ITEMS)
+        .toList()
 
 /** A loaded thread of a bundle, as Done all and a bundle's swipe see it. */
 data class SweptThread(

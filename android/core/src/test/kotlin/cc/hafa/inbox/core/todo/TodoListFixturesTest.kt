@@ -101,6 +101,11 @@ class TodoListFixturesTest {
         for (case in cases("plain")) {
             val text = case["in"] as String
             assertEquals(text, case["out"], styledPlain(text))
+            val pieces = (case["pieces"] as List<*>).map {
+                val piece = it as Map<*, *>
+                PlainPiece(piece["text"] as String, tag = piece["kind"] == "tag")
+            }
+            assertEquals(text, pieces, plainPieces(text))
         }
     }
 }

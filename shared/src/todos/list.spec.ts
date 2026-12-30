@@ -7,7 +7,13 @@ import {
   planMove,
   rankBySearch,
 } from "./list";
-import { type StyledNode, styledPlain, styledTree } from "./styled";
+import {
+  type PlainPiece,
+  plainPieces,
+  type StyledNode,
+  styledPlain,
+  styledTree,
+} from "./styled";
 import { sortForFilter, type Todo } from "./todo";
 
 type Partial = Readonly<Record<string, unknown>>;
@@ -49,7 +55,7 @@ const fixtures = JSON.parse(
   }[];
   search: { name: string; todos: Partial[]; query: string; ids: string[] }[];
   styled: { in: string; tree: StyledNode[] }[];
-  plain: { in: string; out: string }[];
+  plain: { in: string; out: string; pieces: PlainPiece[] }[];
 };
 
 function todo(fields: Partial): Todo {
@@ -133,6 +139,7 @@ describe("styledPlain", () => {
   for (const fixture of fixtures.plain) {
     test(JSON.stringify(fixture.in), () => {
       expect(styledPlain(fixture.in)).toBe(fixture.out);
+      expect(plainPieces(fixture.in)).toEqual(fixture.pieces);
     });
   }
 });

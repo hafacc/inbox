@@ -1,4 +1,5 @@
 import { labelQueryValue } from "./search";
+import { type PlainPiece, plainPieces } from "./todos/styled";
 
 export {
   arrivalBundleLabels,
@@ -185,19 +186,33 @@ export function bundleCounts(
 /** How many subjects and todo texts a closed bundle row's line names. */
 export const BUNDLE_LINE_ITEMS = 3;
 
+/** an email's subject or a todo's text (style markers and all), as a closed bundle row's line names it. */
+export type BundleLineItem =
+  | { kind: "subject"; text: string }
+  | { kind: "todo"; text: string };
+
 /**
- * A closed bundle row's line after its senders: `texts` (its emails' subjects and its todos' plain
- * texts, in the bundle's order) trimmed, blank and repeated ones left out, the first
- * {@link BUNDLE_LINE_ITEMS} joined by " · ".
+ * a closed bundle row's line after its senders, as the pieces of each name it shows (drawn joined
+ * by " · "): `items` (its emails' subjects and its todos' texts, in the bundle's order) trimmed, a
+ * todo's as its one-line summary with its tags as their own pieces ({@link plainPieces}), blank
+ * and repeated ones (the same shown text) left out, the first {@link BUNDLE_LINE_ITEMS}.
  */
-export function bundleLine(texts: readonly string[]): string {
-  const kept: string[] = [];
-  for (const text of texts) {
-    const trimmed = text.trim();
-    if (trimmed !== "" && !kept.includes(trimmed)) kept.push(trimmed);
+export function bundleLine(items: readonly BundleLineItem[]): PlainPiece[][] {
+  const kept: PlainPiece[][] = [];
+  const shown: string[] = [];
+  for (const item of items) {
+    const pieces =
+      item.kind === "todo"
+        ? plainPieces(item.text)
+        : [{ kind: "text" as const, text: item.text.trim() }];
+    const text = pieces.map((piece) => piece.text).join("");
+    if (text !== "" && !shown.includes(text)) {
+      shown.push(text);
+      kept.push(pieces);
+    }
     if (kept.length === BUNDLE_LINE_ITEMS) break;
   }
-  return kept.join(" · ");
+  return kept;
 }
 
 /** A loaded thread of a bundle, as Done all and a bundle's swipe see it. */

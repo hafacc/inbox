@@ -1,5 +1,5 @@
 {
-  "_doc": "Row swipes (shared/src/swipe.ts, Android :core Swipe.kt). `threads`: threadSwipeAction for each side of `row` {status, inInbox, spamOrTrash, inSnoozedView}; `expect` {start (rightward), end (leftward)} is the action or null where that direction doesn't move. A pin doesn't change a swipe. `todos`: todoSwipeAction for each side of `row` {done, snoozed}, by the todo's own state wherever it is listed (search lists every state); a pin doesn't change it. Neither looks at a selection: while rows are selected, a swipe acts on its own row only. `commit`: committedSide(dx, width, velocity), velocity in dp (CSS px) per second, rightward positive. `progress`: swipeProgress(dx, width). `bundles`: bundleSwipeAction for each side of a bundle's row that is `open` or closed, and bundleSwipeLabel for each action with `threads`, its thread count as bundleCounts writes it.",
+  "_doc": "Row swipes (shared/src/swipe.ts, Android :core Swipe.kt). `threads`: threadSwipeAction for each side of `row` {status, inInbox, spamOrTrash, inSnoozedView}; `expect` {start (rightward), end (leftward)} is the action or null where that direction doesn't move. A pin doesn't change a swipe. `todos`: todoSwipeAction for each side of `row` {done, snoozed}, by the todo's own state wherever it is listed (search lists every state); a pin doesn't change it. Neither looks at a selection: while rows are selected, a swipe acts on its own row only. `commit`: committedSide(dx, width, velocity), velocity in dp (CSS px) per second, rightward positive. `progress`: swipeProgress(dx, width). `bundles`: bundleSwipeAction for each side of a bundle's row (closed, or the open bundle's header, alike), and bundleSwipeLabel for each action with `threads`, its thread count as bundleCounts writes it.",
   "threads": [
     {
       "name": "inbox thread",
@@ -94,25 +94,16 @@
   ],
   "bundles": [
     {
-      "name": "closed bundle",
-      "open": false,
+      "name": "a bundle of 14, closed or open",
       "threads": "14",
       "expect": { "start": "snooze", "end": "done" },
       "labels": { "snooze": "Snooze · 14", "done": "Done · 14" }
     },
     {
-      "name": "closed bundle Gmail has more of",
-      "open": false,
+      "name": "a bundle Gmail has more of",
       "threads": "10+",
       "expect": { "start": "snooze", "end": "done" },
       "labels": { "snooze": "Snooze · 10+", "done": "Done · 10+" }
-    },
-    {
-      "name": "open bundle's header doesn't swipe",
-      "open": true,
-      "threads": "3",
-      "expect": { "start": null, "end": null },
-      "labels": { "snooze": "Snooze · 3", "done": "Done · 3" }
     }
   ]
 }

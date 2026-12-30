@@ -576,8 +576,8 @@ except where the list says.
   (`bundleUnpinsAll` in `shared/src/bundles.ts`, `unpinAll` in the bundle fixtures). The bundle's swipes stay Done all and Snooze all. Sliding,
   letting go, taps and Back work as on a todo's; TalkBack's long press on the row opens it on the
   label's mark for taps, and the row's actions for TalkBack and screen readers are Done all, Snooze
-  all, Pin all and Delete all; on an open bundle's header, which doesn't swipe and shows its own
-  Done all, Pin all and Delete all.
+  all, Pin all and Delete all, on an open bundle's header too (the web's screen readers find its
+  Done all among its buttons).
 - **Hold menu.** Holding a todo for 450 ms, on its select dot or anywhere else on the row, opens a
   third of a disc (120°) centered where the finger is, cut into equal wedges, with a pill above naming the todo: Pin
   (Unpin when pinned; on a done todo too, as on an archived email) and Delete, with the usual undo,
@@ -621,9 +621,10 @@ except where the list says.
 - A closed bundle's row swipes as a thread's does, on every thread and todo in it: leftward is its
   Done all (below), rightward opens the snooze menu (sheet) for the bundle and the time picked
   applies to every thread and todo in it, each with one undo; the strip under it names the move with
-  the count its row shows ("Done · 14", "Snooze · 10+"). An open bundle's header doesn't swipe (a tap closes it). With
+  the count its row shows ("Done · 14", "Snooze · 10+"). An open bundle's header swipes the same, held at the top
+  with what its swipe uncovers when it sticks there (a tap closes it). With
   rows selected it acts on that bundle alone. TalkBack (and screen readers on the web) offer the same
-  as Done all and Snooze all on the closed row, and Snooze's key (b) on a focused bundle opens its
+  as Done all and Snooze all on the closed row and the open header, and Snooze's key (b) on a focused bundle opens its
   menu as Done's (e) acts (`bundleSwipeAction` in `shared/src/swipe.ts`, `bundles` in the swipe
   fixtures; `bundleSweepIds` in `shared/src/bundles.ts`, `sweep` in the bundle fixtures).
 - On the web with a pointer that hovers, a closed bundle's row shows Pin all, Snooze all (its menu
@@ -776,8 +777,9 @@ code), `repeat-fixtures.json` and `position-fixtures.json` (latr's).
   says `#l` may join L's bundle, or M's, whichever has more), its todo inside its row there; a
   pinned one stays in Pinned. A closed bundle's row lists, after its senders, the first three
   subjects and todo texts in the bundle's own order, newest first, todos among the emails by their
-  time, a blank one left out and a repeated one named once (`bundleLine`, the `line` cases of
-  `bundle-fixtures.json`). Bundles are only the inbox's: the Todos view,
+  time, a blank one left out and a repeated one named once, a todo's tags kept as chips in the
+  line's muted color (`bundleLine` and `plainPieces`, the `line` cases of `bundle-fixtures.json`
+  and the `plain` ones of `todo-list-fixtures.json`). Bundles are only the inbox's: the Todos view,
   Snoozed and Done list a todo as before. Nothing more is stored (`inboxSections` in
   `shared/src/list-model.ts`, the `todos` of `label-group-fixtures.json`). `-label:` leaves such todos out, and `label:` with
   any other mail operator lists no todos, as before. A tag names a label when their keys agree

@@ -82,17 +82,38 @@ export function styledTree(text: string): StyledNode[] {
   return build(text.length, 0);
 }
 
+/** a piece of a todo's one-line summary: plain text, or a `#tag` drawn as a chip. */
+export type PlainPiece = { kind: "text" | "tag"; text: string };
+
+/**
+ * a todo's text as a one-line summary shows it, in pieces: its style markers dropped, its web
+ * addresses kept as text, its tags their own pieces, neighboring text joined, and the whole trimmed.
+ */
+export function plainPieces(text: string): PlainPiece[] {
+  const pieces: PlainPiece[] = [];
+  const add = (kind: PlainPiece["kind"], piece: string) => {
+    const last = pieces.at(-1);
+    if (kind === "text" && last?.kind === "text") last.text += piece;
+    else pieces.push({ kind, text: piece });
+  };
+  const walk = (nodes: readonly StyledNode[]) => {
+    for (const node of nodes) {
+      if (node.kind === "span") walk(node.children);
+      else if (node.kind === "tag") add("tag", node.text);
+      else if (node.kind !== "marker") add("text", node.text);
+    }
+  };
+  walk(styledTree(text));
+  const first = pieces[0];
+  if (first?.kind === "text") first.text = first.text.trimStart();
+  const last = pieces.at(-1);
+  if (last?.kind === "text") last.text = last.text.trimEnd();
+  return pieces.filter((piece) => piece.text !== "");
+}
+
 /** A todo's text as a one-line summary shows it: its style markers dropped, its tags and web addresses kept whole. */
 export function styledPlain(text: string): string {
-  const flatten = (nodes: readonly StyledNode[]): string =>
-    nodes
-      .map((node) =>
-        node.kind === "span"
-          ? flatten(node.children)
-          : node.kind === "marker"
-            ? ""
-            : node.text,
-      )
-      .join("");
-  return flatten(styledTree(text)).trim();
+  return plainPieces(text)
+    .map((piece) => piece.text)
+    .join("");
 }

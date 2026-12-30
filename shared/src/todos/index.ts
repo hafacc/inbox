@@ -67,7 +67,13 @@ export {
   readRepeat,
   repeatText,
 } from "./repeat";
-export { type StyledNode, styledPlain, styledTree } from "./styled";
+export {
+  type PlainPiece,
+  plainPieces,
+  type StyledNode,
+  styledPlain,
+  styledTree,
+} from "./styled";
 export {
   completeTag,
   countTags,
