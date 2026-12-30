@@ -229,7 +229,9 @@ fun messageCsp(showImages: Boolean): String {
 /**
  * The document a sanitized message body is shown in: CSP, base styles, and the colors from
  * [ThemePalette.emailStyle] for the theme shown, as on web. In dark mode the body should first go
- * through [darkenMessageHtml]. With [codeBackground], inline code the mail doesn't style itself is a
+ * through [darkenMessageHtml]. Its viewport sets no initial scale, so a view in overview mode opens
+ * mail still wider than it (after [fitWideLayouts]) scaled down to fit, and the rest at full size.
+ * With [codeBackground], inline code the mail doesn't style itself is a
  * monospace chip on that color, as in the composer. Mail with a background of its own gets room above
  * and below inside its box and none at the sides, as web gives it on a phone.
  */
@@ -248,7 +250,7 @@ fun messageDocument(
             "html[data-plain] :not(pre)>code{background-color:$it!important}"
     }.orEmpty()
     return "<!doctype html><html${if (plain) " data-plain" else ""}><head><meta charset=\"utf-8\">" +
-        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+        "<meta name=\"viewport\" content=\"width=device-width\">" +
         "<meta http-equiv=\"Content-Security-Policy\" content=\"${messageCsp(showImages)}\">" +
         "<style>$hideBlocked" +
         "html,body{margin:0;padding:0;" +

@@ -693,7 +693,9 @@ except where the list says.
   if wider) is left to the system's Back. A sideways drag on content that scrolls sideways (a wide
   table, code, a large image) only scrolls it. Two fingers pinch-zoom an email's body: the web
   zooms the page, as the browser does; Android zooms that body alone (its images and tables with
-  it), from the size it opens at, and a double tap on it puts it back. While zoomed, a sideways
+  it), from the size it opens at, and a double tap on it puts it back. On Android a one-finger drag
+  on a body locks to the way it starts: mostly sideways on content wider than the view, it pans the
+  body until the finger lifts and the thread doesn't scroll; mostly up or down, it scrolls the thread. While zoomed, a sideways
   drag on it pans it and never moves to another thread (web: anywhere on the zoomed page), and a
   pinch never scrolls the list, pulls the thread closed or turns a page. There are no next and previous buttons; on a wide
   web screen j and k do it.
@@ -1439,6 +1441,14 @@ rule.
   view runs no script, so it reads the widths the HTML states (`width` attributes, inline `width` and
   `min-width` in px, a table's first row of fixed cells) against the view's width before showing it
   (`fitWideLayouts`). Widths set only in a `<style>` sheet aren't seen on Android.
+- Mail still wider than the view after that (widths only a style sheet sets, a wide image in a fixed
+  cell, a wide `pre` block) opens scaled down to fit the view's width, as Gmail's app and a phone
+  browser open a wide page, and a pinch zooms it back in; mail that fits opens at full size. Android
+  leaves the scale to its web view (`width=device-width` and no initial scale in the viewport, the
+  wide viewport and overview mode on, so mail that fits lays out 1:1 at the view's width); the web does
+  it on a phone only, with CSS `zoom` on the frame's body (`fitScale`), fitted again whenever the mail
+  or the frame changes size (a late image or font, a turn of the phone), and lets wider screens
+  scroll the mail sideways.
 
 - Remote images are blocked until shown: per message ("Show images"), per sender ("Always show from
   this sender") or for all mail (a setting; `settings.images`, `settings.imageSenders`). Until then

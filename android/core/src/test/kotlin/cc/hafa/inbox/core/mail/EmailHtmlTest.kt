@@ -20,6 +20,13 @@ class EmailHtmlTest {
     }
 
     @Test
+    fun `the view sets no initial scale, so wide mail can open fitted`() {
+        val document = messageDocument("<p>Hi</p>", false)
+        assertTrue(document.contains("<meta name=\"viewport\" content=\"width=device-width\">"))
+        assertFalse(document.contains("initial-scale"))
+    }
+
+    @Test
     fun `styles inline code as a chip only when given its color`() {
         assertFalse(messageDocument("<code>x</code>", false).contains(">code{"))
         val document = messageDocument("<code>x</code>", false, plain = true, codeBackground = "#f3f0ea")
