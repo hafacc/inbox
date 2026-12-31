@@ -131,6 +131,35 @@ export function fromAddress(
   return /^[^@\s]+@[^@\s]+$/.test(address) ? address : undefined;
 }
 
+/**
+ * The message with its `From` address replaced by `address` (a plain address), the name and the
+ * rest of the message kept byte for byte. The message must have one `From` holding one mailbox.
+ */
+export function withFromAddress(message: Buffer, address: string): Buffer {
+  const { headers, body, newline } = splitMessage(message);
+  const current = fromAddress(headers);
+  const field = headers.find((header) => /^from$/i.test(header.name));
+  if (current === undefined || field === undefined) {
+    throw new Error("message has no single From address");
+  }
+  // An address is never encoded or folded inside, so its last appearance in the field is the
+  // mailbox (a name holding the same text comes before it).
+  const at = field.text.toLowerCase().lastIndexOf(current);
+  field.text =
+    at < 0
+      ? `From: ${address}`
+      : field.text.slice(0, at) +
+        address +
+        field.text.slice(at + current.length);
+  return Buffer.concat([
+    Buffer.from(
+      headers.map((header) => header.text).join(newline) + newline + newline,
+      "latin1",
+    ),
+    body,
+  ]);
+}
+
 /** Whether text holds an ASCII control character other than tab. */
 function hasControl(text: string): boolean {
   for (const character of text) {
@@ -154,13 +183,13 @@ export function headerProblem(
 ): string | null {
   for (const { name, value } of headers) {
     if (hasControl(name) || hasControl(value)) {
-      return `The draft's ${name.trim() || "header"} line holds a hidden control character, so it can't be sent safely.`;
+      return `The draft's ${name.trim() || "header"} line holds a hidden control character, so it can't be sent safely. Edit it, then send again.`;
     }
     if (
       /^(in-reply-to|references)$/i.test(name) &&
       !MESSAGE_ID_LIST.test(value)
     ) {
-      return `The draft's ${name} line holds something other than message ids, so it can't be sent safely.`;
+      return `The draft's ${name} line holds something other than message ids, so it can't be sent safely. Edit it, then send again.`;
     }
   }
   for (const field of ["To", "Cc", "Bcc"]) {
@@ -168,7 +197,7 @@ export function headerProblem(
       (header) => header.name.toLowerCase() === field.toLowerCase(),
     );
     if (lines.length > 1) {
-      return `The draft has more than one ${field} line, so it can't be sent safely.`;
+      return `The draft has more than one ${field} line, so it can't be sent safely. Edit it, then send again.`;
     }
   }
   return null;
@@ -260,9 +289,9 @@ export function newMessageId(domain: string): string {
 
 /**
  * Get a draft ready for SMTP: `Date` replaced by the send time, `Message-ID` kept or else set to
- * `fallbackMessageId`, `Bcc` removed from what goes out but kept in the Sent copy, and the envelope
- * taken from `From` and every `To`, `Cc` and `Bcc` address. `outgoingHeaders` (ASCII, unfolded) go
- * at the top of what goes out only, never into the Sent copy.
+ * `fallbackMessageId`, `X-Inbox-From` dropped, `Bcc` removed from what goes out but kept in the
+ * Sent copy, and the envelope taken from `From` and every `To`, `Cc` and `Bcc` address.
+ * `outgoingHeaders` (ASCII, unfolded) go at the top of what goes out only, never into the Sent copy.
  */
 export function prepareForSmtp(
   message: Buffer,
@@ -274,8 +303,9 @@ export function prepareForSmtp(
   const from = fromAddress(headers);
   if (from === undefined) throw new Error("message has no From address");
   const messageId = headerValue(headers, "Message-ID") ?? fallbackMessageId;
+  // `X-Inbox-From` only tells the apps which address a draft was written from.
   const kept = headers.filter(
-    (header) => !/^(date|message-id)$/i.test(header.name),
+    (header) => !/^(date|message-id|x-inbox-from)$/i.test(header.name),
   );
   const lead = [
     `Date: ${rfc5322Date(sentAt)}`,
@@ -294,8 +324,11 @@ export function prepareForSmtp(
       body,
     ]);
   return {
+    // `X-Inbox-Unencrypted` tells only the sender's own copy why it went as is.
     outgoing: assemble(
-      kept.filter((header) => !/^bcc$/i.test(header.name)),
+      kept.filter(
+        (header) => !/^(bcc|x-inbox-unencrypted)$/i.test(header.name),
+      ),
       outgoingHeaders.map(
         ([name, value]) => `${oneLine(name)}: ${oneLine(value)}`,
       ),

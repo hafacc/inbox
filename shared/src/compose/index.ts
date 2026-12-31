@@ -9,6 +9,7 @@ export {
   isPlainAddress,
   type Mailbox,
 } from "./address";
+export { DRAFT_FROM_HEADER, draftFrom, withDraftFrom } from "./draft-from";
 export {
   base64,
   base64Lines,

@@ -30,6 +30,7 @@ import {
   ownAddressProblem,
   prepareForSmtp,
   splitMessage,
+  withFromAddress,
 } from "./raw-message.js";
 import { type Log, mapLimit, messageOf, redact } from "./util.js";
 
@@ -727,6 +728,15 @@ type Route =
   | { kind: "route"; via: SendRoute }
   | { kind: "refuse"; code: SendFailure; message: string };
 
+/** What a send refused for good says: who refused it, the refusal itself and what to do. */
+function refusedText(via: SendRoute | null, detail: string): string {
+  const who = via === "resend" ? "The mail server" : "Gmail";
+  const said = detail.trim().replace(/\.$/, "");
+  return said === ""
+    ? `${who} refused it. Edit it to check the addresses, then send again.`
+    : `${who} refused it (${said}). Edit it to check the addresses, then send again.`;
+}
+
 async function chooseRoute(
   deps: SendDeps,
   uid: string,
@@ -1004,7 +1014,7 @@ async function attempt(
   ): Promise<SendResult> => {
     const reason = retryReason(error);
     return reason === null
-      ? fail(via, "rejected", messageOf(error))
+      ? fail(via, "rejected", refusedText(via, messageOf(error)))
       : retry(via, reason, messageOf(error));
   };
 
@@ -1041,12 +1051,36 @@ async function attempt(
     }
   }
   const from = fromAddress(draftHeaders.message.payload?.headers ?? []);
-  if (from === undefined || from !== expectedFrom) {
+  if (from === undefined) {
     return fail(
       null,
       "from-mismatch",
-      `The draft is from ${from ?? "no one"}, not ${entry.from}`,
+      `The draft has no single From address, not ${entry.from}`,
     );
+  }
+  if (from !== expectedFrom) {
+    // Gmail saves a draft from an address it can't send from (an @hafa.cc one not added to Gmail)
+    // as from its own address, so such a draft goes out from the doc's address instead.
+    let gmailOwn = false;
+    if (expectedFrom.endsWith(`@${deps.resendDomain}`)) {
+      try {
+        gmailOwn = (await gmail.listSendAs()).some(
+          (alias) =>
+            addressKey(alias.sendAsEmail) === from &&
+            (alias.isPrimary === true ||
+              alias.verificationStatus === "accepted"),
+        );
+      } catch (error) {
+        return retryOrFail(entry.via, error);
+      }
+    }
+    if (!gmailOwn) {
+      return fail(
+        null,
+        "from-mismatch",
+        `The draft is from ${from}, not ${entry.from}`,
+      );
+    }
   }
   const draftProblem = headerProblem(
     draftHeaders.message.payload?.headers ?? [],
@@ -1124,21 +1158,23 @@ async function attempt(
     return fail(
       null,
       "rejected",
-      "The draft's header has a stray line break, so it can't be sent safely",
+      "The draft's header has a stray line break, so it can't be sent safely. Edit it, then send again.",
     );
   }
-  const sentProblem =
-    headerProblem(split.headers) ??
-    ownAddressProblem(split.headers, from, deps.resendDomain);
-  if (sentProblem !== null) return fail(null, "rejected", sentProblem);
   // The bytes that go out are checked too: the draft may have changed since its headers were read.
   if (fromAddress(split.headers) !== from) {
-    return fail(
-      null,
-      "from-mismatch",
-      `The draft is no longer from ${entry.from}`,
-    );
+    return fail(null, "from-mismatch", `The draft is no longer from ${from}`);
   }
+  const outgoing =
+    from === expectedFrom ? raw : withFromAddress(raw, expectedFrom);
+  const sentProblem =
+    headerProblem(split.headers) ??
+    ownAddressProblem(
+      splitMessage(outgoing).headers,
+      expectedFrom,
+      deps.resendDomain,
+    );
+  if (sentProblem !== null) return fail(null, "rejected", sentProblem);
   // A doc made again for a draft whose earlier doc was deleted mid-retry carries no key; the
   // draft's own record still does.
   if (entry.idempotencyKey === null || entry.messageDate === null) {
@@ -1169,7 +1205,7 @@ async function attempt(
     ? (entry.idempotencyKey ?? "")
     : idempotencyKeyFor(uid, outboxId, now);
   const prepared = prepareForSmtp(
-    raw,
+    outgoing,
     messageDate,
     entry.messageIdHeader ?? newMessageId(deps.resendDomain),
     [[IDEMPOTENCY_HEADER, idempotencyKey]],
@@ -1232,7 +1268,11 @@ async function attempt(
     if (!unknown) await forgetHandover();
     const reason = retryReason(error);
     if (reason === null) {
-      return fail("resend", "rejected", messageOf(error));
+      return fail(
+        "resend",
+        "rejected",
+        refusedText("resend", messageOf(error)),
+      );
     } else {
       return retry(
         "resend",
@@ -1244,7 +1284,11 @@ async function attempt(
   }
   if (result.accepted.length === 0) {
     await forgetHandover();
-    return fail("resend", "rejected", "Every recipient was refused");
+    return fail(
+      "resend",
+      "rejected",
+      "The mail server refused every recipient. Edit it to check the addresses, then send again.",
+    );
   }
   const copy: SentCopy = {
     raw: prepared.sentCopy,

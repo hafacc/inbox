@@ -129,7 +129,7 @@ The server adds:
 | Code | Meaning | Suggested UI |
 |---|---|---|
 | `draft-missing` | the draft was deleted or never synced | offer to rebuild from the composer if still open |
-| `from-mismatch` | the draft's `From` differs from `from`, or the draft has more than one `From` header or a `From` naming more than one mailbox | fix the doc or draft and retry |
+| `from-mismatch` | the draft's `From` differs from `from` (for an @hafa.cc `from`, other than the Gmail address or a verified alias, which Gmail puts there), or the draft has more than one `From` header or a `From` naming more than one mailbox | fix the doc or draft and retry |
 | `not-owned` | `from` is neither the Gmail address, a verified Gmail send-as alias, nor the user's claimed @hafa.cc address with its setup active | |
 | `rejected` | Gmail or the SMTP server refused it for good (bad or rejected recipients, message too large) | show `message` |
 | `uncertain` | a Resend attempt's outcome stayed unknown past the 23 hours its key protects, or Resend said the key was used for other content; it may have gone | tell the user it may have been delivered; sending again sends it again |

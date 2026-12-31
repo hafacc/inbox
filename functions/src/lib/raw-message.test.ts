@@ -128,6 +128,18 @@ describe("prepareForSmtp", () => {
     expect(prepared.envelope.to).toContain("secret@example.com");
   });
 
+  it("keeps X-Inbox-Unencrypted on the Sent copy only", () => {
+    const prepared = prepareForSmtp(
+      Buffer.from(`X-Inbox-Unencrypted: missing-keys\r\n${MESSAGE}`),
+      sentAt,
+      "<dev@hafa.cc>",
+    );
+    expect(prepared.outgoing.toString()).not.toContain("X-Inbox-Unencrypted");
+    expect(prepared.sentCopy.toString()).toContain(
+      "X-Inbox-Unencrypted: missing-keys\r\n",
+    );
+  });
+
   it("keeps the draft's own Message-ID and replaces its Date", () => {
     const withIds = `Message-ID: <draft@mail.gmail.com>\r\nDate: Thu, 1 Jan 2026 00:00:00 +0000\r\n${MESSAGE}`;
     const prepared = prepareForSmtp(
@@ -213,7 +225,7 @@ describe("headerProblem", () => {
     );
     expect(problem(["From: a@b.c", "In-Reply-To: <a<b>"])).not.toBeNull();
     expect(problem(["From: a@b.c", "To: x@y.z", "to: w@y.z"])).toBe(
-      "The draft has more than one To line, so it can't be sent safely.",
+      "The draft has more than one To line, so it can't be sent safely. Edit it, then send again.",
     );
     expect(problem(["From: a@b.c", "Cc: x@y.z", "Cc: w@y.z"])).toContain(
       "more than one Cc line",

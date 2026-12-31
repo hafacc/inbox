@@ -937,7 +937,9 @@ class Sending(
                 val (opened, remoteFiles) = draftFromMessage(newLocalId(), draftId, message, ::newFileId, original)
                 val content = (if (outboxDoc != null) opened.copy(bcc = restoredBcc(opened.bcc, copiesBcc(sendCopies(outboxDoc.id)))) else opened)
                     .copy(draftThreadId = message.threadId.takeIf(String::isNotEmpty))
-                val session = ComposeSession(content.copy(outboxId = outboxDoc?.id), if (content.threadId == null) ComposeKind.NEW else ComposeKind.REPLY)
+                // Gmail saves a draft from an @hafa.cc address it can't send from as from its own address.
+                val from = outboxDoc?.from?.takeIf(String::isNotEmpty)?.let { content.from.copy(email = it) } ?: content.from
+                val session = ComposeSession(content.copy(outboxId = outboxDoc?.id, from = from), if (content.threadId == null) ComposeKind.NEW else ComposeKind.REPLY)
                 show(session)
                 for (remote in remoteFiles) {
                     fetchFile(session, remote.file, ofDraft = true) {

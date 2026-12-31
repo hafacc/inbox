@@ -155,7 +155,8 @@ fun draftFromMessage(
         draftId = draftId,
         messageId = message.id,
         threadId = message.threadId,
-        from = parseAddressList(headerValue(headers, "From")).firstOrNull() ?: Person("", ""),
+        from = (parseAddressList(headerValue(headers, "From")).firstOrNull() ?: Person("", ""))
+            .let { it.copy(email = draftFrom(it.email, headerValue(headers, DRAFT_FROM_HEADER))) },
         to = parseAddressList(headerValue(headers, "To")),
         cc = parseAddressList(headerValue(headers, "Cc")),
         bcc = parseAddressList(headerValue(headers, "Bcc")),

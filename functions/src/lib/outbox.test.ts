@@ -709,7 +709,8 @@ describe("handleSendTask through Gmail", () => {
     expect(await handleSendTask(deps, task())).toBe("failed");
     expect(outbox.entries.get("o1")?.error).toEqual({
       code: "rejected",
-      message: "Invalid To header",
+      message:
+        "Gmail refused it (Invalid To header). Edit it to check the addresses, then send again.",
     });
   });
 
@@ -830,7 +831,7 @@ describe("handleSendTask checks", () => {
       expect(outbox.entries.get("o1")?.error).toEqual({
         code: "rejected",
         message:
-          "The draft's In-Reply-To line holds something other than message ids, so it can't be sent safely.",
+          "The draft's In-Reply-To line holds something other than message ids, so it can't be sent safely. Edit it, then send again.",
       });
       expect(gmail.sentDrafts).toEqual([]);
       expect(smtpTried).toEqual([]);
@@ -846,7 +847,7 @@ describe("handleSendTask checks", () => {
       outbox.entries.set("o1", waiting(from));
       expect(await handleSendTask(deps, task())).toBe("failed");
       expect(outbox.entries.get("o1")?.error?.message).toBe(
-        "The draft has more than one Bcc line, so it can't be sent safely.",
+        "The draft has more than one Bcc line, so it can't be sent safely. Edit it, then send again.",
       );
       expect(gmail.sentDrafts).toEqual([]);
       expect(smtpTried).toEqual([]);
@@ -857,7 +858,7 @@ describe("handleSendTask checks", () => {
       outbox.entries.set("o1", waiting(from));
       expect(await handleSendTask(deps, task())).toBe("failed");
       expect(outbox.entries.get("o1")?.error?.message).toBe(
-        "The draft's X-Note line holds a hidden control character, so it can't be sent safely.",
+        "The draft's X-Note line holds a hidden control character, so it can't be sent safely. Edit it, then send again.",
       );
       expect(gmail.sentDrafts).toEqual([]);
       expect(smtpTried).toEqual([]);
@@ -1316,6 +1317,36 @@ describe("handleSendTask through Resend", () => {
     });
   });
 
+  it("sends from the doc's @hafa.cc address when Gmail saved the draft from the Gmail address", async () => {
+    // Gmail rewrites a draft's From it can't send from to the account's own address.
+    gmail.addDraft("d1", "ana@gmail.example.com");
+    const draft = gmail.drafts.get("d1")!;
+    draft.message.raw = Buffer.from(
+      `X-Inbox-From: test@hafa.cc\r\n${Buffer.from(draft.message.raw, "base64url")}`,
+    ).toString("base64url");
+    outbox.entries.set("o1", waiting("test@hafa.cc"));
+    expect(await handleSendTask(deps, task())).toBe("sent");
+
+    const [sent] = smtpSent;
+    expect(sent!.envelope.from).toBe("test@hafa.cc");
+    expect(sent!.message).toContain("From: Ana <test@hafa.cc>\r\n");
+    expect(sent!.message).not.toContain("gmail.example.com");
+    expect(sent!.message).not.toContain("X-Inbox-From");
+    const copy = Buffer.from(gmail.inserted[0]!.raw, "base64url").toString();
+    expect(copy).toContain("From: Ana <test@hafa.cc>\r\n");
+    expect(gmail.sentDrafts).toEqual([]);
+  });
+
+  it("still refuses an @hafa.cc send whose draft is from an address the account can't send from", async () => {
+    for (const from of ["eve@elsewhere.example", "ana@pending.example"]) {
+      gmail.addDraft("d1", from);
+      outbox.entries.set("o1", waiting("test@hafa.cc"));
+      expect(await handleSendTask(deps, task())).toBe("failed");
+      expect(outbox.entries.get("o1")?.error?.code).toBe("from-mismatch");
+    }
+    expect(smtpTried).toEqual([]);
+  });
+
   it("keeps PGP/MIME intact: the same ciphertext goes out and into Sent", async () => {
     const encryptedBody = [
       "This is an OpenPGP/MIME encrypted message (RFC 4880 and 3156)",
@@ -1466,7 +1497,8 @@ describe("handleSendTask through Resend", () => {
     expect(await handleSendTask(deps, queued[0]!.task)).toBe("failed");
     expect(outbox.entries.get("o1")?.error).toEqual({
       code: "rejected",
-      message: "550 mailbox unavailable",
+      message:
+        "The mail server refused it (550 mailbox unavailable). Edit it to check the addresses, then send again.",
     });
   });
 

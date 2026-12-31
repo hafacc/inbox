@@ -8,6 +8,7 @@ import {
   type QuotedMessage,
   quotedContentIds,
   randomBoundary,
+  withDraftFrom,
 } from "@inbox/shared/compose";
 import {
   type DirectSendDoc,
@@ -1814,7 +1815,11 @@ export class ComposeHub {
           randomBoundary(),
         ),
       );
-      return { raw: gmailRaw(mime), size: mime.length, problem: null };
+      return {
+        raw: gmailRaw(withDraftFrom(mime)),
+        size: mime.length,
+        problem: null,
+      };
     } catch (error) {
       const problem = buildProblem(error);
       if (problem === null) console.error("building the message failed", error);
@@ -1896,7 +1901,7 @@ export class ComposeHub {
         draftId: null,
         threadId: message.threadId,
         from: from.email,
-        raw: gmailRaw(mime),
+        raw: gmailRaw(withDraftFrom(mime)),
         // No undo is offered, so it goes at once (as on Android), not the undo delay later.
         send: {
           kind: "now",
@@ -2027,7 +2032,7 @@ export class ComposeHub {
         ? [buildMime(input)]
         : await outgoingMessages(input, keys, split, pgp);
     return messages.map((mime) => ({
-      raw: gmailRaw(mime),
+      raw: gmailRaw(withDraftFrom(mime)),
       copyFor: copyRecipient(mime),
     }));
   }
@@ -3305,7 +3310,7 @@ export class ComposeHub {
       const bcc = restoredBcc(own, copies);
       await this.#mail.gmail.updateDraft(
         draftId,
-        gmailRaw(withBccHeader(message, bcc)),
+        gmailRaw(withDraftFrom(withBccHeader(message, bcc))),
         threadId || null,
       );
       return true;
@@ -3347,6 +3352,8 @@ export class ComposeHub {
     const composer = [this.floating, this.inline].find(
       (open) => open !== null && open.draftId === main.draftId,
     );
+    // Gmail saves a draft from an @hafa.cc address it can't send from as from its own address.
+    if (composer && main.from !== "") composer.from = main.from;
     if (composer && copies.length > 0) {
       composer.bcc = restoredBcc(composer.bcc, copies);
       composer.inGmail = false;

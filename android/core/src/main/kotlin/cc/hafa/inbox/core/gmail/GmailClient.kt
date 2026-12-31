@@ -1,5 +1,6 @@
 package cc.hafa.inbox.core.gmail
 
+import cc.hafa.inbox.core.compose.withDraftFrom
 import cc.hafa.inbox.core.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -432,7 +433,7 @@ class GmailClient(
             "--$boundary",
             "Content-Type: message/rfc822",
             "",
-            mime,
+            withDraftFrom(mime),
             "--$boundary--",
         ).joinToString("\r\n")
         return withContext(io) {
