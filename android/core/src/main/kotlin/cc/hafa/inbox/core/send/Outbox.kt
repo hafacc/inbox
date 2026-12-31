@@ -114,18 +114,26 @@ fun readyToDelete(doc: OutboxDoc, now: Long): Boolean =
         (doc.sentAt ?: 0L) <= now - SENT_KEEP_MS &&
         (doc.via != SendRoute.RESEND || doc.filed == true)
 
-/** What to tell the user about a failed send: the server's reason plus what they can do. */
+/**
+ * What to tell the user about a failed send: what happened and what to do. A refusal's own [message]
+ * says both, as does the server's for a code this app doesn't know; for the others it's said here.
+ */
 fun failureText(code: String?, message: String?): String {
-    val advice = when (code) {
-        "draft-missing" -> "The draft was deleted before it could go."
-        "from-mismatch" -> "The draft's From address changed."
-        "not-owned" -> "This app can't send from that address."
-        "uncertain" -> "It may have been delivered. Sending again sends it again."
-        "unavailable" -> "It kept failing, so it stopped trying."
+    val known = when (code) {
+        "draft-missing" -> "The draft was deleted before it could go. Dismiss this and write it again."
+        "from-mismatch" -> "The draft's sender was changed somewhere else. Edit it to check the From address, then send again."
+        "not-owned" -> "You can't send from this address anymore. Edit it and pick another From address."
+        "rejected" -> "It was refused. Edit it to check the addresses, then send again."
+        "uncertain" -> "It may have gone already. Check Sent first, since sending again may send it twice."
+        "unavailable", null -> "It kept failing, so it stopped trying. Send it again to try once more."
         else -> null
     }
     val reason = message?.trim()?.takeIf(String::isNotEmpty)
-    return listOfNotNull(reason, advice).distinct().joinToString(" ").ifEmpty { "It didn't send." }
+    return if (code == "rejected" || known == null) {
+        reason ?: known ?: "It couldn't be sent. Send it again to try once more."
+    } else {
+        known
+    }
 }
 
 /** Whether sending a failed message again can help: not when the draft is gone or the address isn't the user's. */

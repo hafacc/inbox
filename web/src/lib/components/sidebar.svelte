@@ -142,6 +142,7 @@
         {@const view = { kind: mailbox.kind }}
         {@const active = isActive(view)}
         {@const count = counts[mailbox.kind]}
+        {@const failed = mailbox.kind === "outbox" ? hub.failedCount : 0}
         <button
           type="button"
           onclick={() => show(view)}
@@ -155,8 +156,8 @@
           ]}
         >
           <IndicatorDot
-            show={mailbox.kind === "inbox" && Boolean(count)}
-            tone="accent"
+            show={(mailbox.kind === "inbox" && Boolean(count)) || failed > 0}
+            tone={failed > 0 ? "danger" : "accent"}
             ring={active ? "var(--color-surface)" : "var(--color-sidebar)"}
             class="hidden group-data-[collapsed=true]/sidebar:block group-data-[collapsed=true]/sidebar:group-hover/sidebar:hidden"
           >
@@ -165,20 +166,25 @@
           <span class={["flex-1 truncate", expandedOnly]}>
             {VIEW_TITLES[mailbox.kind]}
           </span>
-          {#if count}
+          {#if failed > 0}
+            <span
+              class={[
+                "min-w-5 h-5 px-1.5 inline-flex items-center justify-center rounded-full bg-danger text-on-danger text-[12px] font-semibold tabular-nums",
+                "group-data-[collapsed=true]/sidebar:hidden group-data-[collapsed=true]/sidebar:group-hover/sidebar:inline-flex",
+              ]}
+              title={`${failed} couldn't send`}
+              aria-hidden="true"
+            >
+              {failed}
+            </span>
+            <span class="sr-only">{failed} couldn't send</span>
+          {:else if count}
             <span
               class={[
                 "text-[13px] tabular-nums",
-                mailbox.kind === "outbox" && hub.failedCount > 0
-                  ? "text-danger font-semibold"
-                  : active
-                    ? ""
-                    : "text-text-secondary",
+                active ? "" : "text-text-secondary",
                 expandedOnly,
               ]}
-              title={mailbox.kind === "outbox" && hub.failedCount > 0
-                ? `${hub.failedCount} couldn't send`
-                : undefined}
             >
               {count}
             </span>

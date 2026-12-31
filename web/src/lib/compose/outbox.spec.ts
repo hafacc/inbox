@@ -153,6 +153,26 @@ test("failures read as English with the right actions", () => {
   expect(
     failureView({ code: "new-code", message: "Server text" }).message,
   ).toBe("Server text");
+  // The server's own wording for these is for the log; the app says what to do.
+  expect(
+    failureView({
+      code: "from-mismatch",
+      message: "The draft is from a@example.com, not b@example.com",
+    }).message,
+  ).toBe(
+    "The draft's sender was changed somewhere else. Edit it to check the From address, then send again.",
+  );
+  expect(
+    failureView({
+      code: "unavailable",
+      message: "Sending stopped partway 3 times",
+    }).message,
+  ).toBe(
+    "It kept failing, so it stopped trying. Send it again to try once more.",
+  );
+  expect(failureView({ code: "rejected", message: "" }).message).toBe(
+    "It was refused. Edit it to check the addresses, then send again.",
+  );
 });
 
 test("retry waits out the undo delay and drops the suggestion", () => {

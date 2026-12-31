@@ -12,6 +12,15 @@ import { GmailError } from "../gmail/request";
 // The rules' limit on a refusal's message.
 const REFUSAL_TEXT_MAX = 2000;
 
+/** What a send Gmail refused for good records for the user, as the server words it. */
+export function refusalText(detail: string): string {
+  const advice = ". Edit it to check the addresses, then send again.";
+  const said = detail.trim().replace(/\.$/, "");
+  return said === ""
+    ? `Gmail refused it${advice}`
+    : `Gmail refused it (${said.slice(0, REFUSAL_TEXT_MAX - 100)})${advice}`;
+}
+
 /** What the device records when it claims a send now (the server's attempt record). */
 export type DeviceClaim = {
   /** the draft's Gmail message id, which the sent message keeps */
@@ -100,10 +109,7 @@ async function recordAnswer(
     const { error } = answer;
     await deps
       .recordRefused(
-        (error instanceof Error ? error.message : String(error)).slice(
-          0,
-          REFUSAL_TEXT_MAX,
-        ),
+        refusalText(error instanceof Error ? error.message : String(error)),
         deviceClaim,
       )
       .catch((recordError) =>

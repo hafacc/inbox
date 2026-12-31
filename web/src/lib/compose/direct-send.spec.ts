@@ -110,7 +110,9 @@ test("leaves a claim that took too long to the server's takeover", async () => {
 test("records a clean refusal and leaves anything else, never retrying", async () => {
   sendError = new GmailError(400, "Invalid To header", "invalidArgument");
   expect(await sendDirectly(deps, send)).toBe("refused");
-  expect(refusals).toEqual(["Invalid To header"]);
+  expect(refusals).toEqual([
+    "Gmail refused it (Invalid To header). Edit it to check the addresses, then send again.",
+  ]);
   expect(calls.at(-1)).toBe("refused claim-0123456789abcdef");
   for (const error of [
     new GmailError(503, "busy"),

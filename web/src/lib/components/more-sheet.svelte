@@ -171,7 +171,7 @@
             {@const view = { kind: mailbox.kind }}
             {@const current = sameView(mail.view, view)}
             {@const count = mailboxes.counts[mailbox.kind]}
-            {@const failed = mailbox.kind === "outbox" && hub.failedCount > 0}
+            {@const failed = mailbox.kind === "outbox" ? hub.failedCount : 0}
             <button
               type="button"
               aria-current={current ? "page" : undefined}
@@ -183,20 +183,22 @@
                   : "text-text-secondary font-medium active:bg-surface-hover",
               ]}
             >
-              <mailbox.icon class="w-[22px] h-[22px]" aria-hidden="true" />
+              <span class="relative inline-flex">
+                <mailbox.icon class="w-[22px] h-[22px]" aria-hidden="true" />
+                {#if failed > 0}
+                  <span
+                    class="absolute -top-1.5 left-[14px] min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center rounded-full bg-danger text-on-danger text-[11px] font-semibold tabular-nums"
+                    style:box-shadow="0 0 0 2px var(--color-surface)"
+                    aria-hidden="true"
+                    >{failed}</span
+                  >
+                  <span class="sr-only">{failed} couldn't send</span>
+                {/if}
+              </span>
               <span class="max-w-full truncate px-1">
                 {VIEW_TITLES[mailbox.kind]}
-                {#if count}
-                  <span
-                    class={[
-                      "tabular-nums",
-                      failed ? "text-danger font-semibold" : "font-normal",
-                    ]}
-                    title={failed
-                      ? `${hub.failedCount} couldn't send`
-                      : undefined}
-                    >{count}</span
-                  >
+                {#if count && failed === 0}
+                  <span class="tabular-nums font-normal">{count}</span>
                 {/if}
               </span>
             </button>

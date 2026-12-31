@@ -150,7 +150,7 @@ private fun tabLook(view: View): Pair<String, ImageVector> = when (view) {
  * Done, then More, and a round search button beside it. The tab of [current] is marked, or More's when
  * [current] has no tab of its own (null for a page such as the Outbox). A tap on another tab runs
  * [onPick] with its view, on the current one [onTop]; More runs [onMore] and carries the settings
- * problem dot when [settingsAlert]; the search button runs [onSearch]. A clearly sideways swipe along
+ * problem dot when [settingsAlert], or a red one while [failedSends] is above zero; the search button runs [onSearch]. A clearly sideways swipe along
  * the tabs runs [onPick] with the neighboring view (see [barSwipeTarget]), lighting it while the finger
  * is down; it does nothing while [current] has no tab.
  */
@@ -164,6 +164,7 @@ internal fun ViewBar(
     onMore: () -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    failedSends: Int = 0,
 ) {
     val views = barViews(todosOn)
     val currentIndex = views.indexOf(current)
@@ -219,7 +220,12 @@ internal fun ViewBar(
                     name = "More",
                     icon = Icons.Outlined.MoreHoriz,
                     selected = current !in views,
-                    alert = settingsAlert,
+                    alert = when {
+                        failedSends > 0 -> "$failedSends couldn't send"
+                        settingsAlert -> "Your @hafa.cc address isn't set up"
+                        else -> null
+                    },
+                    alertTone = if (failedSends > 0) DotTone.FAILED else DotTone.PROBLEM,
                     modifier = Modifier
                         .semantics { selected = current !in views }
                         .clickable(role = Role.Tab, onClickLabel = "Open more views and settings", onClick = onMore),
@@ -244,10 +250,18 @@ internal fun ViewBar(
 
 /**
  * one tab or action of a bottom pill: [icon] over [name], on the accent's soft pill while [selected];
- * [alert] adds the problem dot, and [color] tints it other than the usual.
+ * [alert] adds a dot of [alertTone] that says it, and [color] tints it other than the usual.
  */
 @Composable
-internal fun RowScope.BarTab(name: String, icon: ImageVector, selected: Boolean, modifier: Modifier, alert: Boolean = false, color: Color? = null) {
+internal fun RowScope.BarTab(
+    name: String,
+    icon: ImageVector,
+    selected: Boolean,
+    modifier: Modifier,
+    alert: String? = null,
+    alertTone: DotTone = DotTone.PROBLEM,
+    color: Color? = null,
+) {
     val tint = color ?: if (selected) paper.accentStrong else paper.textSecondary
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -259,10 +273,10 @@ internal fun RowScope.BarTab(name: String, icon: ImageVector, selected: Boolean,
             .background(if (selected) paper.accentSoft else Color.Transparent)
             .then(modifier),
     ) {
-        IndicatorDot(show = alert, tone = DotTone.PROBLEM, ring = if (selected) paper.accentSoft else paper.card, round = true) {
+        IndicatorDot(show = alert != null, tone = alertTone, ring = if (selected) paper.accentSoft else paper.card, round = true) {
             Icon(
                 icon,
-                contentDescription = if (alert) "Your @hafa.cc address isn't set up" else null,
+                contentDescription = alert,
                 tint = tint,
                 modifier = Modifier.size(22.dp),
             )

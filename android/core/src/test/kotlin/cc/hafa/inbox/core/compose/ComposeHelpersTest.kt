@@ -133,10 +133,17 @@ class ComposeHelpersTest {
     }
 
     @Test
-    fun `failed sends read as the reason plus advice`() {
-        assertEquals("Gmail said no. It kept failing, so it stopped trying.", failureText("unavailable", "Gmail said no."))
+    fun `failed sends say what happened and what to do`() {
+        val stopped = "It kept failing, so it stopped trying. Send it again to try once more."
+        assertEquals(stopped, failureText("unavailable", "Gmail said no."))
+        assertEquals(stopped, failureText(null, null))
         assertEquals("Address bounced", failureText("rejected", "Address bounced"))
-        assertEquals("It didn't send.", failureText(null, null))
+        assertEquals("It was refused. Edit it to check the addresses, then send again.", failureText("rejected", " "))
+        assertEquals("Server text", failureText("new-code", "Server text"))
+        assertEquals(
+            "The draft's sender was changed somewhere else. Edit it to check the From address, then send again.",
+            failureText("from-mismatch", "The draft is from a@example.com"),
+        )
         assertFalse(canSendAgain("draft-missing"))
         assertTrue(canSendAgain("unavailable"))
     }

@@ -789,6 +789,7 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                     current = model.view.takeIf { page == Page.MAIL },
                                     todosOn = todos.enabled,
                                     settingsAlert = addressNotice != null,
+                                    failedSends = outboxItems.count { it.doc.status == OutboxStatus.FAILED },
                                     onPick = { view -> showView(view.key) },
                                     onTop = topRequests::request,
                                     onMore = { moreOpen = true },

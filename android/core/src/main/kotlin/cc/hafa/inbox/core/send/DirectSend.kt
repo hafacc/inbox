@@ -240,6 +240,17 @@ enum class DirectSendResult {
 // The rules' limit on a refusal's message.
 private const val REFUSAL_TEXT_MAX = 2000
 
+/** What a send Gmail refused for good records for the user, as the server words it. */
+fun refusalText(detail: String): String {
+    val advice = ". Edit it to check the addresses, then send again."
+    val said = detail.trim().removeSuffix(".")
+    return if (said.isEmpty()) {
+        "Gmail refused it$advice"
+    } else {
+        "Gmail refused it (${said.take(REFUSAL_TEXT_MAX - 100)})$advice"
+    }
+}
+
 // Gmail's answer to `drafts.send`: the sent message's id and thread id, or what it failed with.
 private typealias SendAnswer = Result<Pair<String, String>>
 
@@ -252,7 +263,7 @@ private fun recordAnswer(deps: DirectSendDeps, answer: SendAnswer, deviceClaim: 
         deps.recordSent(messageId, threadId, deviceClaim)
         DirectSendResult.SENT
     } else if (directSendFailure(gmailError?.status, gmailError?.reason) == DirectSendFailure.REJECTED) {
-        deps.recordRefused((error.message ?: error.toString()).take(REFUSAL_TEXT_MAX), deviceClaim)
+        deps.recordRefused(refusalText(error.message ?: error.toString()), deviceClaim)
         DirectSendResult.REFUSED
     } else {
         DirectSendResult.LEFT
