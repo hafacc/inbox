@@ -24,9 +24,10 @@ import cc.hafa.inbox.core.compose.DraftContent
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.mail.ComposeSession
 import cc.hafa.inbox.mail.RecipientField
+import cc.hafa.inbox.pgp.EncryptionStatus
 import cc.hafa.inbox.pgp.SendEncryption
+import cc.hafa.inbox.pgp.composerEncryption
 import cc.hafa.inbox.pgp.encryptionMark
-import cc.hafa.inbox.pgp.sendEncryption
 import cc.hafa.inbox.pgp.warningText
 import cc.hafa.inbox.ui.theme.InboxTheme
 import cc.hafa.inbox.ui.theme.paper
@@ -50,7 +51,8 @@ private val BEN = Person("Ben Ito", "ben@example.com")
 /**
  * The composer's top, its real From and To rows: Send keeps its label with a lock or a warning after
  * it, recipients carry marks, the locked phone's line offers Unlock, and an account without a key gets
- * "Set up encryption" in From. Given `-Pscreenshots=<folder>`, it saves android-composer-*.png there.
+ * "Set up encryption" in From; none of it shows while encryption is hidden from the account.
+ * Given `-Pscreenshots=<folder>`, it saves android-composer-*.png there.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -69,9 +71,15 @@ class EncryptionMarksTest {
         keys: Map<String, String?>,
         hasKey: Boolean = true,
         unlocked: Boolean = true,
+        available: Boolean = true,
     ) {
         val session = ComposeSession(DraftContent(localId = "d1", from = from, to = recipients), ComposeKind.NEW)
-        val state = sendEncryption(from.email, recipients, keys, hasKey, unlocked)
+        val status = when {
+            !hasKey -> EncryptionStatus.OFF
+            unlocked -> EncryptionStatus.UNLOCKED
+            else -> EncryptionStatus.LOCKED
+        }
+        val state = composerEncryption(available, status, from.email, recipients, keys, hasKey)
         val mark = encryptionMark(state, sendPlain = false)
         compose.setContent {
             val typed = remember { mutableStateMapOf<RecipientField, String>() }
@@ -145,6 +153,30 @@ class EncryptionMarksTest {
         compose.onNodeWithText("Encrypted once you unlock this phone; Send asks").assertExists()
         compose.onNodeWithText("Unlock").assertExists()
         compose.onNodeWithText("Send without encryption").assertExists()
+    }
+
+    @Test
+    fun noLocksWhileEncryptionIsHiddenFromTheAccount() {
+        show(null, ME_HAFA, listOf(ANA, BEN), mapOf(ANA.email to "k1", BEN.email to "k2"), available = false)
+        compose.onNodeWithContentDescription("Send").assertExists()
+        compose.onNodeWithContentDescription("Send, encrypted").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Gets it encrypted").assertDoesNotExist()
+    }
+
+    @Test
+    fun noWarningOrSetUpWhileEncryptionIsHiddenFromTheAccount() {
+        show(null, ME_HAFA, listOf(ANA, BEN), mapOf(ANA.email to "k1", BEN.email to null), hasKey = false, available = false)
+        compose.onNodeWithContentDescription("Send").assertExists()
+        compose.onNodeWithContentDescription("Has a key, but gets it unencrypted").assertDoesNotExist()
+        compose.onNodeWithText("Set up encryption").assertDoesNotExist()
+    }
+
+    @Test
+    fun noLockedLineWhileEncryptionIsHiddenFromTheAccount() {
+        show(null, ME_HAFA, listOf(ANA), mapOf(ANA.email to "k1"), unlocked = false, available = false)
+        compose.onNodeWithContentDescription("Send").assertExists()
+        compose.onNodeWithText("Encrypted once you unlock this phone; Send asks").assertDoesNotExist()
+        compose.onNodeWithText("Unlock").assertDoesNotExist()
     }
 
     @OptIn(ExperimentalRoborazziApi::class)

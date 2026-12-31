@@ -141,13 +141,14 @@ import {
   queueSave,
 } from "./draft-queue";
 import {
+  composerEncryption,
   copyRecipient,
   type EncryptKeys,
   isEncryptingAddress,
   outgoingMessages,
   type SendEncryption,
-  sendEncryption,
   UNKNOWN_KEYS_TEXT,
+  waitsForAvailable,
 } from "./encrypt-send";
 import {
   closeThrowsAway,
@@ -1926,6 +1927,7 @@ export class ComposeHub {
    */
   lookUpKeys(addresses: readonly string[]): void {
     const encryption = this.#mail.encryption;
+    if (encryption.available !== true) return;
     for (const address of addresses) {
       const key = addressKey(address);
       if (
@@ -1961,7 +1963,8 @@ export class ComposeHub {
   /** How a composer's message will go: encrypted, or why not. */
   encryptionOf(composer: Composer): SendEncryption {
     const encryption = this.#mail.encryption;
-    return sendEncryption(
+    return composerEncryption(
+      encryption.available,
       composer.from,
       [...composer.to, ...composer.cc, ...composer.bcc],
       this.recipientKeys,
@@ -1972,7 +1975,8 @@ export class ComposeHub {
 
   /** The `Autocrypt` header for mail from an address, when it is @hafa.cc and the account has a key. */
   async #autocrypt(from: string): Promise<[string, string][]> {
-    if (!isEncryptingAddress(from)) return [];
+    if (!isEncryptingAddress(from) || this.#mail.encryption.available !== true)
+      return [];
     try {
       const value = await this.#mail.encryption.autocryptHeader(from);
       return value === null ? [] : [["Autocrypt", value]];
@@ -1997,7 +2001,11 @@ export class ComposeHub {
     plain: boolean,
   ): Promise<{ keys: EncryptKeys | null; reason: PlainReason | null }> {
     const encryption = this.#mail.encryption;
-    if (!isEncryptingAddress(from) || recipients.length === 0) {
+    if (
+      encryption.available !== true ||
+      !isEncryptingAddress(from) ||
+      recipients.length === 0
+    ) {
       return { keys: null, reason: null };
     }
     const found = await Promise.all(
@@ -2091,6 +2099,7 @@ export class ComposeHub {
     const draftId = composer.draftId;
     const threadId = snapshot.threadId ?? composer.draftThreadId;
     const encrypts =
+      this.#mail.encryption.available === true &&
       this.#mail.encryption.doc?.publicKey !== undefined &&
       isEncryptingAddress(snapshot.from);
     if (
@@ -2165,6 +2174,12 @@ export class ComposeHub {
       .catch((error) => console.error("composer write failed", error));
     if (send?.kind === "now" || this.#sending.has(snapshot.localId)) {
       this.#markSending(snapshot);
+    }
+    // Neither Gmail nor a send gets it while whether to encrypt can't be told; the device keeps it.
+    if (waitsForAvailable(this.#mail.encryption.available, snapshot.from)) {
+      composer.saveStatus = "queued";
+      await this.#mail.encryption.availableKnown();
+      if (this.#disposed || this.#discarded.has(snapshot.localId)) return;
     }
     if (send !== null && this.#sendSaved(composer, snapshot, send)) return;
     composer.saveStatus = "saving";
@@ -2806,6 +2821,7 @@ export class ComposeHub {
     const encryption = this.#mail.encryption;
     if (
       composer.sendPlain ||
+      encryption.available !== true ||
       !encryption.hasKey ||
       encryption.unlocked ||
       !isEncryptingAddress(composer.from)

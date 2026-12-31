@@ -1,5 +1,6 @@
 import {
   onAuthStateChanged,
+  onIdTokenChanged,
   signInWithCredential,
   signOut,
   type User,
@@ -38,6 +39,13 @@ export class AuthState {
   user = $state.raw<User | null>(null);
   /** The linked Gmail address. */
   email = $state("");
+  /**
+   * Whether the ID token carries the custom claim `admin: true`, read on sign-in and each token
+   * refresh; null while signed out or not read yet. A failed read keeps the last value.
+   */
+  admin = $state<boolean | null>(null);
+  // The user `admin` was read for.
+  #claimsUid: string | null = null;
   /** Whether a sign-in is under way. */
   busy = $state(false);
   /** What went wrong with the last sign-in, for the sign-in page. */
@@ -59,6 +67,27 @@ export class AuthState {
         if (!user) this.tokens.accountChanged();
       }),
     );
+    $effect(() =>
+      onIdTokenChanged(auth(), (user) => {
+        void this.#readClaims(user);
+      }),
+    );
+  }
+
+  // A claims read that fails keeps what was known for this user, else leaves it unknown; the next
+  // token change reads again.
+  async #readClaims(user: User | null): Promise<void> {
+    if (user?.uid !== this.#claimsUid) {
+      this.#claimsUid = user?.uid ?? null;
+      this.admin = null;
+    }
+    if (user === null) return;
+    try {
+      const admin = (await user.getIdTokenResult()).claims.admin === true;
+      if (auth().currentUser?.uid === user.uid) this.admin = admin;
+    } catch (error) {
+      console.error("reading the sign-in's claims failed", error);
+    }
   }
 
   async #fetchToken(): Promise<AccessToken> {

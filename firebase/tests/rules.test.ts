@@ -40,6 +40,13 @@ function signedIn(uid: string): Firestore {
   return testEnv.authenticatedContext(uid).firestore() as unknown as Firestore;
 }
 
+// Signed in with the custom claim admin: true.
+function signedInAdmin(uid: string): Firestore {
+  return testEnv
+    .authenticatedContext(uid, { admin: true })
+    .firestore() as unknown as Firestore;
+}
+
 function signedOut(): Firestore {
   return testEnv.unauthenticatedContext().firestore() as unknown as Firestore;
 }
@@ -573,7 +580,7 @@ describe("deleted accounts", () => {
   });
 
   it("refuses every write a device still signed in makes after deletion", async () => {
-    const owner = signedIn(OWNER);
+    const owner = signedInAdmin(OWNER);
     await assertFails(
       setDoc(doc(owner, "users", OWNER), { settings: {} }, { merge: true }),
     );
@@ -1143,7 +1150,7 @@ describe("users/{uid}.pgp", () => {
   });
 
   it("accepts a well-formed key, more passkeys, and removing it", async () => {
-    const owner = signedIn(OWNER);
+    const owner = signedInAdmin(OWNER);
     await assertSucceeds(updateDoc(user(owner), { pgp: pgp() }));
     await assertSucceeds(
       updateDoc(user(owner), {
@@ -1179,7 +1186,7 @@ describe("users/{uid}.pgp", () => {
   });
 
   it("refuses a private key, or a sealed value that isn't base64", async () => {
-    const owner = signedIn(OWNER);
+    const owner = signedInAdmin(OWNER);
     for (const bad of [
       pgp({
         publicKey:
@@ -1210,7 +1217,7 @@ describe("users/{uid}.pgp", () => {
   });
 
   it("refuses the wrong shape", async () => {
-    const owner = signedIn(OWNER);
+    const owner = signedInAdmin(OWNER);
     const { recoverySealed } = pgp();
     for (const bad of [
       { publicKey: pgp().publicKey },
@@ -1238,6 +1245,28 @@ describe("users/{uid}.pgp", () => {
     ]) {
       await assertFails(updateDoc(user(owner), { pgp: bad }));
     }
+  });
+
+  it("refuses a key from an account without the admin claim, but lets it remove one", async () => {
+    const owner = signedIn(OWNER);
+    await assertFails(updateDoc(user(owner), { pgp: pgp() }));
+    await assertSucceeds(
+      updateDoc(user(owner), { settings: { theme: "blue" } }),
+    );
+    await assertSucceeds(updateDoc(user(signedInAdmin(OWNER)), { pgp: pgp() }));
+    await assertFails(
+      updateDoc(user(owner), {
+        pgp: pgp({ sealed: [sealedCopy(0), sealedCopy(1)] }),
+      }),
+    );
+    await assertSucceeds(updateDoc(user(owner), { pgp: deleteField() }));
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await deleteDoc(
+        doc(context.firestore() as unknown as Firestore, "users", OWNER),
+      );
+    });
+    await assertFails(setDoc(user(owner), { pgp: pgp() }));
+    await assertSucceeds(setDoc(user(owner), { settings: { theme: "slate" } }));
   });
 });
 
@@ -1273,10 +1302,7 @@ describe("everything else", () => {
 
 describe("snoozePickLog/global", () => {
   const tally = (client: Firestore) => doc(client, "snoozePickLog", "global");
-  const admin = () =>
-    testEnv
-      .authenticatedContext(OWNER, { admin: true })
-      .firestore() as unknown as Firestore;
+  const admin = () => signedInAdmin(OWNER);
 
   it("lets any signed-in user move one pick by one, naming it", async () => {
     await assertSucceeds(setDoc(tally(signedIn(OWNER)), { 3: 1, key: "3" }));

@@ -302,6 +302,11 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
     var snoozingBundleThreads by rememberSaveable(stateSaver = jsonSaver<List<String>>()) { mutableStateOf(emptyList()) }
     var snoozingTodo by rememberSaveable { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableStateOf(Page.MAIL) }
+    val encryptionAvailable by state.encryption.available.collectAsStateWithLifecycle()
+    // Encryption is hidden from this account, so its page gives way to Settings.
+    LaunchedEffect(page, encryptionAvailable) {
+        if (page == Page.ENCRYPTION && encryptionAvailable == false) page = Page.SETTINGS
+    }
     // The view an empty search bar was opened over; showing any other view (a label chip in a result) closes it.
     var searchBarOver by rememberSaveable { mutableStateOf<String?>(null) }
     // The last move a sideways swipe made from one open thread to another, whose new thread shows at once rather

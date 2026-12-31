@@ -8,6 +8,7 @@ import {
   sameView,
   searchLabelName,
   searchOriginAfter,
+  settingsSections,
   type View,
   viewKey,
 } from "./views";
@@ -103,4 +104,12 @@ test("a view that asks Gmail for nothing has no more threads to load", () => {
   expect(
     moreThreads(words, tags, { loaded: true, nextPageToken: "next" }),
   ).toBe(true);
+});
+
+test("settings list Encryption only while it is shown", () => {
+  const shown = (encryption: boolean) =>
+    settingsSections(encryption).map((entry) => entry.section);
+  expect(shown(true)).toContain("encryption");
+  expect(shown(false)).not.toContain("encryption");
+  expect(shown(false)).toContain("general");
 });

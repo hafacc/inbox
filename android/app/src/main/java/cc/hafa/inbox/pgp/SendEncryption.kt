@@ -43,6 +43,25 @@ sealed interface SendEncryption {
 fun isEncryptingAddress(address: String): Boolean =
     runCatching { splitAddress(address).domain }.getOrDefault("") == ENCRYPTING_DOMAIN
 
+/**
+ * Where a message stands as the composer shows it: [SendEncryption.Plain] while encryption isn't
+ * [available] to the account (for now only admins see it; [Encryption.available]) or [status] is
+ * still loading, else [sendEncryption].
+ */
+fun composerEncryption(
+    available: Boolean?,
+    status: EncryptionStatus,
+    from: String,
+    recipients: List<Person>,
+    keys: Map<String, String?>,
+    accountHasKey: Boolean,
+): SendEncryption =
+    if (available != true || status == EncryptionStatus.LOADING) {
+        SendEncryption.Plain
+    } else {
+        sendEncryption(from, recipients, keys, accountHasKey, status == EncryptionStatus.UNLOCKED)
+    }
+
 /** The mark on the send button and on recipients with a key. */
 enum class EncryptionMark {
     /** the message goes encrypted (a locked phone asks to unlock first) */

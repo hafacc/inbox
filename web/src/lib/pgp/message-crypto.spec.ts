@@ -10,11 +10,13 @@ import {
   decryptedView,
   ENCRYPTED_PLACEHOLDER,
   isEncryptedMessage,
+  type MessagePgp,
   mismatchWarning,
   openDetail,
   pgpBadge,
   rowText,
   sealDetail,
+  shownPgp,
 } from "./message-crypto";
 import { TEST_KEYS } from "./test-keys";
 
@@ -184,6 +186,34 @@ describe("badges", () => {
     expect(pgpBadge({ status: "locked", signature: null }, "Ana").unlock).toBe(
       true,
     );
+  });
+});
+
+describe("shownPgp", () => {
+  const locked: MessagePgp = { status: "locked", signature: null };
+  const wrongKey: MessagePgp = { status: "wrong-key", signature: null };
+
+  it("offers to unlock only an account shown encryption that has a key", () => {
+    const shown = { available: true, ready: true, hasKey: true };
+    expect(shownPgp(locked, shown)).toEqual(locked);
+    expect(pgpBadge(shownPgp(locked, shown), "Ana").unlock).toBe(true);
+    for (const available of [false, null]) {
+      const badge = pgpBadge(shownPgp(locked, { ...shown, available }), "Ana");
+      expect(badge.unlock).toBe(false);
+      expect(badge.problem).toBe("Can't open: encrypted to another key");
+    }
+    expect(shownPgp(locked, { ...shown, hasKey: false })).toEqual(wrongKey);
+    // Before the account is read, a key can't be ruled out.
+    expect(shownPgp(locked, { ...shown, ready: false, hasKey: false })).toEqual(
+      locked,
+    );
+  });
+
+  it("leaves other states as they are", () => {
+    const decrypted: MessagePgp = { status: "decrypted", signature: "valid" };
+    const hidden = { available: false, ready: true, hasKey: true };
+    expect(shownPgp(decrypted, hidden)).toEqual(decrypted);
+    expect(shownPgp(wrongKey, hidden)).toEqual(wrongKey);
   });
 });
 

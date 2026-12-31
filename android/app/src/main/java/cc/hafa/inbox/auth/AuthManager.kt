@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -86,6 +87,43 @@ class AuthManager(context: Context, private val scope: CoroutineScope) {
         auth.addAuthStateListener(listener)
         awaitClose { auth.removeAuthStateListener(listener) }
     }.stateIn(scope, SharingStarted.Eagerly, auth.currentUser)
+
+    private val admin = MutableStateFlow<Boolean?>(null)
+
+    // The user [admin] was read for.
+    private var claimsUid: String? = null
+
+    /**
+     * Whether the ID token carries the custom claim `admin: true`, read on sign-in and each token
+     * refresh; null while signed out or not read yet. A failed read keeps the last value.
+     */
+    val isAdmin: StateFlow<Boolean?> = admin
+
+    init {
+        scope.launch {
+            callbackFlow {
+                val listener = FirebaseAuth.IdTokenListener { trySend(it.currentUser) }
+                auth.addIdTokenListener(listener)
+                awaitClose { auth.removeIdTokenListener(listener) }
+            }.collectLatest(::readClaims)
+        }
+    }
+
+    // A read that fails keeps what was known for this user, else leaves it unknown; the next token change reads again.
+    private suspend fun readClaims(user: FirebaseUser?) {
+        if (user?.uid != claimsUid) {
+            claimsUid = user?.uid
+            admin.value = null
+        }
+        if (user == null) return
+        try {
+            admin.value = user.getIdToken(false).await().claims["admin"] == true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "reading the sign-in's claims failed", error)
+        }
+    }
 
     /** Why the last sign-in ended or failed, for the sign-in screen. */
     val error = MutableStateFlow<String?>(null)

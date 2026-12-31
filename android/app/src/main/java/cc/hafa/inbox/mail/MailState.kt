@@ -668,6 +668,8 @@ class MailState(
     gate: RateGate = RateGate(onBackoff = backoffLog(context)),
     /** called at start while the saved copy of mail has never been filled, so it fills in the background */
     private val onSavedMailUnfilled: () -> Unit = {},
+    /** whether encryption is shown to the account, for now its `admin` claim ([Encryption.available]) */
+    encryptionAvailable: StateFlow<Boolean?> = MutableStateFlow(true),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val database = MailDatabase.open(context, uid)
@@ -776,7 +778,7 @@ class MailState(
     private var encryptedSearch: Job? = null
 
     /** Encrypted mail: the key, passkeys, decrypting and recipients' keys. */
-    val encryption = Encryption(context.applicationContext, uid, email, scope, account, gmail, database.mailDao())
+    val encryption = Encryption(context.applicationContext, uid, email, scope, account, gmail, database.mailDao(), encryptionAvailable)
 
     /** Where unsubscribing from each message stands this session (see [unsubscribe]). */
     val unsubscribes = Unsubscribes(scope) { unsubscribe(it) }

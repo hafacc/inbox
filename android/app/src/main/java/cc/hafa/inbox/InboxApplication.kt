@@ -153,6 +153,7 @@ class InboxApplication : Application() {
                         },
                         focusOn = focus.on,
                         onSavedMailUnfilled = { SavedMailWorker.scheduleFill(this@InboxApplication) },
+                        encryptionAvailable = auth.isAdmin,
                     )
                     SavedMailWorker.schedule(this@InboxApplication)
                 }

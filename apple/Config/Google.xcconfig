@@ -1,0 +1,13 @@
+// the iOS app's Google and Firebase ids. While any value starts PLACEHOLDER_, the app says
+// sign-in isn't set up.
+// They reach the app through Info-iOS.plist; FirebaseConfig.swift reads them from there.
+
+// the iOS OAuth client id without `.apps.googleusercontent.com` (Google Cloud console, project
+// hafa-inbox, an iOS client for bundle id cc.hafa.inbox).
+GOOGLE_IOS_CLIENT_PREFIX = 477521298784-ufptteb6i53qt5hc5jl6rnq710g5qroa
+GOOGLE_IOS_CLIENT_ID = $(GOOGLE_IOS_CLIENT_PREFIX).apps.googleusercontent.com
+
+// the Firebase iOS app (Firebase console, project hafa-inbox, an Apple app for cc.hafa.inbox):
+// its app id (1:477521298784:ios:…) and its API key.
+FIREBASE_IOS_APP_ID = 1:477521298784:ios:bbcc4624e6d0270d0dca05
+FIREBASE_IOS_API_KEY = AIzaSyCc7AZZ1KbTrCoO6Kq0mfMPZKiqCZqfqQ4

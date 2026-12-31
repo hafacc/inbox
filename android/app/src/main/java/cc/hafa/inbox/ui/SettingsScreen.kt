@@ -116,7 +116,7 @@ private const val SIGNATURE_SAVE_DELAY_MS = 600L
 
 /**
  * Settings: account, address, signature, default From, images and the senders whose images always show, schedule-send variation,
- * notifications, labels, filters, encryption, mail saved for offline, sign out, deleting the account, and links to privacy, support, feedback and the source code.
+ * notifications, labels, filters, encryption (while [Encryption.available]), mail saved for offline, sign out, deleting the account, and links to privacy, support, feedback and the source code.
  */
 @Composable
 fun SettingsScreen(
@@ -235,15 +235,18 @@ fun SettingsScreen(
                     minHeight = 64.dp,
                     padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 )
-                val encryptionStatus by sending.encryption.status.collectAsStateWithLifecycle()
-                val passkeys = settings.pgp?.sealed?.size ?: 0
-                val encryptionValue = when (encryptionStatus) {
-                    EncryptionStatus.UNLOCKED -> if (passkeys == 1) "1 passkey" else "$passkeys passkeys"
-                    EncryptionStatus.LOCKED -> "Locked"
-                    EncryptionStatus.LOADING -> null
-                    else -> "Off"
+                val encryptionAvailable by sending.encryption.available.collectAsStateWithLifecycle()
+                if (encryptionAvailable == true) {
+                    val encryptionStatus by sending.encryption.status.collectAsStateWithLifecycle()
+                    val passkeys = settings.pgp?.sealed?.size ?: 0
+                    val encryptionValue = when (encryptionStatus) {
+                        EncryptionStatus.UNLOCKED -> if (passkeys == 1) "1 passkey" else "$passkeys passkeys"
+                        EncryptionStatus.LOCKED -> "Locked"
+                        EncryptionStatus.LOADING -> null
+                        else -> "Off"
+                    }
+                    SettingRow(Icons.Outlined.Lock, "Encryption", encryptionValue, onClick = onEncryption)
                 }
-                SettingRow(Icons.Outlined.Lock, "Encryption", encryptionValue, onClick = onEncryption)
             }
             SectionTitle("Offline")
             Group { OfflineRows(savedMail, savedMailBytes) }

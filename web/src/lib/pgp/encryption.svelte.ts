@@ -67,6 +67,9 @@ function firestorePgp(value: PgpDoc): DocumentData {
  * encrypted messages. docs/pgp-contract.md.
  */
 export class EncryptionState {
+  #available = $state<boolean | null>(null);
+  // Waiting for `available` to be known.
+  #availableWaiters: ((available: boolean) => void)[] = [];
   /** `users/{uid}.pgp`, or null when the account has no key. */
   doc = $state.raw<PgpDoc | null>(null);
   /** Whether Firestore and this device's store have both answered. */
@@ -111,6 +114,32 @@ export class EncryptionState {
       async (data, address) => (await loadPgp()).keyFromAnswer(data, address),
     );
     void this.#loadDevice();
+  }
+
+  /**
+   * Whether encryption is shown at all: for now only to accounts with the `admin` claim
+   * (`AuthState.admin`), null until that is known. Without it the app acts as if encryption didn't
+   * exist; drop this flag to show encryption to everyone.
+   */
+  get available(): boolean | null {
+    return this.#available;
+  }
+
+  set available(value: boolean | null) {
+    this.#available = value;
+    if (value !== null) {
+      const waiters = this.#availableWaiters;
+      this.#availableWaiters = [];
+      for (const resolve of waiters) resolve(value);
+    }
+  }
+
+  /** Resolves with `available` once it is known. */
+  availableKnown(): Promise<boolean> {
+    const available = this.#available;
+    return available === null
+      ? new Promise((resolve) => this.#availableWaiters.push(resolve))
+      : Promise.resolve(available);
   }
 
   /** Whether the account has a key. */

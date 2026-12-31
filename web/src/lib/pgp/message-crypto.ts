@@ -267,6 +267,22 @@ export type PgpBadge = {
   unlock: boolean;
 };
 
+/**
+ * A message's encryption state as this account is shown it: locked mail reads as encrypted to
+ * another key while nothing here could unlock it, that is while encryption isn't `available` to the
+ * account (for now only admins see it) or, once `ready`, the account has no key.
+ */
+export function shownPgp(
+  pgp: MessagePgp,
+  account: { available: boolean | null; ready: boolean; hasKey: boolean },
+): MessagePgp {
+  const unlockable =
+    account.available === true && !(account.ready && !account.hasKey);
+  return pgp.status === "locked" && !unlockable
+    ? { status: "wrong-key", signature: null }
+    : pgp;
+}
+
 /** The badge for a message's encryption state; `sender` is how the reader names the sender. */
 export function pgpBadge(pgp: MessagePgp, sender: string): PgpBadge {
   const base = {

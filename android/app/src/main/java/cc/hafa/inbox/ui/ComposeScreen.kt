@@ -125,7 +125,7 @@ import cc.hafa.inbox.pgp.SendEncryption
 import cc.hafa.inbox.pgp.encryptionMark
 import cc.hafa.inbox.pgp.encryptionNote
 import cc.hafa.inbox.pgp.isEncryptingAddress
-import cc.hafa.inbox.pgp.sendEncryption
+import cc.hafa.inbox.pgp.composerEncryption
 import cc.hafa.inbox.pgp.warningText
 import cc.hafa.inbox.core.send.OutboxDoc
 import cc.hafa.inbox.core.send.OutboxStatus
@@ -141,7 +141,6 @@ import cc.hafa.inbox.mail.SendNotice
 import cc.hafa.inbox.mail.describeFile
 import cc.hafa.inbox.mail.missingFilesText
 import cc.hafa.inbox.mail.Sending
-import cc.hafa.inbox.pgp.EncryptionStatus
 import cc.hafa.inbox.ui.theme.paper
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -255,22 +254,19 @@ fun ComposeScreen(
     val outboxDocs by sending.outbox.docs.collectAsStateWithLifecycle()
     val knownKeys by sending.encryption.directory.known.collectAsStateWithLifecycle()
     val encryptionStatus by sending.encryption.status.collectAsStateWithLifecycle()
+    val encryptionAvailable by sending.encryption.available.collectAsStateWithLifecycle()
     val hasKey = settings.pgp != null
     val recipients by remember(session) { derivedStateOf { session.to + session.cc + session.bcc } }
     val recipientEmails = remember(recipients) { recipients.map { addressKey(it.email) } }
     val fromHafa = isEncryptingAddress(session.from.email)
     // Looked up without a key of the account's own too, to say when encrypting would have been possible.
-    LaunchedEffect(fromHafa, recipientEmails) {
-        if (fromHafa) sending.encryption.directory.request(recipientEmails)
+    LaunchedEffect(fromHafa, recipientEmails, encryptionAvailable) {
+        if (fromHafa && encryptionAvailable == true) sending.encryption.directory.request(recipientEmails)
     }
     val keys = if (fromHafa) knownKeys else emptyMap()
     // Until the account doc is read it isn't known whether the account has a key, so nothing shows.
-    val encryption = remember(session.from.email, recipients, keys, hasKey, encryptionStatus) {
-        if (encryptionStatus == EncryptionStatus.LOADING) {
-            SendEncryption.Plain
-        } else {
-            sendEncryption(session.from.email, recipients, keys, hasKey, encryptionStatus == EncryptionStatus.UNLOCKED)
-        }
+    val encryption = remember(session.from.email, recipients, keys, hasKey, encryptionStatus, encryptionAvailable) {
+        composerEncryption(encryptionAvailable, encryptionStatus, session.from.email, recipients, keys, hasKey)
     }
     val mark = encryptionMark(encryption, session.sendUnencrypted)
     val warning = warningText(encryption, session.sendUnencrypted)

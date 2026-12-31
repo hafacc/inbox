@@ -121,6 +121,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -1523,15 +1524,22 @@ class Sending(
         return true
     }
 
-    // Whether to encrypt, and an encrypted send's Bcc copies, come from the account and the outbox:
-    // nothing goes until both have been read. While a read is awaited (offline at a cold start, say)
-    // the flush waits for nothing; it runs again once both are read.
+    // Whether to encrypt, and an encrypted send's Bcc copies, come from the account, the outbox and
+    // whether encryption is available to the account: nothing goes until all three are known. While
+    // one is awaited (offline at a cold start, say) the flush waits for nothing; it runs again once
+    // all are known.
     private fun readyToFlush(): Boolean {
         val accountRead = account.firstRead.value
         val outboxRead = outbox.firstRead.value
-        if (accountRead == true && outboxRead == true) return true
-        if ((accountRead == null || outboxRead == null) && flushOnRead?.isActive != true) {
-            flushOnRead = scope.launch { if (account.awaitLoaded() && outbox.awaitLoaded()) requestFlush() }
+        val availableKnown = encryption.available.value != null
+        if (accountRead == true && outboxRead == true && availableKnown) return true
+        if ((accountRead == null || outboxRead == null || !availableKnown) && flushOnRead?.isActive != true) {
+            flushOnRead = scope.launch {
+                if (account.awaitLoaded() && outbox.awaitLoaded()) {
+                    encryption.available.first { it != null }
+                    requestFlush()
+                }
+            }
         }
         return false
     }

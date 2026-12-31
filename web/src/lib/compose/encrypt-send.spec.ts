@@ -3,17 +3,64 @@ import type { ComposeInput, Mailbox } from "@inbox/shared/compose";
 import * as pgp from "@inbox/shared/pgp";
 import { TEST_KEYS } from "../pgp/test-keys";
 import {
+  composerEncryption,
   encryptionMark,
   encryptionNote,
   outgoingMessages,
   plainReason,
   sendEncryption,
+  waitsForAvailable,
   warningText,
 } from "./encrypt-send";
 
 const { alice, bob, carol } = TEST_KEYS;
 const ana: Mailbox = { name: "Ana Ruiz", email: "ana@example.com" };
 const sam: Mailbox = { name: "Sam", email: "Sam@Example.com" };
+
+describe("composerEncryption", () => {
+  const keys = new Map<string, string | null>([["ana@example.com", "K"]]);
+
+  it("shows no marks while encryption isn't available to the account", () => {
+    for (const available of [false, null]) {
+      for (const [hasKey, unlocked] of [
+        [true, true],
+        [true, false],
+        [false, false],
+      ] as const) {
+        const state = composerEncryption(
+          available,
+          "user@hafa.cc",
+          [ana],
+          keys,
+          hasKey,
+          unlocked,
+        );
+        expect(state).toEqual({ kind: "plain" });
+        expect(encryptionMark(state)).toBeNull();
+        expect(encryptionNote(state)).toBeNull();
+        expect(warningText(state)).toBeNull();
+      }
+    }
+  });
+
+  it("shows the lock, the warning and the locked line once it is", () => {
+    const state = (hasKey: boolean, unlocked: boolean) =>
+      composerEncryption(true, "user@hafa.cc", [ana], keys, hasKey, unlocked);
+    expect(encryptionMark(state(true, true))).toBe("lock");
+    expect(encryptionMark(state(false, false))).toBe("warning");
+    expect(state(false, false).kind).toBe("no-own-key");
+    expect(encryptionNote(state(true, false))).not.toBeNull();
+  });
+});
+
+describe("waitsForAvailable", () => {
+  it("holds mail that could be encrypted until encryption's availability is known", () => {
+    expect(waitsForAvailable(null, "user@hafa.cc")).toBe(true);
+    expect(waitsForAvailable(true, "user@hafa.cc")).toBe(false);
+    expect(waitsForAvailable(false, "user@hafa.cc")).toBe(false);
+    expect(waitsForAvailable(null, "user@example.com")).toBe(false);
+  });
+});
 
 describe("sendEncryption", () => {
   const keys = new Map<string, string | null>([

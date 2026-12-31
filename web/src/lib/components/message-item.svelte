@@ -15,7 +15,7 @@
   import { getComposeHub } from "../compose/compose-hub.svelte";
   import { SENT_PLAIN_TEXT } from "../compose/encrypt-send";
   import { getMailState } from "../mail-state.svelte";
-  import { pgpBadge } from "../pgp/message-crypto";
+  import { pgpBadge, shownPgp } from "../pgp/message-crypto";
   import type { MessageView } from "../thread-detail";
   import { displayName } from "../thread-summary";
   import {
@@ -89,22 +89,19 @@
     });
   }
 
-  // An account without a key can't open any encrypted mail.
   const badge = $derived(
     message.pgp
-      ? pgpBadge(
-          mail.encryption.ready &&
-            !mail.encryption.hasKey &&
-            message.pgp.status === "locked"
-            ? { status: "wrong-key", signature: null }
-            : message.pgp,
-          sender,
-        )
+      ? pgpBadge(shownPgp(message.pgp, mail.encryption), sender)
       : null,
+  );
+  const offersUnlock = $derived(
+    badge?.unlock === true &&
+      mail.encryption.hasKey &&
+      mail.encryption.available === true,
   );
   // Mail this account sent as is though a recipient had a key.
   const plainNote = $derived(
-    message.plainReason === undefined
+    message.plainReason === undefined || mail.encryption.available !== true
       ? null
       : SENT_PLAIN_TEXT[message.plainReason],
   );
@@ -283,7 +280,7 @@
             <Lock class="w-4 h-4 shrink-0 text-done" aria-hidden="true" />
             {badge.problem}
           </p>
-          {#if badge.unlock && mail.encryption.hasKey}
+          {#if offersUnlock}
             <button
               type="button"
               onclick={() => mail.encryption.requestUnlock()}
@@ -409,7 +406,7 @@
       >
         <Lock class="w-4 h-4 shrink-0" aria-hidden="true" />
         <span class="flex-1 min-w-48">{badge.problem}</span>
-        {#if badge.unlock && mail.encryption.hasKey}
+        {#if offersUnlock}
           <button
             type="button"
             onclick={() => mail.encryption.requestUnlock()}
