@@ -1,6 +1,8 @@
 import {
   answerHeaders,
   type ComposeInput,
+  DRAFT_FROM_HEADER,
+  draftFrom,
   draftLinks,
   InvalidAddressError,
   InvalidHeaderError,
@@ -441,7 +443,10 @@ export function snapshotFromDraft(
       draftId,
       messageId: message.id,
       threadId: message.threadId,
-      from: parseAddressList(headerValue(headers, "From"))[0]?.email ?? "",
+      from: draftFrom(
+        parseAddressList(headerValue(headers, "From"))[0]?.email ?? "",
+        headerValue(headers, DRAFT_FROM_HEADER) ?? null,
+      ),
       to: parseAddressList(headerValue(headers, "To")),
       cc: parseAddressList(headerValue(headers, "Cc")),
       bcc: parseAddressList(headerValue(headers, "Bcc")),

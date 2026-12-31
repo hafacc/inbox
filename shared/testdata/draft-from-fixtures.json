@@ -1,0 +1,89 @@
+{
+  "_doc": "A draft from an @hafa.cc address carries the address in X-Inbox-From, which Gmail keeps when it rewrites the draft's From to the account's own (shared/src/compose/draft-from.ts, Android :core compose/DraftFrom.kt, InboxCore DraftFrom.swift). `mark`: withDraftFrom(mime) == expect. `read`: draftFrom(from, marked) == expect.",
+  "header": "X-Inbox-From",
+  "mark": [
+    {
+      "name": "an @hafa.cc sender with a name gets the header first",
+      "mime": "From: Ana Lima <ana@hafa.cc>\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n",
+      "expect": "X-Inbox-From: ana@hafa.cc\r\nFrom: Ana Lima <ana@hafa.cc>\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n"
+    },
+    {
+      "name": "a bare @hafa.cc sender too",
+      "mime": "From: ana@hafa.cc\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n",
+      "expect": "X-Inbox-From: ana@hafa.cc\r\nFrom: ana@hafa.cc\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n"
+    },
+    {
+      "name": "the domain in any case, the address as written",
+      "mime": "From: \"Ana\" <Ana@Hafa.CC>\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n",
+      "expect": "X-Inbox-From: Ana@Hafa.CC\r\nFrom: \"Ana\" <Ana@Hafa.CC>\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n"
+    },
+    {
+      "name": "a folded From is read whole",
+      "mime": "From: =?UTF-8?Q?Ana_Lima?=\r\n <ana@hafa.cc>\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n",
+      "expect": "X-Inbox-From: ana@hafa.cc\r\nFrom: =?UTF-8?Q?Ana_Lima?=\r\n <ana@hafa.cc>\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n"
+    },
+    {
+      "name": "a Gmail sender is left alone",
+      "mime": "From: Ana <ana@gmail.example.com>\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n",
+      "expect": "From: Ana <ana@gmail.example.com>\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n"
+    },
+    {
+      "name": "another domain ending in hafa.cc is left alone",
+      "mime": "From: ana@nothafa.cc\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n",
+      "expect": "From: ana@nothafa.cc\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n"
+    },
+    {
+      "name": "a message that already has the header is left alone",
+      "mime": "X-Inbox-From: ana@hafa.cc\r\nFrom: ana@hafa.cc\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n",
+      "expect": "X-Inbox-From: ana@hafa.cc\r\nFrom: ana@hafa.cc\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n"
+    },
+    {
+      "name": "a From in the body doesn't count",
+      "mime": "To: bob@example.com\r\n\r\nFrom: ana@hafa.cc\r\n",
+      "expect": "To: bob@example.com\r\n\r\nFrom: ana@hafa.cc\r\n"
+    },
+    {
+      "name": "two From lines are left alone",
+      "mime": "From: ana@hafa.cc\r\nFrom: bo@hafa.cc\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n",
+      "expect": "From: ana@hafa.cc\r\nFrom: bo@hafa.cc\r\nTo: bob@example.com\r\nSubject: Hi\r\n\r\nHello\r\n"
+    }
+  ],
+  "read": [
+    {
+      "name": "the header wins over the From Gmail put there",
+      "from": "ana@gmail.example.com",
+      "marked": "ana@hafa.cc",
+      "expect": "ana@hafa.cc"
+    },
+    {
+      "name": "trimmed",
+      "from": "ana@gmail.example.com",
+      "marked": "  ana@hafa.cc ",
+      "expect": "ana@hafa.cc"
+    },
+    {
+      "name": "no header keeps the From",
+      "from": "ana@gmail.example.com",
+      "marked": null,
+      "expect": "ana@gmail.example.com"
+    },
+    {
+      "name": "a header off @hafa.cc is ignored",
+      "from": "ana@gmail.example.com",
+      "marked": "eve@example.com",
+      "expect": "ana@gmail.example.com"
+    },
+    {
+      "name": "a header with two addresses is ignored",
+      "from": "ana@gmail.example.com",
+      "marked": "ana@hafa.cc, eve@hafa.cc",
+      "expect": "ana@gmail.example.com"
+    },
+    {
+      "name": "an empty header is ignored",
+      "from": "ana@hafa.cc",
+      "marked": "",
+      "expect": "ana@hafa.cc"
+    }
+  ]
+}

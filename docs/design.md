@@ -1046,6 +1046,12 @@ All sends go one way:
      clients can write): sends the raw message through Resend SMTP (so PGP/MIME survives) with
      `Date` set to the send time, a `Message-ID` kept or added, and `Bcc` left off; then
      `messages.insert`s the copy (with `Bcc`) into the thread with `SENT` and deletes the draft.
+     Gmail saves a draft from an address that isn't one of its send-as addresses as from the
+     account's own, so a draft from the Gmail address or a verified alias is accepted here and goes
+     out with the doc's address in its `From` (its name kept). So the apps know it too, a draft
+     from @hafa.cc carries its address in `X-Inbox-From`, a header Gmail keeps; every app opens a
+     draft from that address (`shared/src/compose/draft-from.ts`, fixtures in
+     `shared/testdata/draft-from-fixtures.json`), and the server drops it from what goes out.
      It also refuses a `From` whose name or comment holds an email address, and a `Sender` or
      `Reply-To` naming another @hafa.cc address.
 
