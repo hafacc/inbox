@@ -57,6 +57,15 @@ class SendDirectlyTest {
     }
 
     @Test
+    fun `a refusal says what gmail said and what to do`() {
+        assertEquals(
+            "Gmail refused it (Invalid To header). Edit it to check the addresses, then send again.",
+            refusalText(" Invalid To header. "),
+        )
+        assertEquals("Gmail refused it. Edit it to check the addresses, then send again.", refusalText(""))
+    }
+
+    @Test
     fun sendsOnceAndRecordsIt() = runTest {
         val fake = Fake()
         assertEquals(DirectSendResult.SENT, sendDirectly(fake, "d-1", "ana@gmail.example.com", this))
@@ -98,7 +107,7 @@ class SendDirectlyTest {
         val fake = Fake()
         fake.sendError = GmailException(400, "Invalid To header", "invalidArgument")
         assertEquals(DirectSendResult.REFUSED, sendDirectly(fake, "d-1", "ana@gmail.example.com", this))
-        assertEquals(listOf("Invalid To header"), fake.refusals)
+        assertEquals(listOf("Gmail refused it (Invalid To header). Edit it to check the addresses, then send again."), fake.refusals)
         assertEquals("refused claim-0123456789abcdef", fake.calls.last())
         for (error in listOf(GmailException(503, "busy"), GmailException(429, "slow down"), GmailException(404, "gone"), IOException("reset"))) {
             fake.calls.clear()

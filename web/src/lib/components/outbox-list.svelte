@@ -91,30 +91,35 @@
 {#snippet recipients(preview: DraftPreview | undefined)}
   {@const first = preview?.to[0] ?? preview?.bcc[0] ?? { name: "", email: "?" }}
   <Avatar person={first} />
-  <div class="w-44 shrink-0 truncate">
-    <span class="text-text-secondary">To </span
-    ><span class="font-semibold"
-      >{preview
-        ? recipientsLine(preview.to) ||
-          (preview.bcc.length > 0
-            ? `${recipientsLine(preview.bcc)} (Bcc)`
-            : "(no recipients)")
-        : "…"}</span
-    >
-  </div>
-  <div class="flex-1 min-w-0 truncate">
-    <span class="font-medium">{preview?.subject || "(no subject)"}</span>
-    {#if preview?.snippet}
-      <span class="text-text-secondary">
-        — {decodeEntities(preview.snippet)}</span
+  <!-- on a phone, the subject goes under the recipients -->
+  <div
+    class="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-4"
+  >
+    <div class="sm:w-44 shrink-0 truncate">
+      <span class="text-text-secondary mr-1">To</span
+      ><span class="font-semibold"
+        >{preview
+          ? recipientsLine(preview.to) ||
+            (preview.bcc.length > 0
+              ? `${recipientsLine(preview.bcc)} (Bcc)`
+              : "(no recipients)")
+          : "…"}</span
       >
-    {/if}
+    </div>
+    <div class="flex-1 min-w-0 truncate">
+      <span class="font-medium">{preview?.subject || "(no subject)"}</span>
+      {#if preview?.snippet}
+        <span class="text-text-secondary">
+          — {decodeEntities(preview.snippet)}</span
+        >
+      {/if}
+    </div>
   </div>
 {/snippet}
 
 {#snippet heldRow(held: HeldSend)}
-  <li class="group/row bg-surface">
-    <div class="h-14 flex items-center gap-4 px-4">
+  <li class="group/row border-t border-separator first:border-t-0">
+    <div class="min-h-14 py-2 sm:py-0 flex items-center gap-4 px-4">
       {@render recipients(held.preview ?? undefined)}
       <div
         class="hidden group-hover/row:flex group-focus-within/row:flex items-center gap-1"
@@ -128,9 +133,9 @@
         </button>
       </div>
       <span
-        class="shrink-0 text-[13px] text-text-secondary truncate max-w-48 group-hover/row:hidden group-focus-within/row:hidden"
+        class="hidden sm:inline shrink-0 text-[13px] text-text-secondary truncate max-w-48 sm:group-hover/row:hidden sm:group-focus-within/row:hidden"
       >
-        <span>From</span> <span class="text-text">{held.from}</span>
+        <span class="mr-1">From</span><span class="text-text">{held.from}</span>
       </span>
       <span
         class="shrink-0 text-right text-[13px] text-text-secondary whitespace-nowrap"
@@ -149,8 +154,8 @@
   {@const settled = failed || blocked !== null}
   {@const underWay = isUnderWay(entry, mail.now)}
   {@const retry = retryView(entry, mail.now)}
-  <li class="group/row bg-surface">
-    <div class="h-14 flex items-center gap-4 px-4">
+  <li class="group/row border-t border-separator first:border-t-0">
+    <div class="min-h-14 py-2 sm:py-0 flex items-center gap-4 px-4">
       {@render recipients(preview)}
       {#if !settled}
         <div
@@ -187,11 +192,13 @@
       {/if}
       <span
         class={[
-          "shrink-0 text-[13px] text-text-secondary truncate max-w-48",
-          !settled && "group-hover/row:hidden group-focus-within/row:hidden",
+          "hidden sm:inline shrink-0 text-[13px] text-text-secondary truncate max-w-48",
+          !settled &&
+            "sm:group-hover/row:hidden sm:group-focus-within/row:hidden",
         ]}
       >
-        <span>From</span> <span class="text-text">{entry.from}</span>
+        <span class="mr-1">From</span
+        ><span class="text-text">{entry.from}</span>
       </span>
       <span
         class={[
@@ -215,7 +222,7 @@
     {#if retry}
       <div
         role="status"
-        class="mx-4 mb-3 -mt-1 ml-16 min-h-9 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-muted text-[13px]"
+        class="mr-4 mb-3 ml-16 min-h-9 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-muted text-[13px]"
       >
         <RefreshCw
           class="w-4 h-4 shrink-0 text-text-secondary"
@@ -232,7 +239,7 @@
     {#if blocked !== null}
       <div
         role="status"
-        class="mx-4 mb-3 -mt-1 ml-16 h-9 flex items-center gap-2 px-3 rounded-xl bg-surface-muted text-[13px]"
+        class="mr-4 mb-3 ml-16 min-h-9 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-muted text-[13px]"
       >
         <Clock
           class="w-4 h-4 shrink-0 text-text-secondary"
@@ -269,12 +276,10 @@
     {#if failure}
       <div
         role="alert"
-        class="mx-4 mb-3 -mt-1 ml-16 h-9 flex items-center gap-2 px-3 rounded-xl bg-danger-soft text-[13px] text-danger"
+        class="mr-4 mb-3 ml-16 min-h-9 flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 rounded-xl bg-danger-soft text-[13px] text-danger"
       >
         <CircleAlert class="w-4 h-4 shrink-0" aria-hidden="true" />
-        <span class="flex-1 min-w-0 truncate" title={failure.message}
-          >Couldn't send — {failure.message}</span
-        >
+        <span class="flex-1 min-w-48">{failure.message}</span>
         {#if failure.canRetry}
           <button
             type="button"
@@ -321,14 +326,17 @@
   <p class="pt-16 text-center text-text-secondary">Nothing waiting to send.</p>
 {:else}
   {#each sections as section (section.key)}
-    <section aria-label={section.title} class="mb-2">
+    <section aria-label={section.title}>
       <h2
-        class="h-12 flex items-end pb-2 px-4 text-[13px] font-semibold text-text-secondary"
+        class={[
+          "flex items-end px-5 pb-2.5 text-[13px] font-semibold text-text-secondary",
+          section === sections[0] ? "h-9" : "h-14",
+        ]}
       >
         {section.title}
       </h2>
       <ul
-        class="flex flex-col gap-px bg-border border border-border rounded-card overflow-hidden"
+        class="flex flex-col rounded-card bg-surface shadow-card overflow-hidden"
       >
         {#each section.items as item (item.key)}
           {#if item.kind === "held"}

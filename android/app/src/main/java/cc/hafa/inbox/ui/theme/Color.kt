@@ -59,6 +59,10 @@ data class PaperColors(
     val doneSoft: Color,
     /** delete and errors */
     val danger: Color,
+    /** a light fill of [danger], behind an error */
+    val dangerSoft: Color,
+    /** text on [danger] */
+    val onDanger: Color,
     /** the undo bar */
     val snackbar: Color,
     /** text on [snackbar] */
@@ -107,6 +111,8 @@ fun paperColors(tokens: Map<String, Color>): PaperColors {
         done = token("done"),
         doneSoft = token("done-soft"),
         danger = token("danger"),
+        dangerSoft = token("danger-soft"),
+        onDanger = token("on-danger"),
         snackbar = token("snackbar"),
         onSnackbar = token("on-snackbar"),
         snackbarAccent = token("snackbar-accent"),

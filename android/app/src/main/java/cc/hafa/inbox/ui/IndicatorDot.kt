@@ -32,6 +32,9 @@ enum class DotTone {
 
     /** something that needs the user */
     PROBLEM,
+
+    /** something that failed */
+    FAILED,
 }
 
 /**
@@ -50,6 +53,7 @@ fun IndicatorDot(
     val color = when (tone) {
         DotTone.UNREAD -> paper.accent
         DotTone.PROBLEM -> paper.snooze
+        DotTone.FAILED -> paper.danger
     }
     val shift = if (round) RING_WIDTH else DOT_SIZE / 2 + RING_WIDTH
     Box(modifier) {

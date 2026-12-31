@@ -1,19 +1,23 @@
 package cc.hafa.inbox.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,10 +45,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -55,13 +59,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.hafa.inbox.core.mail.MailModel
-import cc.hafa.inbox.core.runSuspendCatching
 import cc.hafa.inbox.core.mail.Mailbox
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.View
+import cc.hafa.inbox.core.runSuspendCatching
 import cc.hafa.inbox.ui.theme.paper
 import cc.hafa.inbox.ui.theme.rowHighlight
 import kotlinx.coroutines.launch
@@ -160,8 +165,7 @@ internal fun MoreSheet(
                         icon = Icons.Outlined.Outbox,
                         selected = shownView == OUTBOX_VIEW,
                         count = outbox.count.toLong(),
-                        // Failed sends turn the count red, as on the web.
-                        countAlert = if (outbox.failed > 0) "${outbox.failed} couldn't send" else null,
+                        failed = outbox.failed,
                         onClick = { pick(onOutbox) },
                     )
                 }
@@ -279,7 +283,7 @@ private fun SheetHeading(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** A view in the sheet's grid: its icon over its name, its [count] beside the name (red with [countAlert]). */
+/** A view in the sheet's grid: its icon over its name, its [count] beside the name, or [failed] sends as a red badge on the icon. */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.GridView(
     name: String,
@@ -287,12 +291,12 @@ private fun androidx.compose.foundation.layout.RowScope.GridView(
     selected: Boolean,
     count: Long,
     onClick: () -> Unit,
-    countAlert: String? = null,
+    failed: Int = 0,
 ) {
     val tint = if (selected) paper.accentStrong else paper.textSecondary
     val said = when {
+        failed > 0 -> "$name, $failed couldn't send"
         count <= 0 -> name
-        countAlert != null -> "$name, $count, $countAlert"
         else -> "$name, $count"
     }
     Column(
@@ -310,7 +314,26 @@ private fun androidx.compose.foundation.layout.RowScope.GridView(
                 this.selected = selected
             },
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Box {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+            if (failed > 0) {
+                Text(
+                    failed.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = paper.onDanger,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 10.dp, y = (-6).dp)
+                        .border(2.dp, if (selected) paper.accentSoft else paper.card, CircleShape)
+                        .padding(2.dp)
+                        .background(paper.danger, CircleShape)
+                        .defaultMinSize(minWidth = 16.dp)
+                        .padding(horizontal = 4.dp),
+                )
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 name,
@@ -319,12 +342,12 @@ private fun androidx.compose.foundation.layout.RowScope.GridView(
                 color = tint,
                 maxLines = 1,
             )
-            if (count > 0) {
+            if (count > 0 && failed == 0) {
                 Text(
                     count.toString(),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (countAlert != null) paper.danger else paper.faint,
+                    color = paper.faint,
                 )
             }
         }

@@ -1,4 +1,4 @@
-<!-- @component The phone's bar of views, floating at the bottom of the screen: Inbox, Snoozed, Todos (while todos are on), Done and More, and a round Search button beside it. The current view's tab is lit, More for a view only it reaches; a tap on the current tab glides the list to its top, on another shows that view. A touch swipe along the tabs shows the neighboring view, lighting it while the finger is down. It steps aside while a text field has the keyboard up. -->
+<!-- @component The phone's bar of views, floating at the bottom of the screen: Inbox, Snoozed, Todos (while todos are on), Done and More (its dot red while a send failed), and a round Search button beside it. The current view's tab is lit, More for a view only it reaches; a tap on the current tab glides the list to its top, on another shows that view. A touch swipe along the tabs shows the neighboring view, lighting it while the finger is down. It steps aside while a text field has the keyboard up. -->
 <script lang="ts">
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import Clock from "@lucide/svelte/icons/clock";
@@ -17,6 +17,7 @@
   let {
     moreOpen,
     problem,
+    failed,
     searchTitle,
     onMore,
     onSearch,
@@ -25,6 +26,8 @@
     moreOpen: boolean;
     /** whether something in More needs attention (the @hafa.cc address isn't set up) */
     problem: boolean;
+    /** how many sends failed (the Outbox, in More), which outweighs `problem` */
+    failed: number;
     /** the Search button's tooltip, with its key */
     searchTitle: string;
     /** open the More sheet */
@@ -193,13 +196,17 @@
       aria-haspopup="dialog"
       aria-expanded={moreOpen}
       aria-current={onTab ? undefined : "page"}
-      aria-label={problem ? "More. Your @hafa.cc address isn't set up" : "More"}
+      aria-label={failed > 0
+        ? `More. ${failed} couldn't send`
+        : problem
+          ? "More. Your @hafa.cc address isn't set up"
+          : "More"}
       onclick={onMore}
       class={[tabClass, onTab ? plainClass : litClass]}
     >
       <IndicatorDot
-        show={problem}
-        tone="warning"
+        show={problem || failed > 0}
+        tone={failed > 0 ? "danger" : "warning"}
         ring={onTab
           ? "var(--color-surface-raised)"
           : "var(--color-accent-soft)"}

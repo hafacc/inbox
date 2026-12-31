@@ -147,24 +147,29 @@ export type FailureView = {
 };
 
 const FAILURE_TEXT: Record<OutboxErrorCode, string> = {
-  "draft-missing": "The draft was deleted before it could go.",
-  "from-mismatch": "The draft's From address changed.",
-  "not-owned": "You can't send from this address.",
-  rejected: "The mail server refused it.",
+  "draft-missing":
+    "The draft was deleted before it could go. Dismiss this and write it again.",
+  "from-mismatch":
+    "The draft's sender was changed somewhere else. Edit it to check the From address, then send again.",
+  "not-owned":
+    "You can't send from this address anymore. Edit it and pick another From address.",
+  rejected: "It was refused. Edit it to check the addresses, then send again.",
   uncertain:
-    "It may have been delivered. Check Sent first: sending again sends it again.",
-  unavailable: "It kept failing, so it stopped trying.",
+    "It may have gone already. Check Sent first, since sending again may send it twice.",
+  unavailable:
+    "It kept failing, so it stopped trying. Send it again to try once more.",
 };
 
 /** The reason and actions for a failed send. */
 export function failureView(error: OutboxDoc["error"]): FailureView {
   const code = (error?.code ?? "unavailable") as OutboxErrorCode;
   const known = FAILURE_TEXT[code] as string | undefined;
-  // The server's message is already readable English; for these it says the most.
+  // A refusal's own message says what was refused and what to do; the others are said here.
   const message =
-    (code === "rejected" || code === "unavailable") && error?.message
-      ? error.message
-      : (known ?? (error?.message || "It couldn't be sent."));
+    code === "rejected" || known === undefined
+      ? error?.message ||
+        (known ?? "It couldn't be sent. Send it again to try once more.")
+      : known;
   return {
     message,
     canRetry: code !== "draft-missing" && code !== "not-owned",

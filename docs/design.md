@@ -538,7 +538,8 @@ except where the list says.
   its right sit what isn't a view: Focus in the inbox, the label's settings on a label, and the
   offline mark.
 - **More** opens a bottom sheet: "More views", a grid of Sent, Drafts (with its count), the Outbox
-  while it is listed (its count red, read as "N couldn't send", when a send failed) and Spam; then
+  while it is listed (when a send failed, a red badge on it with how many, read as "N couldn't
+  send", in place of its count, and the More tab carries a red mark or count too) and Spam; then
   Labels, the labels shown in the menu (each label's "Show in More" setting; the web's sidebar
   setting) with their marks and inbox counts; then the Focus switch ("Only pinned mail and todos in
   the inbox", which flips in place), Settings, and the account (its avatar and address) with Sign

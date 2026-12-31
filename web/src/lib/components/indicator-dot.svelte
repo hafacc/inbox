@@ -1,4 +1,4 @@
-<!-- @component A small dot on the top-right corner of an icon or avatar: accent for unread mail, warning for something that needs attention. It grows in and shrinks out. -->
+<!-- @component A small dot on the top-right corner of an icon or avatar: accent for unread mail, warning for something that needs attention, danger for something that failed. It grows in and shrinks out. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { cubicOut } from "svelte/easing";
@@ -17,8 +17,8 @@
   }: {
     /** whether the dot is shown */
     show: boolean;
-    /** its color: accent for unread mail, warning for a problem */
-    tone: "accent" | "warning";
+    /** its color: accent for unread mail, warning for a problem, danger for a failure */
+    tone: "accent" | "warning" | "danger";
     /** the color of the ring that sets it off, matching what's behind it */
     ring?: string;
     /** what the dot means, for screen readers; without it the dot is hidden from them */
@@ -31,7 +31,11 @@
     children: Snippet;
   } = $props();
 
-  const TONES = { accent: "bg-accent", warning: "bg-snooze" } as const;
+  const TONES = {
+    accent: "bg-accent",
+    warning: "bg-snooze",
+    danger: "bg-danger",
+  } as const;
   const duration = $derived(prefersReducedMotion.current ? 0 : 150);
 </script>
 

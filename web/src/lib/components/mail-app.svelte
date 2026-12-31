@@ -794,6 +794,7 @@
           <PhoneTabBar
             {moreOpen}
             problem={addressTrouble}
+            failed={hub.failedCount}
             searchTitle={keyTitle("Search", "/", hub.settings.shortcuts)}
             onMore={() => (moreOpen = true)}
             onSearch={openPhoneSearch}

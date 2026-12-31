@@ -145,9 +145,9 @@ private fun OutboxCard(item: OutboxItem, sending: Sending, now: Long, onOpen: (O
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(32.dp).background(if (failed) paper.snoozeSoft else paper.accentSoft, CircleShape),
+                modifier = Modifier.size(32.dp).background(if (failed) paper.dangerSoft else paper.accentSoft, CircleShape),
             ) {
-                Icon(look.icon, contentDescription = null, tint = if (failed) paper.onSnoozeSoft else paper.accent, modifier = Modifier.size(18.dp))
+                Icon(look.icon, contentDescription = null, tint = if (failed) paper.danger else paper.accent, modifier = Modifier.size(18.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 val to = item.to.joinToString(", ") { it.name.ifEmpty { it.email } }
@@ -169,7 +169,7 @@ private fun OutboxCard(item: OutboxItem, sending: Sending, now: Long, onOpen: (O
             Text(
                 look.status,
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = if (failed) paper.onSnoozeSoft else paper.textSecondary,
+                color = if (failed) paper.danger else paper.textSecondary,
                 modifier = Modifier.padding(end = 8.dp),
             )
         }
