@@ -14,7 +14,13 @@
   import IndicatorDot from "./indicator-dot.svelte";
   import LabelMark from "./label-mark.svelte";
   import { mailboxList } from "./mailboxes.svelte";
-  import { menuDivider, menuHeading, menuIcon, menuItem } from "./menu";
+  import {
+    menuDivider,
+    menuHeading,
+    menuIcon,
+    menuIconSize,
+    menuItem,
+  } from "./menu";
   import NotificationsToggle from "./notifications-toggle.svelte";
   import { sheetDrag } from "./sheet-drag";
   import { growSheet } from "./sheet-grow";
@@ -277,9 +283,9 @@
               onClose();
               onSignOut();
             }}
-            class="h-12 shrink-0 flex items-center gap-2 px-4 rounded-full text-sm font-medium text-text-secondary hover:bg-surface-hover hover:text-text transition-colors"
+            class="h-12 shrink-0 flex items-center gap-2 px-3 rounded-full text-sm font-medium text-text-secondary outline-none hover:bg-menu-hover hover:text-text focus-visible:bg-menu-hover focus-visible:text-text transition-colors"
           >
-            <LogOut class="w-[18px] h-[18px]" aria-hidden="true" />
+            <LogOut class={menuIconSize} aria-hidden="true" />
             Sign out
           </button>
         </div>
