@@ -165,9 +165,15 @@ service cloud.firestore {
         && isRecoverySealed(pgp.recoverySealed);
     }
 
-    // pgp absent (no key, or removed) or well formed.
+    // Whether the caller has the custom claim admin: true.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.get('admin', false) == true;
+    }
+
+    // pgp absent (no key, or removed) or well formed. Temporary: only admins may set or change a
+    // key while encryption is shown to admins alone (design.md, "Encrypted mail").
     function pgpOk(data) {
-      return !('pgp' in data) || isPgp(data.pgp);
+      return !('pgp' in data) || (isAdmin() && isPgp(data.pgp));
     }
 
     // settings holds only what the apps write, each of its type: theme one of the color themes in
@@ -459,7 +465,7 @@ service cloud.firestore {
 
       allow create: if request.auth != null && docId == 'global' && validBump({});
       allow update: if request.auth != null && docId == 'global' && validBump(resource.data);
-      allow read: if request.auth != null && request.auth.token.admin == true;
+      allow read: if isAdmin();
     }
   }
 }

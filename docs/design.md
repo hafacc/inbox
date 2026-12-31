@@ -1930,6 +1930,18 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
 
 ### Encrypted mail (OpenPGP)
 
+- **Temporary: encryption is shown only to accounts with the Firebase Auth custom claim
+  `admin: true`** (until @hafa.cc mail goes out through Amazon SES and encrypted sends are tested
+  again); without it the apps act as if encryption didn't exist, the rules refuse writing a key,
+  and `publishKey` publishes none. Each app reads the claim from its ID token, again each time the
+  token changes, into one flag (web `EncryptionState.available`, Android `Encryption.available`,
+  iPhone `Encryption.available`). Until the flag is known (null), the screens hide encryption, but
+  no send or draft save reaches Gmail (on web only those from @hafa.cc wait): the device keeps it
+  and sends it once the flag is read, as unknown would build it plain; a claim read that fails keeps the last
+  value. Make an account an admin with `cd firebase && bun set-admin
+  <email>` (`firebase/scripts/set-admin.ts`: Application Default Credentials, e.g.
+  `gcloud auth application-default login`; keeps the account's other claims); it applies on the
+  account's next ID token refresh (sign out and in to force it).
 - **The private key is stored on our server, locked, and unlocked on a device by a passkey.**
   - A passkey's PRF extension gives a device a secret only after fingerprint / screen lock, the same
     secret on every device the passkey syncs to. Google Password Manager syncs passkeys end to end

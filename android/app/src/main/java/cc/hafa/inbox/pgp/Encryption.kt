@@ -126,6 +126,12 @@ class Encryption(
     private val account: AccountStore,
     private val gmail: GmailClient,
     dao: MailDao,
+    /**
+     * Whether encryption is shown at all: for now only to accounts with the `admin` claim
+     * (`AuthManager.isAdmin`), null until that is known. Without it the app acts as if encryption
+     * didn't exist; drop this flag to show encryption to everyone.
+     */
+    val available: StateFlow<Boolean?>,
 ) {
     /** Recipients' keys. */
     val directory = KeyDirectory(dao, scope)
@@ -138,7 +144,7 @@ class Encryption(
     suspend fun needsUnlock(from: String, recipients: List<String>): Boolean {
         // Without the account doc it isn't known whether the account has a key; the send waits in flush.
         if (!account.awaitLoaded()) return false
-        if (account.settings.value.pgp == null || privateKey() != null) return false
+        if (available.value != true || account.settings.value.pgp == null || privateKey() != null) return false
         val answers = keysWithin(recipients)
         if (answers.values.any { it == KeyAnswer.Unknown }) return false
         val keys = answers.mapValues { (it.value as KeyAnswer.Known).key }
@@ -498,7 +504,7 @@ class Encryption(
      * [unencrypted]. Without the account's key such a recipient counts as having none.
      */
     suspend fun outgoing(from: String, recipients: List<String>, unencrypted: Boolean = false, sending: Boolean = false): Outgoing {
-        if (!isEncryptingAddress(from) || recipients.isEmpty()) return Outgoing(null, null, null)
+        if (available.value != true || !isEncryptingAddress(from) || recipients.isEmpty()) return Outgoing(null, null, null)
         val record = account.settings.value.pgp
         val autocrypt = record?.takeIf { addressKey(from) == ownAddress() }
             ?.let { runCatching { autocryptHeaderValue(from, it.publicKey) }.getOrNull() }

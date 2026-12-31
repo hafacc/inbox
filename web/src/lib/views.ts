@@ -43,6 +43,15 @@ export const SETTINGS_SECTIONS: readonly {
   { section: "shortcuts", title: "Shortcuts & search" },
 ];
 
+/** The settings pages the account sees: Encryption only while `encryptionShown`. */
+export function settingsSections(
+  encryptionShown: boolean,
+): readonly { section: SettingsSection; title: string }[] {
+  return encryptionShown
+    ? SETTINGS_SECTIONS
+    : SETTINGS_SECTIONS.filter((entry) => entry.section !== "encryption");
+}
+
 /** Gmail's search for Done: archived mail that isn't spam, trash, sent or a draft. */
 export const DONE_QUERY = "-in:inbox -in:spam -in:trash -in:sent -in:draft";
 

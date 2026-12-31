@@ -70,6 +70,35 @@ export function sendEncryption(
 }
 
 /**
+ * How the composer's message will go as the composer shows it: always plain while encryption isn't
+ * `available` to the account (for now only admins see it; `EncryptionState.available`), else
+ * `sendEncryption`.
+ */
+export function composerEncryption(
+  available: boolean | null,
+  from: string,
+  recipients: readonly Mailbox[],
+  keys: ReadonlyMap<string, string | null>,
+  accountHasKey: boolean,
+  unlocked: boolean,
+): SendEncryption {
+  return available === true
+    ? sendEncryption(from, recipients, keys, accountHasKey, unlocked)
+    : { kind: "plain" };
+}
+
+/**
+ * Whether a message from `from` has to wait before it is built: it could go encrypted, but whether
+ * encryption is `available` to the account isn't known yet, and built now it would go plain.
+ */
+export function waitsForAvailable(
+  available: boolean | null,
+  from: string,
+): boolean {
+  return available === null && isEncryptingAddress(from);
+}
+
+/**
  * The mark on the send button and on recipients with a key: a lock when the message goes
  * encrypted (a locked device asks to unlock first), a warning when it goes as is though someone
  * has a key, else none. `sendPlain`: the user chose to send without encryption.

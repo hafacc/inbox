@@ -92,6 +92,9 @@
   );
 
   const hub = setComposeHub(new ComposeHub(mail));
+  $effect(() => {
+    mail.encryption.available = auth.admin;
+  });
   const theme = getThemeState();
   followPlaces(mail, hub.answerFromNotification);
   $effect(() => () => {

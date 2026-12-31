@@ -241,6 +241,7 @@ fun ThreadScreen(
     val id = model.openId ?: return
     val summary = model.rowSummary(id)
     val detail = model.detail?.takeIf { it.id == id }
+    val encryptionShown = state.encryption.available.collectAsStateWithLifecycle().value == true
     val threadTodos = ThreadTodos(todos, todoActions?.takeIf { todos.enabled })
     val sender = detail?.messages?.lastOrNull()?.from?.email?.takeIf { it.isNotEmpty() }
     val snoozedNow = summary != null && model.filtered(summary, model.rowStatus(id)).snoozed
@@ -313,6 +314,7 @@ fun ThreadScreen(
                     model,
                     previous,
                     previews[previous],
+                    encryptionShown,
                     Modifier.graphicsLayer {
                         translationX = offset.value - shift
                         alpha = pageOpacity(translationX, size.width)
@@ -324,6 +326,7 @@ fun ThreadScreen(
                     model,
                     next,
                     previews[next],
+                    encryptionShown,
                     Modifier.graphicsLayer {
                         translationX = offset.value + shift
                         alpha = pageOpacity(translationX, size.width)
@@ -359,7 +362,7 @@ fun ThreadScreen(
                                     ListError(model.detailError ?: "", state::retryDetail)
                                 }
                                 // A thread just swiped to shows its saved copy until it opens.
-                                preview != null -> PreviewMessages(model, preview)
+                                preview != null -> PreviewMessages(model, preview, encryptionShown)
                                 else -> Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(top = 64.dp)) {
                                     CircularProgressIndicator(color = paper.accent)
                                 }
@@ -560,7 +563,13 @@ private fun LinePill(tool: ThreadTool, onClick: () -> Unit) {
  * copy (else its row's sender and snippet). It reads nothing, marks nothing read and takes no input.
  */
 @Composable
-private fun NeighborPage(model: MailModel, id: String, saved: ThreadDetail?, modifier: Modifier = Modifier) {
+private fun NeighborPage(
+    model: MailModel,
+    id: String,
+    saved: ThreadDetail?,
+    encryptionShown: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val summary = model.rowSummary(id)
     val subject = (saved?.subject ?: summary?.subject).orEmpty().ifEmpty { "(no subject)" }
     Column(modifier = modifier.fillMaxSize().background(paper.page).clearAndSetSemantics {}) {
@@ -571,7 +580,7 @@ private fun NeighborPage(model: MailModel, id: String, saved: ThreadDetail?, mod
         if (summary != null && atTop) NeighborLabels(model, summary)
         val sender = summary?.senders?.lastOrNull()
         when {
-            saved != null -> PreviewMessages(model, saved)
+            saved != null -> PreviewMessages(model, saved, encryptionShown)
             sender != null -> Column(
                 modifier = Modifier
                     .padding(horizontal = MESSAGE_CARD_INSET, vertical = 8.dp)
@@ -645,7 +654,7 @@ private fun LightMessage(person: Person, text: String, email: String) {
  * message's header, and the text of those that open expanded. No web view, images or invites.
  */
 @Composable
-private fun PreviewMessages(model: MailModel, saved: ThreadDetail) {
+private fun PreviewMessages(model: MailModel, saved: ThreadDetail, encryptionShown: Boolean) {
     val opening = remember(saved) { threadOpenState(saved.messages) }
     val from = saved.messages.indexOfFirst { it.id == opening.scrollTo }.coerceAtLeast(0)
     val shown = saved.messages.drop(from)
@@ -666,7 +675,7 @@ private fun PreviewMessages(model: MailModel, saved: ThreadDetail) {
             }
             val message = (row as ThreadRow.Item).item
             val open = message.id in opening.expanded
-            MessageHeader(message, model, open) {}
+            MessageHeader(message, model, open, encryptionShown) {}
             if (open) {
                 val text = when (message.lock?.state) {
                     null, LockState.OPEN -> message.body.text ?: message.snippet
@@ -836,6 +845,7 @@ private fun MessageList(
 ) {
     val opening = remember(detail.id) { threadOpenState(detail.messages) }
     var expanded by remember(detail.id) { mutableStateOf(opening.expanded.toSet()) }
+    val encryptionShown = state.encryption.available.collectAsStateWithLifecycle().value == true
     // Messages that arrive while the thread is open open too, as on the web: keyed on the messages, so a
     // label or read change (a new history id) leaves folded ones folded.
     val messageIds = remember(detail.messages) { detail.messages.map { it.id } }
@@ -945,7 +955,7 @@ private fun MessageList(
                     .background(paper.card),
             ) {
                 if (!first) HorizontalDivider(color = paper.separator)
-                MessageHeader(message, model, open) {
+                MessageHeader(message, model, open, encryptionShown) {
                     expanded = if (open) expanded - message.id else expanded + message.id
                 }
                 AnimatedVisibility(
@@ -955,7 +965,7 @@ private fun MessageList(
                 ) {
                     Column {
                         val lock = message.lock
-                        val plainReason = message.plainReason
+                        val plainReason = message.plainReason?.takeIf { encryptionShown }
                         if (lock == null) {
                             if (plainReason != null) PlainNote(plainReason)
                             MessageContent(state, message)
@@ -963,7 +973,9 @@ private fun MessageList(
                             SignatureNote(lock, displayName(message.from, model.email))
                             MessageContent(state, message)
                         } else {
-                            LockedNote(lock.state, onUnlock, state::retryDetail)
+                            // With encryption hidden there is nothing to unlock, so locked mail reads as another key's.
+                            val shownState = lock.state.takeIf { encryptionShown || it != LockState.LOCKED } ?: LockState.WRONG_KEY
+                            LockedNote(shownState, onUnlock, state::retryDetail)
                         }
                     }
                 }
@@ -1192,7 +1204,7 @@ private fun messageShape(first: Boolean, last: Boolean): RoundedCornerShape {
 private val WIDE_HEADER = 640.dp
 
 @Composable
-private fun MessageHeader(message: MessageView, model: MailModel, open: Boolean, onToggle: () -> Unit) {
+private fun MessageHeader(message: MessageView, model: MailModel, open: Boolean, encryptionShown: Boolean, onToggle: () -> Unit) {
     val sender = displayName(message.from, model.email)
     val address = message.from.email.takeIf { open && it.isNotEmpty() && it != sender }
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
@@ -1225,7 +1237,8 @@ private fun MessageHeader(message: MessageView, model: MailModel, open: Boolean,
                         modifier = Modifier.weight(1f),
                     )
                 }
-                val plainReason = message.plainReason
+                // Why it went as is shows only while encryption is shown to the account.
+                val plainReason = message.plainReason?.takeIf { encryptionShown }
                 if (message.lock != null) {
                     Icon(Icons.Outlined.Lock, contentDescription = "Encrypted", tint = paper.lock, modifier = Modifier.size(14.dp))
                 } else if (plainReason != null) {

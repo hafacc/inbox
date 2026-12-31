@@ -18,7 +18,7 @@
   import { getComposeHub } from "../../compose/compose-hub.svelte";
   import { getMailState } from "../../mail-state.svelte";
   import { FEEDBACK_URL, SOURCE_URL } from "../../project-links";
-  import { SETTINGS_SECTIONS, type SettingsSection } from "../../views";
+  import { type SettingsSection, settingsSections } from "../../views";
   import AddressPanel from "../address-panel.svelte";
   import type { IconType } from "../icons";
   import IndicatorDot from "../indicator-dot.svelte";
@@ -41,6 +41,15 @@
 
   const mail = getMailState();
   const hub = getComposeHub();
+  const sections = $derived(
+    settingsSections(mail.encryption.available === true),
+  );
+  // Encryption is hidden from this account, so its address leads to the settings' first page.
+  $effect(() => {
+    if (section === "encryption" && mail.encryption.available === false) {
+      mail.setView({ kind: "settings", section: "general" });
+    }
+  });
   // The address needs attention: the Addresses entries carry a dot.
   const addressTrouble = $derived(
     addressNoticeText(hub.settings.addressSetup, mail.now) !== null,
@@ -121,7 +130,7 @@
       Settings
     </div>
     <div class="flex flex-col gap-0.5">
-      {#each SETTINGS_SECTIONS as entry (entry.section)}
+      {#each sections as entry (entry.section)}
         {@const Icon = ICONS[entry.section]}
         {@const active = entry.section === section}
         <button
@@ -171,7 +180,7 @@
       >
         <ArrowLeft class="w-5 h-5" aria-hidden="true" />
       </button>
-      {#each SETTINGS_SECTIONS as entry (entry.section)}
+      {#each sections as entry (entry.section)}
         <button
           type="button"
           aria-current={entry.section === section ? "page" : undefined}
@@ -221,7 +230,9 @@
         <AddressPanel />
         <SendAsList />
       {:else if section === "encryption"}
-        <EncryptionPage />
+        {#if mail.encryption.available}
+          <EncryptionPage />
+        {/if}
       {:else if section === "filters"}
         <FiltersPage />
       {:else if section === "labels"}
