@@ -1890,7 +1890,9 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
     its PRF output (with a random salt), seal the private key with it (AES-GCM via HKDF) and store the
     sealed copy in `users/{uid}.pgp.sealed`. Also show a **recovery phrase** once: 8 random words from
     the EFF diceware list (~103 bits). It seals a second copy (`recoverySealed`, key from Argon2id) and
-    is never stored.
+    is never stored. The words show numbered with Copy (and Download on the web) and a Continue
+    button; the next step hides them and asks for two of them by position before saving, with Back
+    to see them again. Setup and Settings' "New recovery phrase" both work this way.
   - Unlocking on any device: Google sign-in for the account, then the passkey prompt; the device
     unlocks the key itself and keeps it in the device's own secure storage (Android Keystore, web
     non-extractable WebCrypto key in IndexedDB) so the prompt comes only after sign-out.
