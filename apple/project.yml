@@ -29,6 +29,7 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    # Xcode Cloud sets the build number on its archives
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
     SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
