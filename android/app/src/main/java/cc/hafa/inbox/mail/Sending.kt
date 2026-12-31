@@ -54,6 +54,7 @@ import cc.hafa.inbox.core.mail.parseAddressList
 import cc.hafa.inbox.core.mail.savedDraftParts
 import cc.hafa.inbox.core.mail.threadDetail
 import cc.hafa.inbox.core.pgp.EncryptedSendKind
+import cc.hafa.inbox.core.pgp.PLAIN_REASON_HEADER
 import cc.hafa.inbox.core.pgp.encryptMime
 import cc.hafa.inbox.core.pgp.planEncryptedSends
 import cc.hafa.inbox.core.runSuspendCatching
@@ -134,6 +135,7 @@ private const val MAX_DRAFT_PAGES = 5
 // Said when a draft can't be opened offline.
 private const val THREAD_BACK = "The thread is back in your inbox."
 private const val OPENS_ONLINE = "This draft opens once you're back online."
+private const val UNKNOWN_KEYS_TEXT = "Couldn't check who can get encrypted mail. Try again once you're online."
 
 /** What the bar at the bottom says about sending. */
 sealed interface SendNotice {
@@ -1598,7 +1600,7 @@ class Sending(
 
     private fun recipientsOf(content: DraftContent): List<String> = (content.to + content.cc + content.bcc).map { it.email }
 
-    // The message as it goes to Gmail: with its Autocrypt header, and encrypted when [outgoing] says so.
+    // The message as it goes to Gmail: with its Autocrypt header, why it goes as is, and encrypted when [outgoing] says so.
     private suspend fun messageFor(
         content: DraftContent,
         outgoing: Outgoing,
@@ -1612,7 +1614,10 @@ class Sending(
             to = to,
             cc = cc,
             bcc = bcc,
-            extraHeaders = listOfNotNull(outgoing.autocrypt?.let { "Autocrypt" to it }),
+            extraHeaders = listOfNotNull(
+                outgoing.autocrypt?.let { "Autocrypt" to it },
+                outgoing.plainReason?.let { PLAIN_REASON_HEADER to it.wire },
+            ),
         )
         val mime = buildMime(input)
         val signingKey = outgoing.signingKey
@@ -1805,15 +1810,15 @@ class Sending(
         refreshLocal()
     }
 
-    // A send whose messages can't be built without the key fails rather than going in the clear.
-    private suspend fun failLocked(draft: StoredDraft, pending: PendingSend) {
+    // A send whose messages can't be built (no unlocked key, or keys that couldn't be checked) fails rather than going in the clear.
+    private suspend fun failSend(draft: StoredDraft, pending: PendingSend, why: String) {
         val keepDoc = outbox.docs.value.any { it.id == pending.outboxId }
         drafts.update(draft.content.localId) {
             it?.copy(pendingSend = null, dirty = true, content = it.content.copy(outboxId = pending.outboxId.takeIf { keepDoc }))
         }
         sendingLocal -= draft.content.localId
         refreshLocal()
-        noticeState.value = SendNotice.Failed("Not sent: encrypted mail is locked on this device." + putBackDone(pending.outboxId))
+        noticeState.value = SendNotice.Failed(why + putBackDone(pending.outboxId))
     }
 
     /**
@@ -1828,23 +1833,28 @@ class Sending(
         val content = draft.content
         val from = content.from.email
         val recipients = recipientsOf(content)
-        val outgoing = encryption.outgoing(from, recipients, pending.unencrypted)
+        val outgoing = encryption.outgoing(from, recipients, pending.unencrypted, sending = true)
+        if (outgoing.unknownKeys) {
+            if (rewrite) noticeState.value = SendNotice.Info(UNKNOWN_KEYS_TEXT) else failSend(draft, pending, UNKNOWN_KEYS_TEXT)
+            return
+        }
         if (outgoing.waitForUnlock) {
-            if (rewrite) waitForUnlock() else failLocked(draft, pending)
+            if (rewrite) waitForUnlock() else failSend(draft, pending, "Not sent: encrypted mail is locked on this device.")
             return
         }
         val ownKey = encryption.ownPublicKey()
         val oldCopies = sendDocs(pending.outboxId).filter { isCopyId(it.id) }
         if (content.bcc.isEmpty() || outgoing.encryptTo == null || outgoing.signingKey == null || ownKey == null) {
-            // A draft Gmail holds as it stands goes as is; an encrypted one is built again, as an earlier save may predate a key.
-            val reused = content.draftId.takeIf { !draft.dirty && outgoing.encryptTo == null }
+            // A draft Gmail holds as it stands goes as is; an encrypted one is built again, as an earlier save may predate a
+            // key, and so is one going as is for a reason, as an autosave decides from cached keys alone.
+            val reused = content.draftId.takeIf { !draft.dirty && outgoing.encryptTo == null && outgoing.plainReason == null }
             val saved = if (reused == null) saveWhole(draft, outgoing) else null
             val draftId = reused ?: saved?.id ?: return
             val threadId = saved?.message?.threadId?.takeIf(String::isNotEmpty) ?: content.draftThreadId
             commitSend(draft, pending, rewrite, listOf(pending.outboxId to draftId), oldCopies, created = emptyList(), threadId)
             return
         }
-        val keys = encryption.directory.keysFor(recipients)
+        val keys = outgoing.keys
         val plan = planEncryptedSends(from, content.to, content.cc, content.bcc)
         val owners = if (rewrite || oldCopies.isNotEmpty()) copyOwners(oldCopies) else emptyMap()
         var nextNumber = nextCopyNumbers(oldCopies.map { it.id }, pending.outboxId, 1).single()
@@ -1896,7 +1906,7 @@ class Sending(
         return saved
     }
 
-    // An autosaved draft; on a locked device that must encrypt it waits for an unlock.
+    // An autosaved draft, decided from cached keys; on a locked device that must encrypt it waits for an unlock.
     private suspend fun upload(draft: StoredDraft) {
         val content = draft.content
         val outgoing = encryption.outgoing(content.from.email, recipientsOf(content))

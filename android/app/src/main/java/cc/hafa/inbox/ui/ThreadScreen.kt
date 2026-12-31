@@ -68,6 +68,7 @@ import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -177,6 +178,7 @@ import cc.hafa.inbox.core.mail.threadOpenState
 import cc.hafa.inbox.core.mail.userLabelsOf
 import cc.hafa.inbox.core.pgp.LockState
 import cc.hafa.inbox.core.pgp.MessageLock
+import cc.hafa.inbox.core.pgp.PlainReason
 import cc.hafa.inbox.core.pgp.SignatureStatus
 import cc.hafa.inbox.core.pgp.mismatchWarning
 import cc.hafa.inbox.core.send.OutboxStatus
@@ -193,6 +195,7 @@ import cc.hafa.inbox.mail.InviteCard
 import cc.hafa.inbox.mail.MailState
 import cc.hafa.inbox.mail.ThreadItem
 import cc.hafa.inbox.mail.threadItems
+import cc.hafa.inbox.pgp.sentPlainText
 import cc.hafa.inbox.ui.theme.LocalDarkTheme
 import cc.hafa.inbox.ui.theme.LocalThemeId
 import cc.hafa.inbox.ui.theme.paper
@@ -952,7 +955,9 @@ private fun MessageList(
                 ) {
                     Column {
                         val lock = message.lock
+                        val plainReason = message.plainReason
                         if (lock == null) {
+                            if (plainReason != null) PlainNote(plainReason)
                             MessageContent(state, message)
                         } else if (lock.state == LockState.OPEN) {
                             SignatureNote(lock, displayName(message.from, model.email))
@@ -1220,8 +1225,11 @@ private fun MessageHeader(message: MessageView, model: MailModel, open: Boolean,
                         modifier = Modifier.weight(1f),
                     )
                 }
+                val plainReason = message.plainReason
                 if (message.lock != null) {
                     Icon(Icons.Outlined.Lock, contentDescription = "Encrypted", tint = paper.lock, modifier = Modifier.size(14.dp))
+                } else if (plainReason != null) {
+                    Icon(Icons.Outlined.WarningAmber, contentDescription = sentPlainText(plainReason), tint = paper.snooze, modifier = Modifier.size(14.dp))
                 }
                 Text(formatMessageDate(message.date, model.now), style = MaterialTheme.typography.bodySmall, color = paper.textSecondary)
             }
@@ -1249,6 +1257,19 @@ private fun MessageHeader(message: MessageView, model: MailModel, open: Boolean,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** Mail this account sent as is though a recipient had a key: why. */
+@Composable
+private fun PlainNote(reason: PlainReason) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+    ) {
+        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = paper.snooze, modifier = Modifier.size(14.dp))
+        Text(sentPlainText(reason), style = MaterialTheme.typography.bodySmall, color = paper.snooze)
     }
 }
 

@@ -67,6 +67,11 @@ export {
   verifySigned,
 } from "./pgp-mime";
 export {
+  PLAIN_REASON_HEADER,
+  type PlainReason,
+  plainReasonOf,
+} from "./plain-reason";
+export {
   generatePhrase,
   type ParsedPhrase,
   PHRASE_WORDS,

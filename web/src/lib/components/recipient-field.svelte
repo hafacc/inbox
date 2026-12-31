@@ -1,9 +1,12 @@
 <!-- @component One address row of the composer: chips, a text field, and contact suggestions as you type. -->
 <script lang="ts">
   import type { Mailbox } from "@inbox/shared/compose";
+  import Ban from "@lucide/svelte/icons/ban";
   import Lock from "@lucide/svelte/icons/lock";
+  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import X from "@lucide/svelte/icons/x";
   import { getComposeHub } from "../compose/compose-hub.svelte";
+  import type { RecipientMark } from "../compose/encrypt-send";
   import {
     addRecipients,
     chipLabel,
@@ -21,7 +24,7 @@
     onChange,
     trailing,
     focusFirst = false,
-    keyed = () => false,
+    markOf = () => null,
   }: {
     label: string;
     mailboxes: Mailbox[];
@@ -30,8 +33,9 @@
     onChange: () => void;
     trailing?: import("svelte").Snippet;
     focusFirst?: boolean;
-    // whether a recipient has an OpenPGP key, for the lock on their chip
-    keyed?: (email: string) => boolean;
+    // the mark on a recipient's chip: a lock when they have a key and get it encrypted, a warning
+    // when they have one but get it as is
+    markOf?: (email: string) => RecipientMark;
   } = $props();
 
   const hub = getComposeHub();
@@ -136,16 +140,30 @@
   <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5 py-0.5">
     {#each mailboxes as mailbox, index (mailbox.email)}
       <span
-        title={mailbox.email}
+        title={markOf(mailbox.email) === "no-key"
+          ? `${mailbox.email} — no key`
+          : mailbox.email}
         class="h-7 max-w-full flex items-center gap-1.5 pl-1 pr-0.5 rounded-full border border-border font-medium"
       >
         <Avatar person={mailbox} size={20} text="text-xs" single />
         <span class="truncate">{chipLabel(mailbox)}</span>
-        {#if keyed(mailbox.email)}
+        {#if markOf(mailbox.email) === "lock"}
           <Lock
             class="w-3 h-3 shrink-0 text-done"
             role="img"
-            aria-label="Has a key"
+            aria-label="Gets it encrypted"
+          />
+        {:else if markOf(mailbox.email) === "warning"}
+          <TriangleAlert
+            class="w-3 h-3 shrink-0 text-snooze"
+            role="img"
+            aria-label="Has a key, but gets it unencrypted"
+          />
+        {:else if markOf(mailbox.email) === "no-key"}
+          <Ban
+            class="w-3 h-3 shrink-0 text-text-secondary"
+            role="img"
+            aria-label="No key, so this message isn't encrypted"
           />
         {/if}
         <button

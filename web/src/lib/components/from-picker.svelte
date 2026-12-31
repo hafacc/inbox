@@ -92,17 +92,9 @@
         >
           <Avatar person={option.mailbox} size={32} text="text-xs" />
           <span class="flex-1 min-w-0 leading-[18px]">
-            <span class="flex items-center gap-1.5 min-w-0">
-              <span class="truncate text-sm font-medium"
-                >{option.mailbox.email}</span
-              >
-              {#if option.route === "hafa"}
-                <span
-                  class="shrink-0 h-[18px] px-1.5 rounded-full bg-accent text-on-accent text-[11px] font-semibold leading-[18px]"
-                  >hafa.cc</span
-                >
-              {/if}
-            </span>
+            <span class="block truncate text-sm font-medium"
+              >{option.mailbox.email}</span
+            >
             <span class="block truncate text-xs text-text-secondary">
               {option.mailbox.name
                 ? `${option.mailbox.name} · `

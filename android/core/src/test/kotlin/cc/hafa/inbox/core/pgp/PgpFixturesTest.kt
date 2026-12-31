@@ -112,9 +112,15 @@ class PgpFixturesTest {
             val recipients = strings(case["recipients"])
             val known = recipients.associate { it.lowercase() to if (it.lowercase() in withKeys) "key" else null }
             val expect = case["expect"] as Map<*, *>
-            val decision = encryptionDecision(case["from"] as String, recipients, known)
-            assertEquals(case.toString(), EncryptionDecision(expect["encrypt"] as Boolean, EncryptionReason.entries.first { it.wire == expect["reason"] }, strings(expect["missing"])), decision)
+            val decision = encryptionDecision(case["from"] as String, recipients, known, case["hasOwnKey"] as Boolean? ?: true)
+            val reason = EncryptionReason.entries.first { it.wire == expect["reason"] }
+            assertEquals(case.toString(), EncryptionDecision(expect["encrypt"] as Boolean, reason, strings(expect["missing"]), expect["warn"] as Boolean), decision)
         }
+    }
+
+    @Test
+    fun plainReasons() {
+        for (case in cases("plainReason")) assertEquals(case.toString(), case["expect"], plainReasonOf(case["value"] as String)?.wire)
     }
 
     @Test

@@ -75,6 +75,8 @@ data class DemoMessage(
     val unread: Boolean = false,
     /** whether it went as PGP/MIME, signed by its sender and encrypted to everyone on it */
     val encrypted: Boolean = false,
+    /** more headers, name to value, on a plain message */
+    val headers: List<Pair<String, String>> = emptyList(),
 )
 
 /** A demo thread, its messages oldest first. */
@@ -473,6 +475,7 @@ class DemoGmail(private val threads: List<DemoThread> = DEMO_THREADS) : HttpTran
         putJsonArray("headers") {
             for (line in outerHeaders(thread, message)) header(line.substringBefore(": "), line.substringAfter(": "))
             header("Content-Type", "text/plain; charset=UTF-8")
+            for ((name, value) in message.headers) header(name, value)
         }
         putJsonObject("body") {
             put("size", message.body.length)

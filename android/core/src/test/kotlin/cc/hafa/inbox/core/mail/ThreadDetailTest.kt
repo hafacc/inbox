@@ -5,6 +5,7 @@ import cc.hafa.inbox.core.gmail.GmailMessage
 import cc.hafa.inbox.core.gmail.GmailMessagePart
 import cc.hafa.inbox.core.gmail.GmailPartBody
 import cc.hafa.inbox.core.gmail.GmailThread
+import cc.hafa.inbox.core.pgp.PlainReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -13,6 +14,28 @@ import java.util.Base64
 
 class ThreadDetailTest {
     private fun encode(text: String) = Base64.getUrlEncoder().withoutPadding().encodeToString(text.toByteArray())
+
+    private fun plain(id: String, labels: List<String>, reason: String?) = GmailMessage(
+        id = id,
+        threadId = "t",
+        labelIds = labels,
+        internalDate = "1000",
+        payload = GmailMessagePart(
+            mimeType = "text/plain",
+            headers = listOfNotNull(GmailHeader("From", "me@hafa.cc"), reason?.let { GmailHeader("x-inbox-unencrypted", it) }),
+            body = GmailPartBody(size = 2, data = encode("Hi")),
+        ),
+    )
+
+    @Test
+    fun `sent mail says why it went unencrypted, other mail doesn't`() {
+        assertEquals(PlainReason.NO_OWN_KEY, messageView(plain("m1", listOf("SENT"), " No-Own-Key ")).plainReason)
+        assertEquals(PlainReason.CHOSEN, messageView(plain("m2", listOf("SENT"), "chosen")).plainReason)
+        assertNull(messageView(plain("m3", listOf("SENT"), "sometime")).plainReason)
+        assertNull(messageView(plain("m4", listOf("SENT"), null)).plainReason)
+        // anyone can write the header, so only the account's own sent mail is believed.
+        assertNull(messageView(plain("m5", listOf("INBOX"), "missing-keys")).plainReason)
+    }
 
     @Test
     fun `an opened thread drops drafts and opens at its first unread message`() {

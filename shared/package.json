@@ -61,6 +61,7 @@
     "./offline-queue": "./src/offline-queue.ts",
     "./pgp": "./src/pgp/index.ts",
     "./pgp/wkd": "./src/pgp/wkd.ts",
+    "./pgp/plain-reason": "./src/pgp/plain-reason.ts",
     "./todos": "./src/todos/index.ts",
     "./gmail-pace": "./src/gmail-pace.ts",
     "./offline-set": "./src/offline-set.ts",

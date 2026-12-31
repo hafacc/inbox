@@ -49,7 +49,8 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -117,8 +118,15 @@ import cc.hafa.inbox.core.contacts.suggestContacts
 import cc.hafa.inbox.core.mail.Person
 import cc.hafa.inbox.core.mail.formatSize
 import cc.hafa.inbox.core.mail.parseAddress
-import cc.hafa.inbox.core.pgp.EncryptionReason
-import cc.hafa.inbox.core.pgp.encryptionDecision
+import cc.hafa.inbox.pgp.ChipMark
+import cc.hafa.inbox.pgp.EncryptionMark
+import cc.hafa.inbox.pgp.chipMark
+import cc.hafa.inbox.pgp.SendEncryption
+import cc.hafa.inbox.pgp.encryptionMark
+import cc.hafa.inbox.pgp.encryptionNote
+import cc.hafa.inbox.pgp.isEncryptingAddress
+import cc.hafa.inbox.pgp.sendEncryption
+import cc.hafa.inbox.pgp.warningText
 import cc.hafa.inbox.core.send.OutboxDoc
 import cc.hafa.inbox.core.send.OutboxStatus
 import cc.hafa.inbox.core.send.SendDone
@@ -226,7 +234,8 @@ private fun typedPerson(text: String): Person? {
  * To/Cc/Bcc with contact suggestions, subject, the markdown body with its files, and a light
  * formatting row above the keyboard. What's typed autosaves as a Gmail draft. A failed send's View
  * closes it and calls [onViewOutbox]. Minimize, or dragging the top bar down (moving the composer
- * by [drop]), closes the keyboard and calls [onPark].
+ * by [drop]), closes the keyboard and calls [onPark]. "Set up encryption", shown when the account has
+ * no key though every recipient has one, calls [onEncryptionSettings].
  */
 @Composable
 fun ComposeScreen(
@@ -235,6 +244,7 @@ fun ComposeScreen(
     onViewOutbox: () -> Unit,
     drop: Animatable<Float, AnimationVector1D>,
     onPark: () -> Unit,
+    onEncryptionSettings: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -248,23 +258,22 @@ fun ComposeScreen(
     val hasKey = settings.pgp != null
     val recipients by remember(session) { derivedStateOf { session.to + session.cc + session.bcc } }
     val recipientEmails = remember(recipients) { recipients.map { addressKey(it.email) } }
-    LaunchedEffect(hasKey, recipientEmails) {
-        if (hasKey) sending.encryption.directory.request(recipientEmails)
+    val fromHafa = isEncryptingAddress(session.from.email)
+    // Looked up without a key of the account's own too, to say when encrypting would have been possible.
+    LaunchedEffect(fromHafa, recipientEmails) {
+        if (fromHafa) sending.encryption.directory.request(recipientEmails)
     }
-    val keys = if (hasKey) knownKeys else emptyMap()
-    val decision = remember(session.from.email, recipientEmails, keys) { encryptionDecision(session.from.email, recipientEmails, keys) }
-    val encryptable = hasKey && decision.encrypt
-    val deviceLocked = encryptionStatus != EncryptionStatus.UNLOCKED
-    val encrypted = encryptable && !(deviceLocked && session.sendUnencrypted)
-    // Looked up and found to have no key; still-pending lookups don't count yet.
-    val noKey = remember(hasKey, decision, recipients, keys) {
-        if (hasKey && decision.reason == EncryptionReason.MISSING_KEYS) {
-            recipients.distinctBy { addressKey(it.email) }
-                .filter { addressKey(it.email) in keys && keys[addressKey(it.email)] == null }
+    val keys = if (fromHafa) knownKeys else emptyMap()
+    // Until the account doc is read it isn't known whether the account has a key, so nothing shows.
+    val encryption = remember(session.from.email, recipients, keys, hasKey, encryptionStatus) {
+        if (encryptionStatus == EncryptionStatus.LOADING) {
+            SendEncryption.Plain
         } else {
-            emptyList()
+            sendEncryption(session.from.email, recipients, keys, hasKey, encryptionStatus == EncryptionStatus.UNLOCKED)
         }
     }
+    val mark = encryptionMark(encryption, session.sendUnencrypted)
+    val warning = warningText(encryption, session.sendUnencrypted)
     // What waits for an unlock: a send, a schedule or saving an edited scheduled send; null for the composer's own Unlock.
     var unlockThen by remember { mutableStateOf<(() -> Unit)?>(null) }
     var unlockLabel by remember { mutableStateOf("Unlock") }
@@ -444,7 +453,8 @@ fun ComposeScreen(
                     onMore = { if (ready()) whenReady("Unlock and schedule") { scheduling = true } },
                     moreLabel = if (choices.other != null && session.scheduledAt == null) "More ways to send" else "Schedule send",
                     enabled = !locked && !checking,
-                    encrypted = encrypted,
+                    mark = mark,
+                    warning = warning,
                 )
             }
             Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -462,8 +472,8 @@ fun ComposeScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
-                FromRow(session, senders, enabled = !locked)
-                RecipientRow(session, RecipientField.TO, "To", typed, contacts, keys, focusers.getValue(ComposeField.TO), enabled = !locked) {
+                FromRow(session, senders, enabled = !locked, onSetUp = onEncryptionSettings.takeIf { encryption == SendEncryption.NoOwnKey })
+                RecipientRow(session, RecipientField.TO, "To", typed, contacts, keys, mark, focusers.getValue(ComposeField.TO), enabled = !locked) {
                     if (!session.showCopies && !locked) {
                         TextButton(onClick = { session.showCopies = true }) {
                             Text("Cc Bcc", color = paper.textSecondary, style = MaterialTheme.typography.labelLarge)
@@ -471,13 +481,13 @@ fun ComposeScreen(
                     }
                 }
                 if (session.showCopies) {
-                    RecipientRow(session, RecipientField.CC, "Cc", typed, contacts, keys, focusers.getValue(ComposeField.CC), enabled = !locked)
-                    RecipientRow(session, RecipientField.BCC, "Bcc", typed, contacts, keys, focusers.getValue(ComposeField.BCC), enabled = !locked)
+                    RecipientRow(session, RecipientField.CC, "Cc", typed, contacts, keys, mark, focusers.getValue(ComposeField.CC), enabled = !locked)
+                    RecipientRow(session, RecipientField.BCC, "Bcc", typed, contacts, keys, mark, focusers.getValue(ComposeField.BCC), enabled = !locked)
                 }
                 if (!locked) {
                     EncryptionLine(
-                        lockedChoice = if (encryptable && deviceLocked) session.sendUnencrypted else null,
-                        noKey = noKey,
+                        state = encryption,
+                        sendPlain = session.sendUnencrypted,
                         onUnlock = {
                             unlockThen = null
                             unlockLabel = "Unlock"
@@ -493,7 +503,7 @@ fun ComposeScreen(
                         onEncrypt = { session.sendUnencrypted = false },
                     )
                 }
-                if (notSent && encryptable && deviceLocked && !session.sendUnencrypted) {
+                if (notSent && encryption == SendEncryption.Locked && !session.sendUnencrypted) {
                     Text(
                         "Not sent. Unlock encrypted mail, or choose Send without encryption.",
                         style = MaterialTheme.typography.bodySmall,
@@ -722,30 +732,20 @@ private fun QuoteFold(quote: QuotedMessage, removable: Boolean, onRemove: () -> 
 @Composable
 internal fun bodyStyle() = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp)
 
-private fun firstName(person: Person): String =
-    person.name.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotEmpty() } ?: person.email
-
 /**
- * The line under the recipients when a message from @hafa.cc isn't plainly encrypted, as on web:
- * [lockedChoice] is non-null when everyone has a key but this phone is locked (true once the user
- * chose to send without encryption); [noKey] are recipients found to have no key.
+ * The line under the recipients when everyone has a key but this phone is locked, as on web
+ * ([encryptionNote]): [sendPlain] once the user chose to send without encryption.
  */
 @Composable
-private fun EncryptionLine(
-    lockedChoice: Boolean?,
-    noKey: List<Person>,
+internal fun EncryptionLine(
+    state: SendEncryption,
+    sendPlain: Boolean,
     onUnlock: () -> Unit,
     onSendUnencrypted: () -> Unit,
     onEncrypt: () -> Unit,
 ) {
-    val text = when {
-        lockedChoice == false -> "Encrypted once you unlock this phone; Send asks"
-        lockedChoice == true -> "Not encrypted — you chose to send without encryption"
-        noKey.isEmpty() -> return
-        noKey.size == 1 -> "Not encrypted — ${firstName(noKey[0])} has no key"
-        noKey.size == 2 -> "Not encrypted — ${firstName(noKey[0])} and ${firstName(noKey[1])} have no key"
-        else -> "Not encrypted — ${noKey.size} people have no key"
-    }
+    val text = encryptionNote(state, sendPlain) ?: return
+    val asks = state == SendEncryption.Locked && !sendPlain
     FlowRow(
         verticalArrangement = Arrangement.Center,
         itemVerticalAlignment = Alignment.CenterVertically,
@@ -753,19 +753,17 @@ private fun EncryptionLine(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp),
     ) {
         Icon(
-            if (lockedChoice == false) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+            if (asks) Icons.Outlined.Lock else Icons.Outlined.WarningAmber,
             contentDescription = null,
-            tint = if (lockedChoice == false) paper.lock else paper.textSecondary,
+            tint = if (asks) paper.lock else paper.snooze,
             modifier = Modifier.size(14.dp),
         )
         Text(text, style = MaterialTheme.typography.bodySmall, color = paper.textSecondary)
-        when (lockedChoice) {
-            false -> {
-                LineButton("Unlock", onUnlock)
-                LineButton("Send without encryption", onSendUnencrypted)
-            }
-            true -> LineButton("Encrypt instead", onEncrypt)
-            null -> Unit
+        if (asks) {
+            LineButton("Unlock", onUnlock)
+            LineButton("Send without encryption", onSendUnencrypted)
+        } else {
+            LineButton("Encrypt instead", onEncrypt)
         }
     }
 }
@@ -810,8 +808,26 @@ private fun FileList(session: ComposeSession, sending: Sending, locked: Boolean)
     }
 }
 
+/**
+ * The composer's Send (with [mark] after its [label]) and its menu of other ways to send; [warning]
+ * says why a message with a warning mark goes as is.
+ */
 @Composable
-private fun SendButton(label: String, onSend: () -> Unit, onMore: () -> Unit, moreLabel: String, enabled: Boolean, encrypted: Boolean) {
+internal fun SendButton(
+    label: String,
+    onSend: () -> Unit,
+    onMore: () -> Unit,
+    moreLabel: String,
+    enabled: Boolean,
+    mark: EncryptionMark?,
+    warning: String? = null,
+) {
+    // Said with the mark, so the button still reads as Send.
+    val spoken = when (mark) {
+        EncryptionMark.LOCK -> "$label, encrypted"
+        EncryptionMark.WARNING -> "$label, ${(warning ?: "Not encrypted").replaceFirstChar { it.lowercase() }}"
+        null -> label
+    }
     Row(
         modifier = Modifier
             .padding(start = 4.dp)
@@ -826,15 +842,16 @@ private fun SendButton(label: String, onSend: () -> Unit, onMore: () -> Unit, mo
                 .fillMaxHeight()
                 .background(paper.accent)
                 .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onSend)
+                .semantics { contentDescription = spoken }
                 .padding(start = 18.dp, end = 14.dp),
         ) {
-            Icon(
-                if (encrypted) Icons.Outlined.Lock else Icons.AutoMirrored.Outlined.Send,
-                contentDescription = null,
-                tint = paper.onAccent,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(if (encrypted && label == SendDone.SEND_LABEL) "Encrypted" else label, color = paper.onAccent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, tint = paper.onAccent, modifier = Modifier.size(16.dp))
+            Text(label, color = paper.onAccent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+            when (mark) {
+                EncryptionMark.LOCK -> Icon(Icons.Outlined.Lock, contentDescription = null, tint = paper.onAccent, modifier = Modifier.size(16.dp))
+                EncryptionMark.WARNING -> Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = paper.onAccent, modifier = Modifier.size(16.dp))
+                null -> Unit
+            }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(paper.onAccent.copy(alpha = 0.3f)))
         Box(
@@ -875,10 +892,18 @@ private fun FieldRow(label: String, trailing: @Composable () -> Unit = {}, onTap
     }
 }
 
+/** The From line and its picker; with [onSetUp], a "Set up encryption" button at its end. */
 @Composable
-private fun FromRow(session: ComposeSession, senders: List<Person>, enabled: Boolean) {
+internal fun FromRow(session: ComposeSession, senders: List<Person>, enabled: Boolean, onSetUp: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
-    FieldRow("From") {
+    val trailing: @Composable () -> Unit = {
+        if (onSetUp != null) {
+            TextButton(onClick = onSetUp) {
+                Text("Set up encryption", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = paper.accent)
+            }
+        }
+    }
+    FieldRow("From", trailing) {
         Box {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -924,14 +949,16 @@ private fun FromRow(session: ComposeSession, senders: List<Person>, enabled: Boo
     }
 }
 
+/** A To, Cc or Bcc line: its chips, each with its encryption mark, and a field with contact suggestions. */
 @Composable
-private fun RecipientRow(
+internal fun RecipientRow(
     session: ComposeSession,
     field: RecipientField,
     label: String,
     typed: MutableMap<RecipientField, String>,
     contacts: List<Contact>,
     keys: Map<String, String?>,
+    mark: EncryptionMark?,
     focusRequester: FocusRequester,
     enabled: Boolean = true,
     trailing: @Composable () -> Unit = {},
@@ -959,7 +986,7 @@ private fun RecipientRow(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             for (person in people) {
-                RecipientChip(person, hasKey = keys[addressKey(person.email)] != null, onRemove = if (enabled) ({ people.remove(person) }) else null)
+                RecipientChip(person, mark = chipMark(mark, keys[addressKey(person.email)], addressKey(person.email) in keys), onRemove = if (enabled) ({ people.remove(person) }) else null)
             }
             BasicTextField(
                 value = value,
@@ -1029,8 +1056,9 @@ private fun RecipientRow(
     }
 }
 
+/** A recipient in a To, Cc or Bcc field, with its encryption [mark]. */
 @Composable
-private fun RecipientChip(person: Person, hasKey: Boolean, onRemove: (() -> Unit)?) {
+internal fun RecipientChip(person: Person, mark: ChipMark?, onRemove: (() -> Unit)?) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1049,8 +1077,13 @@ private fun RecipientChip(person: Person, hasKey: Boolean, onRemove: (() -> Unit
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 200.dp),
         )
-        if (hasKey) {
-            Icon(Icons.Outlined.Lock, contentDescription = "Has a key", tint = paper.lock, modifier = Modifier.size(14.dp))
+        when (mark) {
+            ChipMark.LOCK -> Icon(Icons.Outlined.Lock, contentDescription = "Gets it encrypted", tint = paper.lock, modifier = Modifier.size(14.dp))
+            ChipMark.WARNING ->
+                Icon(Icons.Outlined.WarningAmber, contentDescription = "Has a key, but gets it unencrypted", tint = paper.snooze, modifier = Modifier.size(14.dp))
+            ChipMark.NO_KEY ->
+                Icon(Icons.Outlined.Block, contentDescription = "No key, so this message isn't encrypted", tint = paper.textSecondary, modifier = Modifier.size(14.dp))
+            null -> Unit
         }
         if (onRemove != null) {
             Box(

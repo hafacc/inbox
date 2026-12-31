@@ -12,6 +12,11 @@ import {
   NO_OUTBOX_DRAFTS,
   type OutboxDrafts,
 } from "@inbox/shared/outbox-drafts";
+import {
+  PLAIN_REASON_HEADER,
+  type PlainReason,
+  plainReasonOf,
+} from "@inbox/shared/pgp/plain-reason";
 import { threadDates } from "@inbox/shared/thread-dates";
 import {
   rowDraftMark as draftMark,
@@ -47,6 +52,8 @@ export type MessageView = {
   listUnsubscribePost?: string | null;
   // Set when the message is OpenPGP-encrypted; its body is empty until it is decrypted.
   pgp?: MessagePgp;
+  // Why mail this account sent went as is though a recipient had a key (`X-Inbox-Unencrypted`).
+  plainReason?: PlainReason;
 };
 
 /** The headers replying to or forwarding a message needs. */
@@ -108,6 +115,10 @@ function messageView(message: GmailMessage): MessageView {
   const from = headerValue(headers, "From");
   const header = (name: string) => headerValue(headers, name);
   const encrypted = isEncryptedMessage(message);
+  const plainReason =
+    !encrypted && (message.labelIds?.includes(LABEL.sent) ?? false)
+      ? plainReasonOf(header(PLAIN_REASON_HEADER) ?? "")
+      : null;
   return {
     id: message.id,
     threadId: message.threadId,
@@ -121,6 +132,7 @@ function messageView(message: GmailMessage): MessageView {
         ? extractBody(message.payload)
         : emptyBody(),
     ...(encrypted ? { pgp: { status: "locked", signature: null } } : {}),
+    ...(plainReason === null ? {} : { plainReason }),
     listUnsubscribe: header("List-Unsubscribe"),
     listUnsubscribePost: header("List-Unsubscribe-Post"),
     headers: {

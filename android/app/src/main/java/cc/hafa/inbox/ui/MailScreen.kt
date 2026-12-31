@@ -986,6 +986,11 @@ fun MailScreen(state: MailState, authManager: AuthManager, launcher: LauncherReq
                                 scope.launch { drop.animateTo(0f, tween(SCREEN_IN_MS, easing = OpenEasing)) }
                                 sending.park(session)
                             },
+                            // The composer steps aside to its strip, keeping the draft, so Settings › Encryption shows.
+                            onEncryptionSettings = {
+                                sending.park(session)
+                                page = Page.ENCRYPTION
+                            },
                         )
                     }
                 }

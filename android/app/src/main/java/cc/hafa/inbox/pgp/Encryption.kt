@@ -13,11 +13,13 @@ import cc.hafa.inbox.core.mail.MessageView
 import cc.hafa.inbox.core.mail.decodeBase64Url
 import cc.hafa.inbox.core.mail.messageView
 import cc.hafa.inbox.core.pgp.DecryptedPreview
-import cc.hafa.inbox.core.pgp.ENCRYPTING_DOMAIN
+import cc.hafa.inbox.core.pgp.EncryptionReason
 import cc.hafa.inbox.core.pgp.KeyPair
 import cc.hafa.inbox.core.pgp.LockState
+import cc.hafa.inbox.core.pgp.PLAIN_REASON_HEADER
 import cc.hafa.inbox.core.pgp.PgpErrorCode
 import cc.hafa.inbox.core.pgp.PgpException
+import cc.hafa.inbox.core.pgp.PlainReason
 import cc.hafa.inbox.core.pgp.autocryptFor
 import cc.hafa.inbox.core.pgp.autocryptHeaderValue
 import cc.hafa.inbox.core.pgp.autocryptValues
@@ -35,7 +37,6 @@ import cc.hafa.inbox.core.pgp.decryptedRawView
 import cc.hafa.inbox.core.pgp.seal
 import cc.hafa.inbox.core.pgp.sealWithPhrase
 import cc.hafa.inbox.core.pgp.senderAddress
-import cc.hafa.inbox.core.pgp.splitAddress
 import cc.hafa.inbox.core.pgp.unseal
 import cc.hafa.inbox.core.pgp.unsealWithPhrase
 import cc.hafa.inbox.core.runSuspendCatching
@@ -51,6 +52,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -90,6 +93,12 @@ class Outgoing(
     val signingKey: String?,
     /** the message must be encrypted but this device is locked: hold it until unlocked */
     val waitForUnlock: Boolean = false,
+    /** why it goes as is from @hafa.cc though a recipient has a key, for [PLAIN_REASON_HEADER]; else null */
+    val plainReason: PlainReason? = null,
+    /** recipients' keys as decided (lower-cased address → key, or null for none) */
+    val keys: Map<String, String?> = emptyMap(),
+    /** a send couldn't tell whether some recipient has a key, so it mustn't go yet */
+    val unknownKeys: Boolean = false,
 )
 
 /** Encrypted mail is needed but this device hasn't unlocked the key. */
@@ -123,14 +132,24 @@ class Encryption(
 
     /**
      * Whether a message from [from] to [recipients] must be encrypted but this device hasn't
-     * unlocked the key, so sending it has to ask for an unlock first. Waits for every lookup.
+     * unlocked the key, so sending it has to ask for an unlock first. Waits for lookups at most
+     * [SEND_LOOKUP_MS]; a recipient that can't be told doesn't ask (building the send fails instead).
      */
     suspend fun needsUnlock(from: String, recipients: List<String>): Boolean {
         // Without the account doc it isn't known whether the account has a key; the send waits in flush.
         if (!account.awaitLoaded()) return false
         if (account.settings.value.pgp == null || privateKey() != null) return false
-        val keys = runSuspendCatching { directory.keysFor(recipients) }.getOrDefault(emptyMap())
+        val answers = keysWithin(recipients)
+        if (answers.values.any { it == KeyAnswer.Unknown }) return false
+        val keys = answers.mapValues { (it.value as KeyAnswer.Known).key }
         return encryptionDecision(from, recipients, keys).encrypt
+    }
+
+    // Each recipient's key as a send can tell it, looked up side by side.
+    private suspend fun keysWithin(recipients: List<String>): Map<String, KeyAnswer> = coroutineScope {
+        recipients.map(::addressKey).distinct()
+            .map { address -> address to async { directory.keyWithin(address) } }
+            .associate { (address, answer) -> address to answer.await() }
     }
 
     private val decrypted = DecryptedStore(dao, DeviceVault.mailCache(uid))
@@ -468,21 +487,49 @@ class Encryption(
 
     /**
      * How a message from [from] to [recipients] goes out: mail from the account's @hafa.cc address
-     * carries its Autocrypt header, and is encrypted when every recipient has a key
-     * ([encryptionDecision]). On a device that hasn't unlocked the key it waits for an unlock,
-     * unless the user chose [unencrypted]. Looks up keys it doesn't have yet.
+     * carries its Autocrypt header, and is encrypted when every recipient has a key and the account
+     * has its own ([encryptionDecision]). On a device that hasn't unlocked the key it waits for an
+     * unlock, unless the user chose [unencrypted]. When it goes as is though a recipient has a key,
+     * [Outgoing.plainReason] says why.
+     *
+     * An autosave ([sending] false) goes by cached keys alone, a missing one counting as none. A
+     * send waits for lookups at most [SEND_LOOKUP_MS] each; when some recipient still can't be told
+     * and the account has a key, it is held ([Outgoing.unknownKeys]) unless the user chose
+     * [unencrypted]. Without the account's key such a recipient counts as having none.
      */
-    suspend fun outgoing(from: String, recipients: List<String>, unencrypted: Boolean = false): Outgoing {
-        val record = account.settings.value.pgp ?: return Outgoing(null, null, null)
-        val fromHafa = runCatching { splitAddress(from).domain }.getOrDefault("") == ENCRYPTING_DOMAIN
-        if (!fromHafa) return Outgoing(null, null, null)
-        val autocrypt = if (addressKey(from) == ownAddress()) runCatching { autocryptHeaderValue(from, record.publicKey) }.getOrNull() else null
-        val keys = directory.keysFor(recipients)
-        val decision = encryptionDecision(from, recipients, keys)
-        if (!decision.encrypt) return Outgoing(autocrypt, null, null)
+    suspend fun outgoing(from: String, recipients: List<String>, unencrypted: Boolean = false, sending: Boolean = false): Outgoing {
+        if (!isEncryptingAddress(from) || recipients.isEmpty()) return Outgoing(null, null, null)
+        val record = account.settings.value.pgp
+        val autocrypt = record?.takeIf { addressKey(from) == ownAddress() }
+            ?.let { runCatching { autocryptHeaderValue(from, it.publicKey) }.getOrNull() }
+        val keys = if (sending) {
+            val answers = keysWithin(recipients)
+            if (record != null && !unencrypted && answers.values.any { it == KeyAnswer.Unknown }) {
+                return Outgoing(autocrypt, null, null, unknownKeys = true)
+            }
+            answers.mapValues { (it.value as? KeyAnswer.Known)?.key }
+        } else {
+            directory.cachedKeys(recipients)
+        }
+        val decision = encryptionDecision(from, recipients, keys, hasOwnKey = record != null)
+        if (!decision.encrypt || record == null) {
+            val reason = when {
+                !decision.warn -> null
+                decision.reason == EncryptionReason.NO_OWN_KEY -> PlainReason.NO_OWN_KEY
+                else -> PlainReason.MISSING_KEYS
+            }
+            return Outgoing(autocrypt, null, null, plainReason = reason, keys = keys)
+        }
         val privateKey = privateKey()
-            ?: return Outgoing(autocrypt, null, null, waitForUnlock = !unencrypted)
+            ?: return Outgoing(
+                autocrypt,
+                null,
+                null,
+                waitForUnlock = !unencrypted,
+                plainReason = PlainReason.CHOSEN.takeIf { unencrypted },
+                keys = keys,
+            )
         val recipientKeys = recipients.mapNotNull { keys[addressKey(it)] }.distinct()
-        return Outgoing(autocrypt, recipientKeys + record.publicKey, privateKey)
+        return Outgoing(autocrypt, recipientKeys + record.publicKey, privateKey, keys = keys)
     }
 }

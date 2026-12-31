@@ -40,6 +40,10 @@ import {
   type SendingDraft,
 } from "@inbox/shared/outbox-drafts";
 import {
+  PLAIN_REASON_HEADER,
+  type PlainReason,
+} from "@inbox/shared/pgp/plain-reason";
+import {
   emptyPartition,
   type LastRow,
   lastRow,
@@ -82,6 +86,7 @@ import {
   type UndoEntry,
 } from "../mail-state.svelte";
 import { OWN_ADDRESSES_KEY } from "../notify/push";
+import { type KeyAnswer, SEND_LOOKUP_MS } from "../pgp/key-cache";
 import { loadPgp } from "../pgp/load";
 import {
   decryptedDraft,
@@ -142,6 +147,7 @@ import {
   outgoingMessages,
   type SendEncryption,
   sendEncryption,
+  UNKNOWN_KEYS_TEXT,
 } from "./encrypt-send";
 import {
   closeThrowsAway,
@@ -1914,10 +1920,12 @@ export class ComposeHub {
     return true;
   };
 
-  /** Look up recipients' keys in the background, for the locks on their chips. */
+  /**
+   * Look up recipients' keys in the background, for the locks on their chips (and, without a key
+   * of the account's own, to say when encrypting would have been possible).
+   */
   lookUpKeys(addresses: readonly string[]): void {
     const encryption = this.#mail.encryption;
-    if (!encryption.hasKey) return;
     for (const address of addresses) {
       const key = addressKey(address);
       if (
@@ -1939,6 +1947,11 @@ export class ComposeHub {
         });
     }
   }
+
+  /** Open Settings › Encryption, where the account's key is set up. */
+  openEncryptionSettings = (): void => {
+    this.#mail.setView({ kind: "settings", section: "encryption" });
+  };
 
   /** Show the dialog that unlocks encrypted mail on this device. */
   requestUnlock = (): void => {
@@ -1970,38 +1983,59 @@ export class ComposeHub {
   }
 
   /**
-   * What encrypting a message needs, or null when it goes as is. `strict`: throw "locked" rather
+   * What encrypting a message needs, or null when it goes as is, with why it goes as is when a
+   * recipient has a key. A draft uses only keys this device already has, so autosave never waits
+   * on the network. A send (`sending`) also looks keys up, for at most `SEND_LOOKUP_MS`; when one
+   * still can't be told and the account could encrypt, it throws "unknown-keys" rather than guess,
+   * unless `plain` (the user chose to send without encryption). A send also throws "locked" rather
    * than go as is when everyone has a key but this device hasn't unlocked ours.
    */
   async #encryptKeys(
     from: string,
     recipients: readonly Mailbox[],
-    strict: boolean,
-  ): Promise<EncryptKeys | null> {
+    sending: boolean,
+    plain: boolean,
+  ): Promise<{ keys: EncryptKeys | null; reason: PlainReason | null }> {
     const encryption = this.#mail.encryption;
-    const own = encryption.doc?.publicKey;
-    if (own === undefined || !isEncryptingAddress(from)) return null;
-    if (recipients.length === 0) return null;
+    if (!isEncryptingAddress(from) || recipients.length === 0) {
+      return { keys: null, reason: null };
+    }
     const found = await Promise.all(
       recipients.map(
         async (mailbox) =>
           [
             addressKey(mailbox.email),
-            await encryption.keys.keyFor(mailbox.email).catch(() => null),
+            sending
+              ? await encryption.keys
+                  .keyWithin(mailbox.email, SEND_LOOKUP_MS)
+                  .catch((): KeyAnswer => "unknown")
+              : ((await encryption.keys.cached(mailbox.email)) ?? null),
           ] as const,
       ),
     );
+    const own = encryption.doc?.publicKey;
+    if (
+      sending &&
+      !plain &&
+      own !== undefined &&
+      found.some(([, key]) => key === "unknown")
+    ) {
+      throw new Error("unknown-keys");
+    }
     const keys = new Map<string, string>();
     for (const [address, key] of found) {
-      if (key === null) return null;
-      keys.set(address, key);
+      if (key !== null && key !== "unknown") keys.set(address, key);
     }
+    if (keys.size < found.length) {
+      return { keys: null, reason: keys.size > 0 ? "missing-keys" : null };
+    }
+    if (own === undefined) return { keys: null, reason: "no-own-key" };
     const signing = await encryption.privateKey();
     if (signing === null) {
-      if (strict) throw new Error("locked");
-      return null;
+      if (sending && !plain) throw new Error("locked");
+      return { keys: null, reason: plain ? "chosen" : null };
     }
-    return { recipients: keys, own, signing };
+    return { keys: { recipients: keys, own, signing }, reason: null };
   }
 
   /**
@@ -2020,12 +2054,18 @@ export class ComposeHub {
       this.settings.send.signature,
       randomBoundary(),
     );
-    input.extraHeaders = await this.#autocrypt(snapshot.from);
-    const keys = await this.#encryptKeys(
+    const { keys, reason } = await this.#encryptKeys(
       snapshot.from,
       [...snapshot.to, ...snapshot.cc, ...snapshot.bcc],
-      split && !plain,
+      split,
+      plain,
     );
+    input.extraHeaders = [
+      ...(await this.#autocrypt(snapshot.from)),
+      ...(reason === null
+        ? []
+        : [[PLAIN_REASON_HEADER, reason] as [string, string]]),
+    ];
     const pgp = keys === null ? null : await loadPgp();
     const messages =
       pgp === null
@@ -2140,7 +2180,9 @@ export class ComposeHub {
       );
     } catch (error) {
       const locked = error instanceof Error && error.message === "locked";
-      const problem = buildProblem(error);
+      const unknown =
+        error instanceof Error && error.message === "unknown-keys";
+      const problem = unknown ? UNKNOWN_KEYS_TEXT : buildProblem(error);
       if (!locked && problem === null) {
         console.error("building the message failed", error);
       }
@@ -2774,10 +2816,13 @@ export class ComposeHub {
     if (recipients.length === 0) return true;
     const keys = await Promise.all(
       recipients.map((mailbox) =>
-        encryption.keys.keyFor(mailbox.email).catch(() => null),
+        encryption.keys
+          .keyWithin(mailbox.email, SEND_LOOKUP_MS)
+          .catch((): KeyAnswer => "unknown"),
       ),
     );
-    if (keys.some((key) => key === null)) return true;
+    // Someone without a key goes as is; one that can't be told fails when the message is built.
+    if (keys.some((key) => key === null || key === "unknown")) return true;
     if (await encryption.unlockForSend()) return true;
     composer.error =
       "Not sent. Unlock encrypted mail, or choose Send without encryption.";
