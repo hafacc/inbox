@@ -3,9 +3,11 @@ package cc.hafa.inbox.ui
 import android.content.ClipData
 import android.content.ClipDescription
 import android.os.PersistableBundle
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,9 +51,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -371,13 +375,26 @@ internal fun PlainField(value: String, onChange: (String) -> Unit, label: String
     )
 }
 
-/** The recovery phrase shown once, numbered, with Copy, then two of its words typed back. */
+/**
+ * The recovery phrase shown once, numbered, with Copy and Continue; then, with the words hidden, two
+ * of them typed back before [onFinish] saves it. Back, on screen or the system's, shows the words again.
+ */
 @Composable
-private fun PhraseStep(phrase: String, working: Boolean, error: String?, finishLabel: String, onFinish: () -> Unit) {
+internal fun PhraseStep(phrase: String, working: Boolean, error: String?, finishLabel: String, onFinish: () -> Unit) {
     val words = remember(phrase) { phrase.split(" ") }
     val asked = remember(phrase) { (0 until PHRASE_WORDS).shuffled(Random.Default).take(2).sorted() }
-    var first by remember(phrase) { mutableStateOf("") }
-    var second by remember(phrase) { mutableStateOf("") }
+    var checking by remember(phrase) { mutableStateOf(false) }
+    if (checking) {
+        BackHandler { checking = false }
+        PhraseCheck(words, asked, working, error, finishLabel, onBack = { checking = false }, onFinish = onFinish)
+    } else {
+        PhraseWords(phrase, words, onContinue = { checking = true })
+    }
+}
+
+/** The phrase's words, numbered, with Copy and Continue. */
+@Composable
+private fun PhraseWords(phrase: String, words: List<String>, onContinue: () -> Unit) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     Heading("Your recovery phrase")
@@ -391,8 +408,8 @@ private fun PhraseStep(phrase: String, working: Boolean, error: String?, finishL
                 for (column in 0..1) {
                     val index = column * (PHRASE_WORDS / 2) + row
                     Row(modifier = Modifier.weight(1f)) {
-                        Text("${index + 1}", color = paper.faint, modifier = Modifier.width(24.dp))
-                        Text(words.getOrElse(index) { "" }, color = paper.text, fontFamily = FontFamily.Monospace)
+                        Text("${index + 1}", color = paper.faint, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), modifier = Modifier.width(24.dp))
+                        Text(words.getOrElse(index) { "" }, color = paper.text, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -409,15 +426,58 @@ private fun PhraseStep(phrase: String, working: Boolean, error: String?, finishL
         Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = paper.accent, modifier = Modifier.size(16.dp))
         Text("Copy", color = paper.accent, modifier = Modifier.padding(start = 6.dp))
     }
-    SectionLabel("To check you saved it, type words ${asked[0] + 1} and ${asked[1] + 1}")
-    PlainField(first, { first = it }, "Word ${asked[0] + 1}", problem = false)
-    PlainField(second, { second = it }, "Word ${asked[1] + 1}", problem = false)
-    val matches = first.trim().lowercase() == words[asked[0]] && second.trim().lowercase() == words[asked[1]]
-    ErrorLine(error)
-    PrimaryButton(finishLabel, null, working) { if (matches) onFinish() }
-    if (!matches && first.isNotBlank() && second.isNotBlank()) {
-        Text("Those aren't the words. Check the list above.", style = MaterialTheme.typography.bodySmall, color = paper.textSecondary)
+    PrimaryButton("Continue", null, false, onContinue)
+}
+
+/** Two of the phrase's words, at [asked], typed back with the words hidden; a wrong one is pointed out on its field. */
+@Composable
+private fun PhraseCheck(
+    words: List<String>,
+    asked: List<Int>,
+    working: Boolean,
+    error: String?,
+    finishLabel: String,
+    onBack: () -> Unit,
+    onFinish: () -> Unit,
+) {
+    val typed = remember { mutableStateListOf("", "") }
+    val wrong = remember { mutableStateListOf<String?>(null, null) }
+    Heading("Check your recovery phrase")
+    Body("Type these two words from the phrase you saved.")
+    asked.forEachIndexed { index, position ->
+        val label = "Word ${position + 1}"
+        // the field's own label goes once a word is typed, so this one stays above it.
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = paper.textSecondary,
+            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {},
+        )
+        Box {
+            PlainField(
+                typed[index],
+                {
+                    typed[index] = it
+                    wrong[index] = null
+                },
+                label,
+                problem = wrong[index] != null,
+                modifier = Modifier.semantics { wrong[index]?.let { this.error(it) } },
+            )
+            FieldErrorBubble(wrong[index])
+        }
     }
+    // room for a field's error bubble above the button
+    Box(modifier = Modifier.padding(top = 28.dp)) {
+        PrimaryButton(finishLabel, null, working) {
+            asked.forEachIndexed { index, position ->
+                wrong[index] = if (typed[index].trim().lowercase() == words[position]) null else "That's not word ${position + 1}."
+            }
+            if (wrong.all { it == null }) onFinish()
+        }
+        FieldErrorBubble(error)
+    }
+    TextButton(onClick = onBack, enabled = !working) { Text("Back", color = paper.accent) }
 }
 
 /** Unlock on this phone: a passkey, or the recovery phrase typed in. */
