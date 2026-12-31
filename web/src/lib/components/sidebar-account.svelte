@@ -1,4 +1,4 @@
-<!-- @component Sidebar footer: the account, opening a menu with the theme and sign-out. -->
+<!-- @component Sidebar footer: the account, opening a menu with the theme, Settings, notifications and Sign out. -->
 <script lang="ts">
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
@@ -45,6 +45,13 @@
     sidebar?.addEventListener("mouseleave", onLeave);
     return () => sidebar?.removeEventListener("mouseleave", onLeave);
   });
+
+  // sets the menu 8px above the account button, its left edge on the button's.
+  function placeAbove(element: HTMLElement): void {
+    const button = root.getBoundingClientRect();
+    element.style.left = `${button.left}px`;
+    element.style.bottom = `${window.innerHeight - button.top + 8}px`;
+  }
 </script>
 
 <div bind:this={root} class="relative mt-2">
@@ -72,6 +79,7 @@
     </span>
   </button>
   {#if open}
+    <!-- fixed, so the collapsed sidebar's clipping never cuts it off; placed over the button, as wide as the open sidebar's. -->
     <div
       bind:this={menu}
       out:closeMenu
@@ -83,21 +91,16 @@
           if (menu) moveMenuFocus(event, menu);
         },
       })}
+      {@attach placeAbove}
       role="dialog"
       aria-label="Account"
-      class={[
-        menuPanel,
-        "absolute bottom-full mb-2 left-0 w-56 z-30 flex flex-col",
-      ]}
+      class={[menuPanel, "fixed w-[13.5rem] z-30 flex flex-col"]}
     >
-      <div class={menuHeading}>
+      <div class={menuHeading} title={mail.email}>
         <span class="truncate">{mail.email}</span>
       </div>
-      <div class="px-1 pb-1">
-        <ThemeSegmented />
-      </div>
-      <hr class={menuDivider}>
-      <NotificationsToggle />
+      <ThemeSegmented inMenu />
+      <hr class={[menuDivider, "mt-2"]}>
       <button
         type="button"
         data-menu-row
@@ -114,8 +117,10 @@
         >
           <Settings class={menuIcon} aria-hidden="true" />
         </IndicatorDot>
-        Settings
+        <span class="flex-1 min-w-0 truncate">Settings</span>
       </button>
+      <NotificationsToggle />
+      <hr class={menuDivider}>
       <button
         type="button"
         data-menu-row
@@ -126,7 +131,7 @@
         class={menuItem}
       >
         <LogOut class={menuIcon} aria-hidden="true" />
-        Sign out
+        <span class="flex-1 min-w-0 truncate">Sign out</span>
       </button>
     </div>
   {/if}

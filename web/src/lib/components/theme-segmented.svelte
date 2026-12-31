@@ -12,30 +12,33 @@
     { mode: "dark", label: "Dark", icon: Moon },
   ];
 
+  let {
+    inMenu = false,
+  }: {
+    /** whether it sits among a menu's rows, as tall as one of them (40px, 48px on touch and at phone width) */
+    inMenu?: boolean;
+  } = $props();
+
   const theme = getThemeState();
 </script>
 
-<!-- Below 16rem only the selected option keeps its label; the others shrink to their icons. -->
-<div class="@container">
-  <fieldset class="flex p-0.5 rounded-full bg-surface-muted border-0 m-0">
-    <legend class="sr-only">Theme</legend>
-    {#each OPTIONS as option (option.mode)}
-      <button
-        type="button"
-        aria-pressed={theme.mode === option.mode}
-        onclick={() => theme.setMode(option.mode)}
-        class={[
-          "flex-1 h-7 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors",
-          theme.mode === option.mode
-            ? "bg-surface text-text shadow-pop"
-            : "text-text-secondary hover:text-text @max-[16rem]:flex-none @max-[16rem]:w-9",
-        ]}
-      >
-        <option.icon class="w-3.5 h-3.5" />
-        <span class={[theme.mode !== option.mode && "@max-[16rem]:sr-only"]}
-          >{option.label}</span
-        >
-      </button>
-    {/each}
-  </fieldset>
-</div>
+<fieldset class="flex p-0.5 rounded-full bg-surface-muted border-0 m-0 min-w-0">
+  <legend class="sr-only">Theme</legend>
+  {#each OPTIONS as option (option.mode)}
+    <button
+      type="button"
+      aria-pressed={theme.mode === option.mode}
+      onclick={() => theme.setMode(option.mode)}
+      class={[
+        "flex-1 basis-0 min-w-0 inline-flex items-center justify-center gap-1 rounded-full text-xs font-medium transition-colors",
+        inMenu ? "h-9 pointer-coarse:h-11 max-sm:h-11" : "h-7",
+        theme.mode === option.mode
+          ? "bg-surface text-text shadow-pop"
+          : "text-text-secondary hover:text-text",
+      ]}
+    >
+      <option.icon class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      {option.label}
+    </button>
+  {/each}
+</fieldset>
