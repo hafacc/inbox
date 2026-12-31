@@ -19,6 +19,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -122,6 +124,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -1487,8 +1490,8 @@ private fun SwipeRow(
 
 /**
  * A list row's swipe, for threads, bundles and todos alike: a [SwipeToDismissBox] that takes a longer drag than a scroll
- * to start (so a list scroll wins), leaves the system's edges to Back, ticks and runs [onSwipe] with the side let go
- * toward, and springs back. [background] draws what is [under] the row while it moves, keeping what it was let go with
+ * to start (so a list scroll wins), leaves the system's edges to Back, ticks each time the finger takes the row across
+ * the line where letting go acts, runs [onSwipe] with the side let go toward, and springs back. [background] draws what is [under] the row while it moves, keeping what it was let go with
  * until it settles; [content] is the row, given whether it is being swiped.
  */
 @Composable
@@ -1503,6 +1506,8 @@ internal fun <T> SwipeFrame(
 ) {
     var settling by remember { mutableStateOf(false) }
     var letGo by remember { mutableStateOf(under) }
+    var touching by remember { mutableStateOf(false) }
+    var rowWidth by remember { mutableFloatStateOf(0f) }
     // Not saved: a row that leaves right after a swipe would come back on Undo still dismissed, and
     // SwipeToDismissBox would run the swipe's action again.
     val dismissState = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { distance -> commitThreshold(distance) } }
@@ -1510,26 +1515,59 @@ internal fun <T> SwipeFrame(
     val haptics = LocalHapticFeedback.current
     val baseViewConfig = LocalViewConfiguration.current
     val swipeViewConfig = remember(baseViewConfig) { inflatedSlop(baseViewConfig) }
+    // Only a finger crossing the line ticks, not the row flung off or put back after letting go.
+    ThresholdTicks(
+        armed = {
+            rowWidth > 0f &&
+                dismissState.dismissDirection != SwipeToDismissBoxValue.Settled &&
+                swipeProgress(dismissState.requireOffset(), rowWidth) >= 1f
+        },
+        counts = { touching && !settling },
+    )
+    val currentUnder by rememberUpdatedState(under)
+    val currentOnSwipe by rememberUpdatedState(onSwipe)
+    // SwipeToDismissBox runs onDismiss again each time it gets a new one while the row is still off, so it must not
+    // change as the swipe's action recomposes the list.
+    val onDismiss = remember(dismissState, scope, haptics) {
+        { value: SwipeToDismissBoxValue ->
+            letGo = currentUnder
+            settling = true
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> currentOnSwipe(SwipeSide.START)
+                SwipeToDismissBoxValue.EndToStart -> currentOnSwipe(SwipeSide.END)
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            scope.launch {
+                settleAfterSwipe(dismissState)
+                settling = false
+            }
+            Unit
+        }
+    }
     CompositionLocalProvider(LocalViewConfiguration provides swipeViewConfig) {
         SwipeToDismissBox(
             state = dismissState,
-            modifier = Modifier.systemEdgeGuard().then(modifier),
+            modifier = Modifier
+                .onSizeChanged { rowWidth = it.width.toFloat() }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touching = true
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            touching = false
+                        }
+                    }
+                }
+                .systemEdgeGuard()
+                .then(modifier),
             enableDismissFromStartToEnd = startEnabled,
             enableDismissFromEndToStart = endEnabled,
-            onDismiss = { value ->
-                letGo = under
-                settling = true
-                when (value) {
-                    SwipeToDismissBoxValue.StartToEnd -> onSwipe(SwipeSide.START)
-                    SwipeToDismissBoxValue.EndToStart -> onSwipe(SwipeSide.END)
-                    SwipeToDismissBoxValue.Settled -> Unit
-                }
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                scope.launch {
-                    settleAfterSwipe(dismissState)
-                    settling = false
-                }
-            },
+            onDismiss = onDismiss,
             backgroundContent = {
                 if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) background(dismissState, if (settling) letGo else under)
             },
@@ -1543,19 +1581,15 @@ internal fun <T> SwipeFrame(
 
 /**
  * What shows under a row being swiped, as on the web: the action of the side the row moves toward, on its
- * soft color, turning to its strong color with the icon growing and a tick once letting go acts. Shown only
+ * soft color, turning to its strong color with the icon growing once letting go acts. Shown only
  * while the row is off its place ([SwipeFrame]), when its offset is known.
  */
 @Composable
 internal fun SwipeBackground(dismissState: SwipeToDismissBoxState, startLook: SwipeLook, endLook: SwipeLook) {
-    val haptics = LocalHapticFeedback.current
     var width by remember { mutableFloatStateOf(0f) }
     val offset = { dismissState.requireOffset() }
     val armed by remember { derivedStateOf { width > 0f && swipeProgress(offset(), width) >= 1f } }
     val towardEnd by remember { derivedStateOf { offset() >= 0f } }
-    LaunchedEffect(armed) {
-        if (armed) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-    }
     val look = if (towardEnd) startLook else endLook
     val motion = tween<Color>(ICON_GROW_MS, easing = LinearOutSlowInEasing)
     val fill by animateColorAsState(if (armed) look.armed else look.soft, motion, label = "swipeFill")
