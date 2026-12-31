@@ -43,6 +43,9 @@ enum class EncryptionReason(
 
     /** some recipients have no key */
     MISSING_KEYS("missing-keys"),
+
+    /** everyone has a key, but the account has none of its own */
+    NO_OWN_KEY("no-own-key"),
 }
 
 /** Whether to encrypt a message, and which recipients (lower-cased) lack a key. */
@@ -53,23 +56,31 @@ data class EncryptionDecision(
     val reason: EncryptionReason,
     /** recipients (lower-cased) with no key */
     val missing: List<String>,
+    /** goes as is from @hafa.cc though a recipient has a key ([EncryptionReason.MISSING_KEYS] or [EncryptionReason.NO_OWN_KEY]) */
+    val warn: Boolean = false,
 )
 
 /**
- * Decide whether to encrypt: only mail from an `@hafa.cc` address, and only when every recipient
- * (To, Cc and Bcc) has a key. [keys] maps lower-cased addresses to an armored key, or null /
- * absent when none was found.
+ * Decide whether to encrypt: only mail from an `@hafa.cc` address, only when every recipient
+ * (To, Cc and Bcc) has a key, and only when the account has its own key ([hasOwnKey]; without it
+ * the reason is [EncryptionReason.NO_OWN_KEY]). [keys] maps lower-cased addresses to an armored
+ * key, or null / absent when none was found.
  */
-fun encryptionDecision(from: String, recipients: List<String>, keys: Map<String, String?>): EncryptionDecision {
+fun encryptionDecision(
+    from: String,
+    recipients: List<String>,
+    keys: Map<String, String?>,
+    hasOwnKey: Boolean = true,
+): EncryptionDecision {
     val domain = runCatching { splitAddress(from).domain }.getOrDefault("")
     if (domain != ENCRYPTING_DOMAIN) return EncryptionDecision(false, EncryptionReason.NOT_ENCRYPTING_SENDER, emptyList())
     val unique = recipients.map(::addressKey).distinct()
     if (unique.isEmpty()) return EncryptionDecision(false, EncryptionReason.NO_RECIPIENTS, emptyList())
     val missing = unique.filter { keys[it].isNullOrEmpty() }
-    return if (missing.isEmpty()) {
-        EncryptionDecision(true, EncryptionReason.ENCRYPT, missing)
-    } else {
-        EncryptionDecision(false, EncryptionReason.MISSING_KEYS, missing)
+    return when {
+        missing.isNotEmpty() -> EncryptionDecision(false, EncryptionReason.MISSING_KEYS, missing, warn = missing.size < unique.size)
+        !hasOwnKey -> EncryptionDecision(false, EncryptionReason.NO_OWN_KEY, missing, warn = true)
+        else -> EncryptionDecision(true, EncryptionReason.ENCRYPT, missing)
     }
 }
 
@@ -139,4 +150,31 @@ fun autocryptFor(values: List<String>, fromAddress: String): AutocryptHeader? {
     val from = addressKey(fromAddress)
     val matching = values.mapNotNull(::parseAutocrypt).filter { it.addr == from }
     return matching.singleOrNull()
+}
+
+/**
+ * The header a message from @hafa.cc carries when it went as is though a recipient had a key, so
+ * its thread can say so later; its value is a [PlainReason]'s wire name.
+ */
+const val PLAIN_REASON_HEADER = "X-Inbox-Unencrypted"
+
+/** Why mail from @hafa.cc went as is though a recipient had a key. */
+enum class PlainReason(
+    /** its name in [PLAIN_REASON_HEADER] */
+    val wire: String,
+) {
+    /** the account had no key */
+    NO_OWN_KEY("no-own-key"),
+
+    /** someone had no key */
+    MISSING_KEYS("missing-keys"),
+
+    /** the sender chose to send without encryption */
+    CHOSEN("chosen"),
+}
+
+/** The reason in a [PLAIN_REASON_HEADER] value (trimmed, any case), or null when it names none. */
+fun plainReasonOf(value: String): PlainReason? {
+    val reason = value.trim().lowercase()
+    return PlainReason.entries.firstOrNull { it.wire == reason }
 }

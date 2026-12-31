@@ -97,13 +97,22 @@ export type KeyPicker = (
   address: string,
 ) => Promise<string | null>;
 
+/** A key, null for none, or "unknown" when it couldn't be told in time. */
+export type KeyAnswer = string | null | "unknown";
+
+// One lookup's answer; `known` is false when it couldn't tell and nothing was cached.
+type Looked = { key: string | null; known: boolean };
+
+/** How long a send waits for recipients' key lookups before deciding without them. */
+export const SEND_LOOKUP_MS = 3_000;
+
 /** Keys for addresses, cached on the device, looked up at most once at a time per address. */
 export class KeyDirectory {
   #store: KeyStore;
   #fetchers: KeyFetchers;
   #pick: KeyPicker;
   #clock: () => number;
-  #pending = new Map<string, Promise<string | null>>();
+  #pending = new Map<string, Promise<Looked>>();
 
   constructor(
     store: KeyStore,
@@ -118,8 +127,33 @@ export class KeyDirectory {
   }
 
   /** The key to use for an address, or null; cached answers first. */
-  keyFor(address: string): Promise<string | null> {
+  async keyFor(address: string): Promise<string | null> {
+    return (await this.#lookOnce(addressKey(address))).key;
+  }
+
+  /**
+   * The key for an address as far as can be told within `timeoutMs`: a fresh cached answer at
+   * once, else a lookup's; "unknown" when neither the lookup nor the cache can tell (offline, or
+   * slower than `timeoutMs`; the lookup goes on and fills the cache). Sends use it so they never
+   * wait out a slow network.
+   */
+  async keyWithin(address: string, timeoutMs: number): Promise<KeyAnswer> {
     const key = addressKey(address);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<"late">((resolve) => {
+      timer = setTimeout(() => resolve("late"), timeoutMs);
+    });
+    const looked = await Promise.race([
+      this.#lookOnce(key).catch((): Looked => ({ key: null, known: false })),
+      late,
+    ]);
+    clearTimeout(timer);
+    if (looked !== "late") return looked.known ? looked.key : "unknown";
+    const entry = await this.#store.get(key).catch(() => undefined);
+    return entry === undefined ? "unknown" : entry.key;
+  }
+
+  #lookOnce(key: string): Promise<Looked> {
     let pending = this.#pending.get(key);
     if (pending === undefined) {
       pending = this.#look(key).finally(() => this.#pending.delete(key));
@@ -136,9 +170,11 @@ export class KeyDirectory {
     return entry?.key;
   }
 
-  async #look(address: string): Promise<string | null> {
+  async #look(address: string): Promise<Looked> {
     const previous = await this.#store.get(address).catch(() => undefined);
-    if (isFresh(previous, this.#clock())) return previous?.key ?? null;
+    if (isFresh(previous, this.#clock())) {
+      return { key: previous?.key ?? null, known: true };
+    }
     let found: { key: string; source: KeySource } | null = null;
     let unsure = false;
     try {
@@ -158,10 +194,12 @@ export class KeyDirectory {
       }
     }
     // Offline or a server down: use what we had, and don't remember a miss we can't vouch for.
-    if (found === null && unsure) return previous?.key ?? null;
+    if (found === null && unsure) {
+      return { key: previous?.key ?? null, known: previous !== undefined };
+    }
     const entry = afterLookup(previous, found, this.#clock());
     await this.#store.put(address, entry).catch(() => {});
-    return entry.key;
+    return { key: entry.key, known: true };
   }
 
   /** Take the key from an Autocrypt header of a message from `address` dated `date`. */

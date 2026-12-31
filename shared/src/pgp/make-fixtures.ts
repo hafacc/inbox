@@ -21,6 +21,7 @@ import {
   PgpError,
   protectedParts,
 } from "./pgp-mime";
+import { plainReasonOf } from "./plain-reason";
 import {
   parsePhrase,
   RECOVERY_KDF,
@@ -466,8 +467,10 @@ const fixtures = {
     zbase32: "zbase32(bytes).",
     autocrypt:
       "build: autocryptHeaderValue(address, publicKey) == value (key data in 64-character pieces joined by spaces); publicKey is a test public key whose private key was thrown away. The key data is the key re-serialized, so packets a keyring adds (a trust packet) are left out. parse: parseAutocrypt(value) → null, or addr, preferEncrypt and keydata (base64 of the bytes). for: autocryptFor(values, from) → addr or null.",
+    plainReason:
+      "plainReasonOf(value) == expect: the X-Inbox-Unencrypted header's value trimmed and lower-cased when it is no-own-key, missing-keys or chosen, else null.",
     decision:
-      "encryptionDecision(from, recipients, keys) where keys maps each address in withKeys to a key and the rest to null.",
+      "encryptionDecision(from, recipients, keys, hasOwnKey) where keys maps each address in withKeys to a key and the rest to null, and hasOwnKey (whether the account has its own key) is true when absent.",
     protect:
       "protectedParts(mime) == { outerHeaders, inner }; assemblePgpMime(outerHeaders, placeholder, boundary) == assembled. mime is buildMime(composeInput) from compose-fixtures' rules (boundary token fixture1). Also: decrypting encryptMime(mime, …) gives back inner byte for byte.",
     decrypt:
@@ -597,7 +600,41 @@ const fixtures = {
       recipients: ["bob@example.com"],
       withKeys: ["bob@example.com"],
     },
-  ],
+    {
+      from: "test@hafa.cc",
+      recipients: ["bob@example.com"],
+      withKeys: ["bob@example.com"],
+      hasOwnKey: false,
+    },
+    {
+      from: "test@hafa.cc",
+      recipients: ["bob@example.com", "carol@example.org"],
+      withKeys: ["bob@example.com"],
+      hasOwnKey: false,
+    },
+    {
+      from: "alice@example.com",
+      recipients: ["bob@example.com"],
+      withKeys: ["bob@example.com"],
+      hasOwnKey: false,
+    },
+    {
+      from: "test@hafa.cc",
+      recipients: ["carol@example.org"],
+      withKeys: [],
+    },
+    {
+      from: "test@hafa.cc",
+      recipients: ["carol@example.org"],
+      withKeys: [],
+      hasOwnKey: false,
+    },
+  ] as {
+    from: string;
+    recipients: string[];
+    withKeys: string[];
+    hasOwnKey?: boolean;
+  }[],
   protect: [
     {
       composeInput,
@@ -670,6 +707,7 @@ const output = {
           return [lower, entry.withKeys.includes(lower) ? "key" : null];
         }),
       ),
+      entry.hasOwnKey ?? true,
     ),
   })),
   decrypt: await Promise.all(
@@ -746,7 +784,16 @@ const contentType = (
   expect: parseContentType(contentTypeValue(value, long)),
 }));
 
+const plainReason = [
+  "no-own-key",
+  " Missing-Keys ",
+  "chosen",
+  "",
+  "encrypt",
+  "no-own-key; x=1",
+].map((value) => ({ value, expect: plainReasonOf(value) }));
+
 await Bun.write(
   FIXTURE_FILE,
-  `${JSON.stringify({ ...output, headerDecode, contentType }, null, 2)}\n`,
+  `${JSON.stringify({ ...output, headerDecode, contentType, plainReason }, null, 2)}\n`,
 );

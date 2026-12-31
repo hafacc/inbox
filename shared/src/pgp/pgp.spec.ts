@@ -20,6 +20,7 @@ import {
   parseContentType,
   parseMime,
   parsePhrase,
+  plainReasonOf,
   protectedParts,
   type RecoveryKdf,
   type RecoverySealed,
@@ -89,8 +90,10 @@ type Fixtures = {
     from: string;
     recipients: string[];
     withKeys: string[];
+    hasOwnKey?: boolean;
     expect: unknown;
   }[];
+  plainReason: { value: string; expect: string | null }[];
   protect: {
     composeInput: ComposeInput;
     mime: string;
@@ -230,6 +233,11 @@ describe("lookup", () => {
       expect(zbase32(fromHex(entry.hex))).toBe(entry.encoded);
     });
   }
+  for (const entry of fixtures.plainReason) {
+    test(`reads the plain reason ${JSON.stringify(entry.value)}`, () => {
+      expect(plainReasonOf(entry.value)).toBe(entry.expect as never);
+    });
+  }
   for (const entry of fixtures.decision) {
     test(`decides for ${entry.from} → ${entry.recipients.join(", ")}`, () => {
       const known = Object.fromEntries(
@@ -238,9 +246,14 @@ describe("lookup", () => {
           return [lower, entry.withKeys.includes(lower) ? "key" : null];
         }),
       );
-      expect(encryptionDecision(entry.from, entry.recipients, known)).toEqual(
-        entry.expect as never,
-      );
+      expect(
+        encryptionDecision(
+          entry.from,
+          entry.recipients,
+          known,
+          entry.hasOwnKey ?? true,
+        ),
+      ).toEqual(entry.expect as never);
     });
   }
   test("picks a usable public key from binary or armored answers", async () => {

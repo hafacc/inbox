@@ -13,6 +13,7 @@
   import ShieldCheck from "@lucide/svelte/icons/shield-check";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { getComposeHub } from "../compose/compose-hub.svelte";
+  import { SENT_PLAIN_TEXT } from "../compose/encrypt-send";
   import { getMailState } from "../mail-state.svelte";
   import { pgpBadge } from "../pgp/message-crypto";
   import type { MessageView } from "../thread-detail";
@@ -100,6 +101,12 @@
           sender,
         )
       : null,
+  );
+  // Mail this account sent as is though a recipient had a key.
+  const plainNote = $derived(
+    message.plainReason === undefined
+      ? null
+      : SENT_PLAIN_TEXT[message.plainReason],
   );
   const recipients = $derived(
     message.to.map((person) => displayName(person, mail.email)).join(", "),
@@ -211,6 +218,12 @@
               role="img"
               aria-label="Encrypted"
             />
+          {:else if plainNote}
+            <TriangleAlert
+              class="w-3.5 h-3.5 shrink-0 text-snooze"
+              role="img"
+              aria-label={plainNote}
+            />
           {/if}
           <span
             class="shrink-0 text-[13px] leading-[18px] tabular-nums text-text-secondary"
@@ -228,6 +241,14 @@
       </span>
     </button>
     {#if expanded}
+      {#if plainNote}
+        <p
+          class="px-4 pb-2 flex items-center gap-1.5 text-[13px] leading-[18px] text-snooze"
+        >
+          <TriangleAlert class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          {plainNote}
+        </p>
+      {/if}
       {#if badge && !badge.problem}
         {@const invalid =
           message.pgp?.status === "decrypted" &&
@@ -348,6 +369,13 @@
             <Check class="w-3.5 h-3.5" aria-hidden="true" />
           {/if}
         </span>
+      {:else if plainNote}
+        <span
+          class="shrink-0 flex items-center gap-1 text-[13px] text-snooze pointer-events-none"
+        >
+          <TriangleAlert class="w-3.5 h-3.5" aria-hidden="true" />
+          {plainNote}
+        </span>
       {/if}
       <span
         class="text-[13px] text-text-secondary tabular-nums shrink-0 pointer-events-none"
@@ -419,6 +447,12 @@
           class="inline w-3.5 h-3.5 -mt-0.5 mr-1 text-done"
           role="img"
           aria-label="Encrypted"
+        />
+      {:else if plainNote}
+        <TriangleAlert
+          class="inline w-3.5 h-3.5 -mt-0.5 mr-1 text-snooze"
+          role="img"
+          aria-label={plainNote}
         />
       {/if}
       {message.snippet || (badge?.problem ?? "")}

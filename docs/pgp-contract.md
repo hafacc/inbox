@@ -13,7 +13,7 @@ Bouncy Castle, with keys made on that run and kept in `android/core/build/`. Ser
 | Key pair | `generateKeyPair`, `readPublicKey`, `readUnlockedPrivateKey`, `fingerprintOf` | `keys` (test people; tests make their keys on each run) |
 | Sealing | `seal`, `unseal`, `SealError` | `seal`, `unsealFailures` |
 | Recovery phrase | `generatePhrase`, `parsePhrase`, `sealWithPhrase`, `unsealWithPhrase`, `recoverySecret`, `wordsFromBytes` | `phraseWords`, `parsePhrase`, `recovery` |
-| Key lookup | `wkdUrls`, `wkdHash`, `vksUrl`, `keyFromAnswer`, `encryptionDecision` | `wkd`, `zbase32`, `decision` |
+| Key lookup | `wkdUrls`, `wkdHash`, `vksUrl`, `keyFromAnswer`, `encryptionDecision`, `plainReasonOf` | `wkd`, `zbase32`, `decision`, `plainReason` |
 | Autocrypt | `autocryptHeaderValue`, `parseAutocrypt`, `autocryptFor` | `autocrypt` |
 | PGP/MIME | `encryptMime`, `protectedParts`, `assemblePgpMime`, `decryptMessage`, `encryptionKind`, `ADDRESS_HEADERS`, `parseMime`, `walk`, `decodedText`, `decodedBody`, `decodeHeaderValue` | `protect`, `decrypt`, `headerDecode` |
 | Bcc split | `planEncryptedSends`, `protectedParts(mime, { bccCopy })` | `encrypted-send-fixtures.json`: `plan`, `protect` |
@@ -193,11 +193,29 @@ the message is newer than `seenAt`; turn its `keydata` into a key with `keyFromA
 
 ## Sending
 
-1. `encryptionDecision(from, [...to, ...cc, ...bcc].map(m => m.email), keysByAddress)`. Show a lock
-   on each chip with a key, and the send button as a lock labeled "Encrypted" when `encrypt`. There
-   is no switch.
+1. `encryptionDecision(from, [...to, ...cc, ...bcc].map(m => m.email), keysByAddress, hasOwnKey)`.
+   Look up recipients' keys whenever From is @hafa.cc, with or without the account's own key. The
+   send button keeps its label and adds a lock when the message goes encrypted (`encrypt`, or a
+   locked device that will ask), a warning triangle when it goes as is though someone has a key
+   (`warn`, or the user chose to send without encryption), else nothing; a warning's tooltip and
+   accessible label give the reason ("Not encrypted — Sam has no key", "— encryption isn't set
+   up", "— you chose to send without encryption"). Each chip with a key carries the same mark;
+   under a warning a chip without a key shows a muted "no" sign. There is no switch.
+   - A message that goes as is with a warning carries `X-Inbox-Unencrypted: <reason>`
+     (`plainReasonOf`: `no-own-key`, `missing-keys`, `chosen`), decided when it is built for
+     sending. The server's `prepareForSmtp` keeps it on the Sent copy and drops it from what goes
+     out (only @hafa.cc mail carries it, and that always goes through the server).
+   - Autosaved drafts decide from cached keys only and never wait on the network. A send waits at
+     most 3 s for lookups (a fresh cached answer counts at once); a recipient that still can't be
+     told counts as unknown. Unknown with the account's key and without the choice to send plain:
+     not sent, with "Couldn't check who can get encrypted mail. Try again once you're online."
+     Without the account's key, unknown counts as no key. A sent message (SENT label, not encrypted) with it shows the warning triangle in the
+     thread where an encrypted one shows its lock, with "Sent unencrypted — encryption wasn't set
+     up", "— not everyone had a key" or "— you chose to".
+   - **No key of the account's own** (`no-own-key`): the From row offers "Set up encryption",
+     which opens Settings › Encryption.
    - **This device not unlocked** (`encrypt`, but no unlocked key here): never send unencrypted on
-     its own. Keep the "Encrypted" button, and say under the recipients that sending asks to unlock,
+     its own. Keep the lock on the send button, and say under the recipients that sending asks to unlock,
      with "Unlock" and "Send without encryption". Send, Schedule, Send now and saving an edited
      scheduled send first wait for every recipient's lookup, then open the unlock prompt (passkey,
      or recovery phrase). Unlocked: it goes encrypted. Prompt closed without unlocking: nothing is

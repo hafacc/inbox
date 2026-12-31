@@ -3,6 +3,10 @@ package cc.hafa.inbox.core.mail
 import cc.hafa.inbox.core.gmail.GmailMessage
 import cc.hafa.inbox.core.gmail.GmailThread
 import cc.hafa.inbox.core.pgp.MessageLock
+import cc.hafa.inbox.core.pgp.PLAIN_REASON_HEADER
+import cc.hafa.inbox.core.pgp.PlainReason
+import cc.hafa.inbox.core.pgp.isEncryptedMessage
+import cc.hafa.inbox.core.pgp.plainReasonOf
 import kotlinx.serialization.Serializable
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -48,6 +52,8 @@ data class MessageView(
     val bcc: List<Person> = emptyList(),
     /** Gmail id of its own thread; empty when not known (copies saved before it was kept) */
     val threadId: String = "",
+    /** why mail this account sent went as is though a recipient had a key ([PLAIN_REASON_HEADER]) */
+    val plainReason: PlainReason? = null,
 )
 
 /** An opened thread: its subject and messages, oldest first, drafts left out. */
@@ -131,8 +137,17 @@ fun messageView(message: GmailMessage): MessageView {
         listUnsubscribePost = headerValue(headers, "List-Unsubscribe-Post"),
         bcc = parseAddressList(headerValue(headers, "Bcc")),
         threadId = message.threadId,
+        plainReason = plainReasonFor(message),
     )
 }
+
+// Read only on sent mail that isn't encrypted, as on web.
+private fun plainReasonFor(message: GmailMessage): PlainReason? =
+    if (message.labelIds?.contains(Labels.SENT) == true && !isEncryptedMessage(message)) {
+        headerValue(message.payload?.headers, PLAIN_REASON_HEADER)?.let(::plainReasonOf)
+    } else {
+        null
+    }
 
 /** Turn a thread fetched with `format=full` into what the reader shows. */
 fun threadDetail(thread: GmailThread): ThreadDetail {

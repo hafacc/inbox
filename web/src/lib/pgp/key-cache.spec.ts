@@ -163,3 +163,40 @@ describe("KeyDirectory", () => {
     expect(await directory.cached("ana@x.example.org")).toBe("kept");
   });
 });
+
+describe("KeyDirectory.keyWithin", () => {
+  it("answers from a fresh cache at once, without a lookup", async () => {
+    const { directory, store, calls } = setup({});
+    store.set("a@b.c", { ...found, fetchedAt: 1_000 });
+    expect(await directory.keyWithin("A@b.c", 10)).toBe("K");
+    expect(calls).toEqual([]);
+  });
+
+  it("is unknown when offline and nothing is cached, else the cached key", async () => {
+    const offline = async () => {
+      throw new Error("offline");
+    };
+    const { directory, store } = setup({ wkd: offline, vks: offline });
+    expect(await directory.keyWithin("a@b.c", 1_000)).toBe("unknown");
+    store.set("a@b.c", { ...found, fetchedAt: -FOUND_TTL_MS });
+    expect(await directory.keyWithin("a@b.c", 1_000)).toBe("K");
+  });
+
+  it("stops waiting after the time given, and the lookup still fills the cache", async () => {
+    let answer: (value: Uint8Array) => void = () => {};
+    const slow = () =>
+      new Promise<Uint8Array>((resolve) => {
+        answer = resolve;
+      });
+    const { directory, store } = setup({ wkd: slow });
+    expect(await directory.keyWithin("a@b.c", 5)).toBe("unknown");
+    answer(new Uint8Array([1]));
+    await Bun.sleep(1);
+    expect(store.get("a@b.c")?.key).toBe("bin|a@b.c");
+  });
+
+  it("says a confirmed miss is no key", async () => {
+    const { directory } = setup({});
+    expect(await directory.keyWithin("a@b.c", 1_000)).toBeNull();
+  });
+});

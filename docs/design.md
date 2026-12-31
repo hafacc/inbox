@@ -1920,9 +1920,25 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
 - Only mail **from @hafa.cc** is ever encrypted; mail from a Gmail address always goes as is.
 - It is automatic, with no switch to remember. While composing, the client looks up each recipient's
   key: Autocrypt headers seen before, WKD on their domain (Proton publishes its users' keys this way),
-  keys.openpgp.org. Each recipient chip shows a lock if that person has a key. When every recipient
-  has one, the message is encrypted on the device before it becomes a draft and the send button shows
-  a lock labeled "Encrypted"; otherwise it goes as is. Resend only ever carries scrambled text.
+  keys.openpgp.org (looked up whenever From is @hafa.cc, with or without the account's own key).
+  An autosaved draft uses only keys the device already has; Send waits at most 3 seconds for
+  lookups, and when a recipient's key still can't be told (offline, a slow network) and the account
+  could encrypt, it isn't sent: "Couldn't check who can get encrypted mail. Try again once you're
+  online."
+  When every recipient has one and the account has its key, the message is encrypted on the device
+  before it becomes a draft; otherwise it goes as is. The send button keeps its label and adds a
+  lock when the message goes encrypted, or a warning triangle when it goes as is though someone has
+  a key (someone else has none, the account hasn't set up encryption, or the user chose to send
+  without it); its tooltip and accessible label say why ("Not encrypted — Sam has no key").
+  Recipient chips with a key carry the same mark; under a warning, a chip without a key shows a
+  muted "no" sign ("No key, so this message isn't encrypted"). Nothing shows for mail from a Gmail
+  address. When the account hasn't set up encryption and everyone has a key, the From row offers
+  "Set up encryption" (Settings › Encryption). The only line under the recipients is the locked
+  device's (unlock, or send without encryption). A message that goes as is under a warning carries
+  `X-Inbox-Unencrypted: no-own-key | missing-keys | chosen` on its draft and its Sent copy (the
+  server drops it from what goes out, so recipients never see it), and the Sent copy shows the
+  warning in the thread with the reason ("Sent unencrypted — not everyone had a key"), where encrypted messages
+  show their lock. Resend only ever carries scrambled text.
 - Threads show a lock on each message that arrived or left encrypted.
 - Gmail files an encrypted reply in a thread of its own, since its outer Subject is the hidden
   "..." rather than "Re: …". Its `In-Reply-To` and `References` stay readable, so a list joins a

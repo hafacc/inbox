@@ -20,7 +20,6 @@
   import Italic from "@lucide/svelte/icons/italic";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Lock from "@lucide/svelte/icons/lock";
-  import LockOpen from "@lucide/svelte/icons/lock-open";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import Minus from "@lucide/svelte/icons/minus";
@@ -28,6 +27,7 @@
   import PencilLine from "@lucide/svelte/icons/pencil-line";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import X from "@lucide/svelte/icons/x";
   import { flushSync, onMount, untrack } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
@@ -39,7 +39,13 @@
     sendProblem,
   } from "../compose/compose-model";
   import type { Composer } from "../compose/composer.svelte";
-  import { encryptionNote, isEncryptingAddress } from "../compose/encrypt-send";
+  import {
+    encryptionMark,
+    encryptionNote,
+    isEncryptingAddress,
+    type RecipientMark,
+    warningText,
+  } from "../compose/encrypt-send";
   import { type FormatCommand, imageMarkdown } from "../compose/markdown-edit";
   import {
     blockedText,
@@ -143,10 +149,10 @@
   const keyHints = $derived(focusWithin && chordHeld && !touchOnly());
   const encryption = $derived(hub.encryptionOf(composer));
   // Locked still goes encrypted: Send asks to unlock first, unless the user chose otherwise.
-  const encrypted = $derived(
-    encryption.kind === "encrypted" ||
-      (encryption.kind === "locked" && !composer.sendPlain),
-  );
+  const mark = $derived(encryptionMark(encryption, composer.sendPlain));
+  const encrypted = $derived(mark === "lock");
+  // why it goes as is though someone has a key, for Send's tooltip and label
+  const warning = $derived(warningText(encryption, composer.sendPlain));
   const encryptionLine = $derived(
     encryptionNote(encryption, composer.sendPlain),
   );
@@ -159,9 +165,19 @@
       ),
     );
   });
-  const keyed = (email: string): boolean =>
-    isEncryptingAddress(composer.from) &&
-    typeof hub.recipientKeys.get(addressKey(email)) === "string";
+  // The composer steps aside (minimized, or parked on a phone) so Settings shows; its draft stays.
+  function openEncryptionSettings() {
+    if (fullScreen) void park();
+    else if (variant === "floating") minimized = true;
+    hub.openEncryptionSettings();
+  }
+  // A recipient with a key carries the message's mark (encrypted, or could have been); under a
+  // warning, one without a key is marked as the reason.
+  const markOf = (email: string): RecipientMark => {
+    const key = hub.recipientKeys.get(addressKey(email));
+    if (typeof key === "string") return mark;
+    return key === null && mark === "warning" ? "no-key" : null;
+  };
   // While its send is under way the message can't change; canceling the send unlocks it.
   const locked = $derived(isLocked(outboxEntry));
   // a file of its Gmail draft didn't load: nothing changes until it does, so no save drops it.
@@ -709,6 +725,15 @@
           onChange={changed}
           tone={variant === "floating" ? "accent" : "muted"}
         />
+        {#if encryption.kind === "no-own-key"}
+          <button
+            type="button"
+            onclick={openEncryptionSettings}
+            class="ml-auto shrink-0 text-xs font-semibold text-accent-strong hover:underline"
+          >
+            Set up encryption
+          </button>
+        {/if}
       </div>
 
       <div class={[row, "py-2 flex-col items-stretch gap-1 relative z-10"]}>
@@ -719,7 +744,7 @@
           onChange={changed}
           focusFirst={variant === "floating" && composer.to.length === 0}
           trailing={copyToggle}
-          {keyed}
+          {markOf}
         />
         {#if composer.showCopies}
           <RecipientField
@@ -727,14 +752,14 @@
             bind:mailboxes={composer.cc}
             others={[...composer.to, ...composer.bcc]}
             onChange={changed}
-            {keyed}
+            {markOf}
           />
           <RecipientField
             label="Bcc"
             bind:mailboxes={composer.bcc}
             others={[...composer.to, ...composer.cc]}
             onChange={changed}
-            {keyed}
+            {markOf}
           />
         {/if}
         {#if encryptionLine}
@@ -744,7 +769,10 @@
             {#if encrypted}
               <Lock class="w-[13px] h-[13px]" aria-hidden="true" />
             {:else}
-              <LockOpen class="w-[13px] h-[13px]" aria-hidden="true" />
+              <TriangleAlert
+                class="w-[13px] h-[13px] text-snooze"
+                aria-hidden="true"
+              />
             {/if}
             {encryptionLine}
             {#if encryption.kind === "locked" && !composer.sendPlain}
@@ -1005,25 +1033,19 @@
         <div class="relative mr-2 flex">
           <button
             type="submit"
-            aria-label={encrypted && scheduled === null
-              ? choices.primary.done
-                ? "Send encrypted & done"
-                : "Send encrypted"
-              : undefined}
-            title={encrypted
-              ? "Every recipient has a key"
-              : chordTitle(choices.primary.label, sendKeys)}
+            aria-label={mark === null
+              ? undefined
+              : `${scheduled !== null ? "Keep schedule" : choices.primary.label}, ${warning === null ? "encrypted" : warning.replace("Not encrypted", "not encrypted")}`}
+            title={warning ?? chordTitle(choices.primary.label, sendKeys)}
             aria-keyshortcuts={isMacPlatform() ? "Meta+Enter" : "Control+Enter"}
             class="h-10 max-sm:h-12 flex items-center gap-2 pl-5 pr-3 rounded-l-full bg-accent text-on-accent text-sm font-semibold hover:bg-accent-strong transition-colors"
           >
-            {#if encrypted}
+            {scheduled !== null ? "Keep schedule" : choices.primary.label}
+            {#if mark === "lock"}
               <Lock class="w-4 h-4" aria-hidden="true" />
+            {:else if mark === "warning"}
+              <TriangleAlert class="w-4 h-4" aria-hidden="true" />
             {/if}
-            {scheduled !== null
-              ? "Keep schedule"
-              : encrypted && !choices.primary.done
-                ? "Encrypted"
-                : choices.primary.label}
             {#if keyHints}
               <kbd class="font-sans text-[13px] font-medium opacity-75"
                 >{sendKeys}</kbd

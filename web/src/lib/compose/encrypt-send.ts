@@ -10,6 +10,7 @@ import {
   randomBoundary,
 } from "@inbox/shared/compose";
 import { parseAddressList } from "@inbox/shared/mime";
+import type { PlainReason } from "@inbox/shared/pgp/plain-reason";
 import { ADDRESS_DOMAIN } from "../address/address-model";
 import type { PgpModule } from "../pgp/load";
 
@@ -17,13 +18,15 @@ import type { PgpModule } from "../pgp/load";
 export type SendEncryption =
   /** encrypted: from @hafa.cc, every recipient has a key, and this device holds ours */
   | { kind: "encrypted" }
-  /** some recipients have no key */
-  | { kind: "missing"; missing: Mailbox[] }
+  /** some recipients have no key; `warn` when others have one */
+  | { kind: "missing"; missing: Mailbox[]; warn: boolean }
   /** everyone has a key, but this device hasn't unlocked the account's */
   | { kind: "locked" }
   /** still looking up keys */
   | { kind: "pending" }
-  /** not from @hafa.cc, the account has no key, or no recipients yet */
+  /** everyone has a key, but the account has none of its own yet */
+  | { kind: "no-own-key" }
+  /** not from @hafa.cc, or no recipients yet */
   | { kind: "plain" };
 
 /** Whether an address is on the domain whose mail is encrypted. */
@@ -42,11 +45,12 @@ export function sendEncryption(
   accountHasKey: boolean,
   unlocked: boolean,
 ): SendEncryption {
-  if (!accountHasKey || !isEncryptingAddress(from) || recipients.length === 0) {
+  if (!isEncryptingAddress(from) || recipients.length === 0) {
     return { kind: "plain" };
   }
   const seen = new Set<string>();
   const missing: Mailbox[] = [];
+  let keyed = 0;
   let pending = false;
   for (const mailbox of recipients) {
     const key = addressKey(mailbox.email);
@@ -55,11 +59,70 @@ export function sendEncryption(
     const found = keys.get(key);
     if (found === undefined) pending = true;
     else if (found === null) missing.push(mailbox);
+    else keyed++;
   }
-  if (missing.length > 0) return { kind: "missing", missing };
+  if (missing.length > 0) {
+    return { kind: "missing", missing, warn: keyed > 0 };
+  }
   if (pending) return { kind: "pending" };
+  if (!accountHasKey) return { kind: "no-own-key" };
   return unlocked ? { kind: "encrypted" } : { kind: "locked" };
 }
+
+/**
+ * The mark on the send button and on recipients with a key: a lock when the message goes
+ * encrypted (a locked device asks to unlock first), a warning when it goes as is though someone
+ * has a key, else none. `sendPlain`: the user chose to send without encryption.
+ */
+export function encryptionMark(
+  state: SendEncryption,
+  sendPlain = false,
+): "lock" | "warning" | null {
+  switch (state.kind) {
+    case "encrypted":
+      return "lock";
+    case "locked":
+      return sendPlain ? "warning" : "lock";
+    case "missing":
+      return state.warn ? "warning" : null;
+    case "no-own-key":
+      return "warning";
+    default:
+      return null;
+  }
+}
+
+/** The mark on a recipient's chip: the message's mark when they have a key, `no-key` as a warning's reason. */
+export type RecipientMark = "lock" | "warning" | "no-key" | null;
+
+/** Why a message with a warning mark goes as is, for its `X-Inbox-Unencrypted` header and labels. */
+export function plainReason(
+  state: SendEncryption,
+  sendPlain = false,
+): PlainReason | null {
+  if (state.kind === "locked" && sendPlain) return "chosen";
+  if (state.kind === "missing" && state.warn) return "missing-keys";
+  if (state.kind === "no-own-key") return "no-own-key";
+  return null;
+}
+
+/** The short reason a message in the composer goes as is. */
+export const PLAIN_REASON_TEXT: Record<PlainReason, string> = {
+  "no-own-key": "Not encrypted — encryption isn't set up",
+  "missing-keys": "Not encrypted — not everyone has a key",
+  chosen: "Not encrypted — you chose to send without encryption",
+};
+
+/** Why a send stopped: a recipient's key couldn't be looked up in time (offline, a slow network). */
+export const UNKNOWN_KEYS_TEXT =
+  "Couldn't check who can get encrypted mail. Try again once you're online.";
+
+/** The short reason a sent message went as is, for its note in the thread. */
+export const SENT_PLAIN_TEXT: Record<PlainReason, string> = {
+  "no-own-key": "Sent unencrypted — encryption wasn't set up",
+  "missing-keys": "Sent unencrypted — not everyone had a key",
+  chosen: "Sent unencrypted — you chose to",
+};
 
 function firstName(mailbox: Mailbox): string {
   const name = mailbox.name.trim();
@@ -67,19 +130,28 @@ function firstName(mailbox: Mailbox): string {
 }
 
 /**
- * The line under the recipients when a message from @hafa.cc isn't plainly encrypted, or null.
+ * The line under the recipients on a device that hasn't unlocked the account's key, or null.
  * `sendPlain`: the user chose to send without encryption though everyone has a key.
  */
 export function encryptionNote(
   state: SendEncryption,
   sendPlain = false,
 ): string | null {
-  if (state.kind === "locked") {
-    return sendPlain
-      ? "Not encrypted — you chose to send without encryption"
-      : "Encrypted once you unlock this device; Send asks";
+  if (state.kind !== "locked") return null;
+  return sendPlain
+    ? PLAIN_REASON_TEXT.chosen
+    : "Encrypted once you unlock this device; Send asks";
+}
+
+/** Why a message with a warning mark goes as is, naming who has no key; null without one. */
+export function warningText(
+  state: SendEncryption,
+  sendPlain = false,
+): string | null {
+  if (encryptionMark(state, sendPlain) !== "warning") return null;
+  if (state.kind !== "missing") {
+    return PLAIN_REASON_TEXT[plainReason(state, sendPlain) ?? "chosen"];
   }
-  if (state.kind !== "missing") return null;
   const names = state.missing.map(firstName);
   if (names.length === 1) return `Not encrypted — ${names[0]} has no key`;
   if (names.length === 2) {

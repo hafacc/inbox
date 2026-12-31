@@ -3,9 +3,12 @@ import type { ComposeInput, Mailbox } from "@inbox/shared/compose";
 import * as pgp from "@inbox/shared/pgp";
 import { TEST_KEYS } from "../pgp/test-keys";
 import {
+  encryptionMark,
   encryptionNote,
   outgoingMessages,
+  plainReason,
   sendEncryption,
+  warningText,
 } from "./encrypt-send";
 
 const { alice, bob, carol } = TEST_KEYS;
@@ -27,22 +30,67 @@ describe("sendEncryption", () => {
     });
   });
 
-  it("goes as is from Gmail, without a key, or without recipients", () => {
+  it("goes as is from Gmail, or without recipients", () => {
     expect(
       sendEncryption("me@gmail.example.com", [ana], keys, true, true).kind,
     ).toBe("plain");
-    expect(sendEncryption("user@hafa.cc", [ana], keys, false, true).kind).toBe(
-      "plain",
-    );
+    expect(
+      sendEncryption("me@gmail.example.com", [ana], keys, false, true).kind,
+    ).toBe("plain");
     expect(sendEncryption("user@hafa.cc", [], keys, true, true).kind).toBe(
       "plain",
     );
   });
 
+  it("says encryption isn't set up only when everyone has a key", () => {
+    const state = sendEncryption("user@hafa.cc", [ana], keys, false, false);
+    expect(state).toEqual({ kind: "no-own-key" });
+    expect(encryptionNote(state)).toBeNull();
+    expect(warningText(state)).toBe("Not encrypted — encryption isn't set up");
+    const mixed = sendEncryption("user@hafa.cc", [ana, sam], keys, false, true);
+    expect(mixed).toEqual({ kind: "missing", missing: [sam], warn: true });
+    expect(warningText(mixed)).toBe("Not encrypted — Sam has no key");
+  });
+
+  it("marks a lock, a warning when someone with a key gets it as is, or nothing", () => {
+    const at = (
+      recipients: Mailbox[],
+      hasKey: boolean,
+      unlocked: boolean,
+      sendPlain = false,
+    ) => {
+      const state = sendEncryption(
+        "user@hafa.cc",
+        recipients,
+        keys,
+        hasKey,
+        unlocked,
+      );
+      return [encryptionMark(state, sendPlain), plainReason(state, sendPlain)];
+    };
+    expect(at([ana], true, true)).toEqual(["lock", null]);
+    expect(at([ana], true, false)).toEqual(["lock", null]);
+    expect(at([ana], true, false, true)).toEqual(["warning", "chosen"]);
+    expect(at([ana, sam], true, true)).toEqual(["warning", "missing-keys"]);
+    expect(at([sam], true, true)).toEqual([null, null]);
+    expect(at([ana], false, false)).toEqual(["warning", "no-own-key"]);
+    expect(at([sam], false, false)).toEqual([null, null]);
+    expect(
+      encryptionMark(
+        sendEncryption("me@gmail.example.com", [ana], keys, true, true),
+      ),
+    ).toBeNull();
+  });
+
   it("names who has no key, and waits for lookups", () => {
     const state = sendEncryption("user@hafa.cc", [ana, sam], keys, true, true);
-    expect(state).toEqual({ kind: "missing", missing: [sam] });
-    expect(encryptionNote(state)).toBe("Not encrypted — Sam has no key");
+    expect(state).toEqual({
+      kind: "missing",
+      missing: [sam],
+      warn: true,
+    });
+    expect(encryptionNote(state)).toBeNull();
+    expect(warningText(state)).toBe("Not encrypted — Sam has no key");
     expect(
       sendEncryption(
         "user@hafa.cc",
@@ -55,13 +103,23 @@ describe("sendEncryption", () => {
   });
 
   it("words the note for several people", () => {
-    const two = { kind: "missing" as const, missing: [ana, sam] };
-    expect(encryptionNote(two)).toBe("Not encrypted — Ana and Sam have no key");
+    const two = {
+      kind: "missing" as const,
+      missing: [ana, sam],
+      warn: false,
+    };
+    expect(warningText(two)).toBeNull();
+    expect(warningText({ ...two, warn: true })).toBe(
+      "Not encrypted — Ana and Sam have no key",
+    );
     const three = {
       kind: "missing" as const,
       missing: [ana, sam, { name: "", email: "x@y.z" }],
+      warn: false,
     };
-    expect(encryptionNote(three)).toBe("Not encrypted — 3 people have no key");
+    expect(warningText({ ...three, warn: true })).toBe(
+      "Not encrypted — 3 people have no key",
+    );
     expect(encryptionNote({ kind: "encrypted" })).toBeNull();
     expect(encryptionNote({ kind: "locked" })).toBe(
       "Encrypted once you unlock this device; Send asks",
@@ -69,6 +127,10 @@ describe("sendEncryption", () => {
     expect(encryptionNote({ kind: "locked" }, true)).toBe(
       "Not encrypted — you chose to send without encryption",
     );
+    expect(warningText({ kind: "locked" }, true)).toBe(
+      "Not encrypted — you chose to send without encryption",
+    );
+    expect(warningText({ kind: "locked" })).toBeNull();
   });
 });
 
