@@ -2,8 +2,8 @@
 
 An email client in the spirit of Google Inbox, for web (inbox.hafa.cc) and native Android, backed by
 Gmail. Mostly for one person, built to grow to the ~100 Google accounts an unreviewed Google app may
-serve. Named "inbox" rather than "mail" because latr's todos may merge in later; until then it is a
-separate app with its own Firebase project.
+serve. Named "inbox" rather than "mail" because it also holds latr's todos; latr stays its own app, in
+its own repo, on this backend.
 
 ## Principles
 
@@ -69,9 +69,8 @@ needed and then linked to the Google account (a separate `updateUser` with `prov
 link's email. A link Firebase refuses because another account took the Google account in the
 meantime (`FEDERATED_USER_ID_ALREADY_LINKED`) fails the sign-in with `aborted`, as Firebase would
 land on that other account; the next try finds it. latr's own Firebase Google sign-in lands on the
-same account, so latr shares the account and its data, and deleting the account also deletes
-latr's todos. Clients then call
-`gmailToken` for an access token (cached until expiry) and use it
+same account, so latr shares the account and its data, and deleting the account from either
+app deletes all that both hold. Clients then call `gmailToken` for an access token (cached until expiry) and use it
 against Gmail, People and Calendar directly. One consent covers both clients and the server.
 
 **Pacing.** Gmail limits each user's calls per second and at once, so each device paces its own
@@ -772,11 +771,10 @@ except where the list says.
 
 ### Todos
 
-latr's todos live in this backend so that latr's data can be copied in and keep working, from inbox's
-apps now and from latr's own apps once they point here (docs/todos-plan.md). A todo is
+latr's todos live in this backend, read and written by inbox's apps and by latr's own. A todo is
 `users/{uid}/todos/{todoId}`, holding everything a latr todo holds, with latr's field names and
-values, so latr's apps keep their data code (its Android app must only start saving local times with
-their seconds, which the rules require). The logic both apps must agree on is latr's, ported:
+values, so latr's apps kept their data code (local times always have their seconds, which the rules
+require). The logic both apps must agree on is latr's, ported:
 `shared/src/todos` (the stored shape, snoozed or not, list order, edits, repeats and positions) and
 Android `:core` `todo/`, both running `shared/testdata/todo-fixtures.json` (generated from latr's own
 code), `repeat-fixtures.json` and `position-fixtures.json` (latr's).
@@ -799,7 +797,7 @@ code), `repeat-fixtures.json` and `position-fixtures.json` (latr's).
 - **Every write stamps `serverModifiedAt`** with the server's time. The rules hold every field of the
   resulting doc to its type and `serverModifiedAt` to the write's own time, allow a bare tombstone
   (`{deleted, text, modifiedAt, serverModifiedAt}`) for a delete of a doc that isn't there, and take
-  ids of `[A-Za-z0-9_-]{1,128}` (UUIDs).
+  ids of `[A-Za-z0-9_-]{1,128}` (UUIDs), text up to 100,000 characters and positions up to 1,000.
 - **Todos on an email** (as in Google's Inbox): an email has at most one todo, and it holds only its
   text: `users/{uid}/todos/{threadId}`, its doc id the Gmail thread's, with `threadId`, `text`,
   `createdAt`, `modifiedAt`, `serverModifiedAt` and `deleted`, and nothing else. Whether it is done,
@@ -807,8 +805,8 @@ code), `repeat-fixtures.json` and `position-fixtures.json` (latr's).
   `INBOX` label), read from the email and never stored on the todo, so the two can't disagree and
   nothing keeps them in step. The rules refuse any other field on a doc with `threadId`, and a
   `threadId` other than the doc's id, so a second todo for an email can't be written; adding one
-  where there is one edits it. latr's todos never carry `threadId`; latr's apps, once they read this
-  backend, leave out every todo with a `threadId` (their lists, Done included), since its state lives on the email. The shape and the row's todo
+  where there is one edits it. latr's todos never carry `threadId`; latr's apps leave out every
+  todo with a `threadId` (their lists, Done included), since its state lives on the email. The shape and the row's todo
   (a joined row's: the first of its threads, lead first, with one) are
   `shared/src/todos/linked.ts` and `:core` `todo/Linked.kt`, fixtures
   `shared/testdata/linked-todo-fixtures.json`.
@@ -2076,5 +2074,15 @@ functions/      Cloud Functions v2 (TypeScript, bun)
 workers/        Cloudflare: wkd (OpenPGP key directory)
 firebase/       Firestore rules + tests, emulator config
 shared/         fixtures every client must pass: snooze, filter search text, mime, sanitize, unsubscribe, pgp, todos
-docs/           design notes, contracts and the build plan
+docs/           design notes and contracts
 ```
+
+## Later
+
+Ideas kept for some day, not planned:
+
+- A typed command box on wide screens (Ctrl/⌘K outside the todo editor): type an action such as
+  "snooze fri 09:00" or "label receipts" and press Enter. Needs a parser for typed times and label
+  names.
+- Choosing what a swipe each way does on Android (Done, Snooze, Pin, Label or nothing), starting from
+  today's, kept in `settings` so it follows the account.

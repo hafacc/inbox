@@ -3,8 +3,7 @@
 Inbox-style email client on top of Gmail: SvelteKit web app (`web/`, served at inbox.hafa.cc),
 native Android app (`android/`), native iOS app (`apple/`, see `apple/CLAUDE.md`), Firebase backend
 (`functions/`, `firebase/`), Cloudflare Workers (`workers/`), and pure shared logic with fixtures
-(`shared/`). Design: `docs/design.md`. Build order: `docs/plan.md`. Owner setup:
-`docs/private/setup.md` (git-ignored, local only).
+(`shared/`). Design: `docs/design.md`. Owner setup: `docs/private/setup.md` (git-ignored, local only).
 
 ## Rules
 
