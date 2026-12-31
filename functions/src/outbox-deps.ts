@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   FieldValue,
   type QueryDocumentSnapshot,
@@ -8,7 +7,13 @@ import { logger } from "firebase-functions/v2";
 import { gmailForUser } from "./account-access.js";
 import { activeAddressHolder } from "./address-deps.js";
 import { cloudTaskQueue, db, privateDoc, userDoc } from "./admin.js";
-import { RESEND_API_KEY, RESEND_DOMAIN, RESEND_SMTP } from "./config.js";
+import { SES_DOMAIN, SES_REGION, SES_ROLE_ARN } from "./config.js";
+import {
+  metadataIdToken,
+  ROLE_SESSION_NAME,
+  webIdentityCredentials,
+  withCredentials,
+} from "./lib/aws-credentials.js";
 import {
   CLAIM_LEASE_MS,
   decideClaim,
@@ -17,13 +22,12 @@ import {
   type OutboxStore,
   type OverdueSend,
   type SendDeps,
-  type SmtpSender,
   SWEEP_BATCH,
   SWEEP_MARGIN_MS,
-  smtpErrorOf,
   type UnfiledCopy,
 } from "./lib/outbox.js";
 import { outboxFromDoc, type SendTask } from "./lib/outbox-task.js";
+import { type SesSender, sesSender } from "./lib/ses.js";
 import { millisOf } from "./lib/util.js";
 
 /** Name of the send task function, which is also its queue's name. */
@@ -50,18 +54,6 @@ const CHUNKS_PER_BATCH = 9;
 
 function sentCopyDoc(uid: string, outboxId: string) {
   return privateDoc(uid).collection(SENT_COPIES).doc(outboxId);
-}
-
-/** Collection of drafts' Resend handovers, under `private/{uid}`. */
-const DRAFT_HANDOVERS = "resendHandovers";
-
-/** How long a draft's handover is kept: Resend forgets a key after a day, so it is useless after. */
-const HANDOVER_TTL_MS = 24 * 60 * 60 * 1000;
-
-// Draft ids come from Gmail; hashing keeps them a valid doc id whatever they hold.
-function draftHandoverDoc(uid: string, draftId: string) {
-  const id = createHash("sha256").update(draftId).digest("hex");
-  return privateDoc(uid).collection(DRAFT_HANDOVERS).doc(id);
 }
 
 function chunkId(index: number): string {
@@ -94,10 +86,6 @@ async function updateIfPresent(
     if ((error as { code?: number }).code !== NOT_FOUND) throw error;
     return false;
   }
-}
-
-function timestampOrDelete(millis: number | null) {
-  return millis === null ? FieldValue.delete() : Timestamp.fromMillis(millis);
 }
 
 /** The outbox on Firestore. */
@@ -134,9 +122,6 @@ const firestoreOutbox: OutboxStore = {
       inFlightAt: Timestamp.fromMillis(record.inFlightAt),
       draftMessageId: record.draftMessageId ?? FieldValue.delete(),
       messageIdHeader: record.messageIdHeader ?? FieldValue.delete(),
-      messageDate: timestampOrDelete(record.messageDate),
-      idempotencyKey: record.idempotencyKey ?? FieldValue.delete(),
-      uncertainSince: timestampOrDelete(record.uncertainSince),
     });
   },
   async markRetrying(uid, outboxId, record) {
@@ -154,9 +139,6 @@ const firestoreOutbox: OutboxStore = {
           message: record.message,
           at: FieldValue.serverTimestamp(),
         },
-        uncertainSince: timestampOrDelete(record.uncertainSince),
-        messageDate: timestampOrDelete(record.messageDate),
-        idempotencyKey: record.idempotencyKey ?? FieldValue.delete(),
         claimedAt: FieldValue.delete(),
         inFlightAt: FieldValue.delete(),
       });
@@ -177,9 +159,6 @@ const firestoreOutbox: OutboxStore = {
           message: record.message,
           at: FieldValue.serverTimestamp(),
         },
-        uncertainSince: timestampOrDelete(record.uncertainSince),
-        messageDate: timestampOrDelete(record.messageDate),
-        idempotencyKey: record.idempotencyKey ?? FieldValue.delete(),
         claimedAt: FieldValue.delete(),
         inFlightAt: FieldValue.delete(),
         nextAttemptAt: FieldValue.delete(),
@@ -217,8 +196,9 @@ const firestoreOutbox: OutboxStore = {
       if (
         entry?.status !== "waiting" ||
         entry.draftId !== draftId ||
-        entry.idempotencyKey !== null ||
-        entry.uncertainSince !== null
+        entry.via !== null ||
+        entry.draftMessageId !== null ||
+        entry.messageIdHeader !== null
       ) {
         return false;
       }
@@ -230,15 +210,6 @@ const firestoreOutbox: OutboxStore = {
         ...(carried.messageIdHeader === null
           ? {}
           : { messageIdHeader: carried.messageIdHeader }),
-        ...(carried.uncertainSince === null
-          ? {}
-          : { uncertainSince: Timestamp.fromMillis(carried.uncertainSince) }),
-        ...(carried.messageDate === null
-          ? {}
-          : { messageDate: Timestamp.fromMillis(carried.messageDate) }),
-        ...(carried.idempotencyKey === null
-          ? {}
-          : { idempotencyKey: carried.idempotencyKey }),
       });
       return true;
     });
@@ -265,15 +236,8 @@ const firestoreOutbox: OutboxStore = {
       ...(threadId === null ? {} : { threadId }),
     });
   },
-  async markFailed(uid, outboxId, via, code, message, resend) {
+  async markFailed(uid, outboxId, via, code, message) {
     await updateIfPresent(uid, outboxId, {
-      ...(resend === undefined
-        ? {}
-        : {
-            uncertainSince: timestampOrDelete(resend.uncertainSince),
-            messageDate: timestampOrDelete(resend.messageDate),
-            idempotencyKey: resend.idempotencyKey ?? FieldValue.delete(),
-          }),
       status: "failed",
       via,
       error: { code, message },
@@ -380,54 +344,6 @@ const firestoreOutbox: OutboxStore = {
   async accountExists(uid) {
     return (await privateDoc(uid).get()).exists;
   },
-  async draftHandover(uid, draftId) {
-    const data = (await draftHandoverDoc(uid, draftId).get()).data();
-    const messageDate = millisOf(data?.messageDate);
-    const startedAt = millisOf(data?.startedAt);
-    if (
-      typeof data?.idempotencyKey !== "string" ||
-      typeof data.messageIdHeader !== "string" ||
-      messageDate === undefined ||
-      startedAt === undefined
-    ) {
-      return undefined;
-    }
-    return {
-      idempotencyKey: data.idempotencyKey,
-      messageIdHeader: data.messageIdHeader,
-      messageDate,
-      startedAt,
-    };
-  },
-  async keepDraftHandover(uid, outboxId, draftId, handover) {
-    return db.runTransaction(async (transaction) => {
-      if (!(await transaction.get(outboxDoc(uid, outboxId))).exists) {
-        return false;
-      }
-      transaction.set(draftHandoverDoc(uid, draftId), {
-        idempotencyKey: handover.idempotencyKey,
-        messageIdHeader: handover.messageIdHeader,
-        messageDate: Timestamp.fromMillis(handover.messageDate),
-        startedAt: Timestamp.fromMillis(handover.startedAt),
-        expiresAt: Timestamp.fromMillis(handover.startedAt + HANDOVER_TTL_MS),
-      });
-      return true;
-    });
-  },
-  async dropDraftHandover(uid, draftId, idempotencyKey) {
-    const ref = draftHandoverDoc(uid, draftId);
-    await db.runTransaction(async (transaction) => {
-      const stored = (await transaction.get(ref)).data();
-      if (
-        stored === undefined ||
-        (idempotencyKey !== undefined &&
-          stored.idempotencyKey !== idempotencyKey)
-      ) {
-        return;
-      }
-      transaction.delete(ref);
-    });
-  },
   async overdueSends(dueBefore) {
     const cutoff = Timestamp.fromMillis(dueBefore);
     const [waiting, retrying, sending] = await Promise.all([
@@ -479,59 +395,86 @@ const firestoreOutbox: OutboxStore = {
   },
 };
 
+/** The SES sender last built, kept across invocations so its credentials are reused. */
+let ses: { key: string; sender: SesSender } | undefined;
+
 /**
- * Resend SMTP through nodemailer (loaded on first use), sending the message bytes as they are;
- * call only inside a handler.
+ * Amazon SES through the SESv2 SDK (loaded on first use), handing over the message bytes as they
+ * are; undefined while `SES_ROLE_ARN` is empty. It holds no AWS keys: it assumes that role with a
+ * Google ID token for the function's own service account (web identity federation), and fetches
+ * both again shortly before the credentials expire. Call only inside a handler.
  */
-export function resendSmtp(): SmtpSender | undefined {
-  const apiKey = RESEND_API_KEY.value();
-  if (apiKey === "") return undefined;
-  const connect = async () =>
-    (await import("nodemailer")).default.createTransport({
-      host: RESEND_SMTP.host,
-      port: RESEND_SMTP.port,
-      secure: true,
-      auth: { user: RESEND_SMTP.user, pass: apiKey },
-    });
-  return {
-    async verify() {
-      const transport = await connect();
-      try {
-        await transport.verify();
-      } catch (error) {
-        throw smtpErrorOf(error);
-      } finally {
-        transport.close();
-      }
+export function liveSes(): SesSender | undefined {
+  const roleArn = SES_ROLE_ARN.value();
+  if (roleArn === "") return undefined;
+  const region = SES_REGION.value();
+  const key = `${roleArn} ${region}`;
+  if (ses?.key !== key) {
+    ses = { key, sender: newLiveSes(roleArn, region) };
+  }
+  return ses.sender;
+}
+
+/** Build the sender {@link liveSes} returns. */
+function newLiveSes(roleArn: string, region: string): SesSender {
+  const credentials = webIdentityCredentials({
+    idToken: () => metadataIdToken(),
+    async assumeRole(webIdentityToken) {
+      const { fromWebToken } = await import(
+        "@aws-sdk/credential-provider-web-identity"
+      );
+      return fromWebToken({
+        roleArn,
+        webIdentityToken,
+        roleSessionName: ROLE_SESSION_NAME,
+        clientConfig: { region },
+      })();
     },
-    async send(envelope, message) {
-      const transport = await connect();
-      try {
-        const info = await transport.sendMail({ envelope, raw: message });
-        return {
-          accepted: info.accepted.map(String),
-          rejected: info.rejected.map(String),
-        };
-      } catch (error) {
-        throw smtpErrorOf(error);
-      } finally {
-        transport.close();
-      }
-    },
+    now: Date.now,
+  });
+  let loaded:
+    | Promise<{
+        client: import("@aws-sdk/client-sesv2").SESv2Client;
+        command: typeof import("@aws-sdk/client-sesv2").SendEmailCommand;
+      }>
+    | undefined;
+  const load = () => {
+    loaded ??= import("@aws-sdk/client-sesv2").then(
+      ({ SESv2Client, SendEmailCommand }) => ({
+        client: new SESv2Client({
+          region,
+          credentials,
+          // The SDK's own retries would hand a message over again after a timeout; the outbox
+          // decides what to retry.
+          maxAttempts: 1,
+        }),
+        command: SendEmailCommand,
+      }),
+    );
+    return loaded;
   };
+  return sesSender(
+    withCredentials(credentials, {
+      async sendEmail(input) {
+        const { client, command } = await load();
+        return client.send(new command(input));
+      },
+    }),
+    region,
+  );
 }
 
 /**
- * The production wiring of the send handlers; call only inside a handler. Pass `resendSmtp()` from
- * a function that declares the `RESEND_API_KEY` secret; without it, Resend sending is off.
+ * The production wiring of the send handlers; call only inside a handler. Pass `liveSes()` to send
+ * through Amazon SES; without it, that is off.
  */
-export function liveSendDeps(smtp?: SmtpSender): SendDeps {
+export function liveSendDeps(ses?: SesSender): SendDeps {
   return {
     store: firestoreOutbox,
     gmailFor: async (uid) => (await gmailForUser(uid))?.gmail,
-    smtp,
+    ses,
     queue: cloudTaskQueue<SendTask>(SEND_FUNCTION),
-    resendDomain: RESEND_DOMAIN,
+    sesDomain: SES_DOMAIN,
     now: Date.now,
     log: logger,
   };

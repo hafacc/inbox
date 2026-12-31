@@ -143,10 +143,7 @@ describe("outboxFromDoc", () => {
       firstAttemptAt: null,
       nextAttemptAt: null,
       inFlightAt: null,
-      uncertainSince: null,
       draftMessageId: null,
-      messageDate: null,
-      idempotencyKey: null,
       blockedOn: null,
       errorCode: null,
       deviceClaim: null,
@@ -159,13 +156,13 @@ describe("outboxFromDoc", () => {
         sendAt: { toMillis: () => 1 },
         attempts: 3,
         nextAttemptAt: stamp,
-        idempotencyKey: "k",
+        draftMessageId: "m",
       }),
     ).toMatchObject({
       status: "retrying",
       attempts: 3,
       nextAttemptAt: 42,
-      idempotencyKey: "k",
+      draftMessageId: "m",
     });
     expect(
       outboxFromDoc({
@@ -176,6 +173,16 @@ describe("outboxFromDoc", () => {
         blockedOn: "sign-in",
       }),
     ).toMatchObject({ status: "blocked", blockedOn: "sign-in" });
+    expect(
+      outboxFromDoc({
+        status: "sending",
+        draftId: "d",
+        from: "a@b.c",
+        sendAt: { toMillis: () => 1 },
+        via: "resend",
+        inFlightAt: stamp,
+      }),
+    ).toMatchObject({ via: null, inFlightAt: 42 });
     expect(
       outboxFromDoc({
         status: "failed",

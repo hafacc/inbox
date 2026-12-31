@@ -22,18 +22,17 @@ const GOOGLE_CLIENT_ID = defineString("GOOGLE_CLIENT_ID");
 /** OAuth web client secret. */
 export const GOOGLE_CLIENT_SECRET = defineSecret("GOOGLE_CLIENT_SECRET");
 
-/** Resend API key, used as the SMTP password for mail from `@hafa.cc`. */
-export const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
+/**
+ * AWS IAM role the server assumes, with its Google identity, to send `@hafa.cc` mail through
+ * Amazon SES; empty until the owner sets it, and sending through SES is off until then.
+ */
+export const SES_ROLE_ARN = defineString("SES_ROLE_ARN", { default: "" });
 
-/** Domain whose addresses send through Resend rather than Gmail. */
-export const RESEND_DOMAIN = "hafa.cc";
+/** AWS region of the Amazon SES identity for hafa.cc. */
+export const SES_REGION = defineString("SES_REGION", { default: "us-east-2" });
 
-/** Resend's SMTP server: implicit TLS on 465, user `resend`, the API key as password. */
-export const RESEND_SMTP = {
-  host: "smtp.resend.com",
-  port: 465,
-  user: "resend",
-} as const;
+/** Domain whose addresses send through Amazon SES rather than Gmail. */
+export const SES_DOMAIN = "hafa.cc";
 
 /** Cloudflare API token with Email Routing Addresses Write (account) and Rules Write (zone). */
 export const CLOUDFLARE_API_TOKEN = defineSecret("CLOUDFLARE_API_TOKEN");

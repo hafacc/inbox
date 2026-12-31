@@ -113,14 +113,14 @@ The server adds:
 | `firstAttemptAt` | from the first attempt | Timestamp |
 | `nextAttemptAt` | `retrying` | Timestamp of the next attempt |
 | `lastError` | `retrying`, `blocked` (kept after) | `{ code, message, at }`: why the last attempt didn't go; `message` is readable English |
-| `blockedOn` | `blocked` | what it waits for: `"sign-in"` or `"resend"` (below) |
-| `inFlightAt`, `uncertainSince`, `draftMessageId`, `messageDate`, `idempotencyKey` | during attempts | the server's bookkeeping for never sending twice; ignore |
-| `via` | `sent`, `failed` | `"gmail"` or `"resend"`; null when it failed before choosing |
+| `blockedOn` | `blocked` | what it waits for: `"sign-in"` or `"ses"` (below) |
+| `inFlightAt`, `draftMessageId` | during attempts | the server's bookkeeping for never sending twice; ignore |
+| `via` | `sent`, `failed` | `"gmail"` or `"ses"` (Amazon SES); null when it failed before choosing |
 | `sentAt` | `sent` | |
-| `messageId`, `threadId` | `sent` | Gmail ids of the sent message (for Resend, of the copy filed in Sent; may be null briefly until filed) |
-| `messageIdHeader` | `sent` via Resend | the `Message-ID` header that went out |
-| `filed` | `sent` | Resend only: false until the Sent copy is in Gmail and the draft deleted. The copy filed is the message as it went, whatever happens to the draft after; the server may delete the draft before filing |
-| `rejected` | `sent` | addresses the SMTP server refused (others got it); usually empty |
+| `messageId`, `threadId` | `sent` | Gmail ids of the sent message (for SES, of the copy filed in Sent; may be null briefly until filed) |
+| `messageIdHeader` | `sent` | the `Message-ID` header that went out (for SES, the one SES gave it) |
+| `filed` | `sent` | SES only: false until the Sent copy is in Gmail and the draft deleted. The copy filed is the message as it went, whatever happens to the draft after; the server may delete the draft before filing |
+| `rejected` | `sent` | addresses the mail server refused (others got it); usually empty |
 | `error` | `failed` | `{ code, message }`; `message` is readable English |
 | `failedAt` | `failed` | |
 
@@ -131,17 +131,17 @@ The server adds:
 | `draft-missing` | the draft was deleted or never synced | offer to rebuild from the composer if still open |
 | `from-mismatch` | the draft's `From` differs from `from` (for an @hafa.cc `from`, other than the Gmail address or a verified alias, which Gmail puts there), or the draft has more than one `From` header or a `From` naming more than one mailbox | fix the doc or draft and retry |
 | `not-owned` | `from` is neither the Gmail address, a verified Gmail send-as alias, nor the user's claimed @hafa.cc address with its setup active | |
-| `rejected` | Gmail or the SMTP server refused it for good (bad or rejected recipients, message too large) | show `message` |
-| `uncertain` | a Resend attempt's outcome stayed unknown past the 23 hours its key protects, or Resend said the key was used for other content; it may have gone | tell the user it may have been delivered; sending again sends it again |
+| `rejected` | Gmail or Amazon SES refused it for good (bad or rejected recipients, message too large) | show `message` |
+| `uncertain` | Amazon SES may have taken it but its answer never came (a timeout, a dropped connection, a server error, or a run that died while handing it over); it may have gone | tell the user it may have been delivered; sending again sends it again |
 | `unavailable` | still failing after the 3 automatic retries | show `message`; offer "Send again" |
 
 `lastError.code` values (status `retrying`; the server carries on by itself):
 
 | Code | Meaning | Suggested UI |
 |---|---|---|
-| `network` | the connection failed, or the outcome of handing it over is unknown (the next attempt settles it without sending twice) | "Couldn't send yet · retrying at HH:mm" |
-| `rate-limited` | Gmail or Resend limits, including Resend's daily limit | "Sending limit reached · retrying at HH:mm" |
-| `server` | Gmail or Resend errors (5xx, SMTP 4xx), a token refresh that failed | as `network` |
+| `network` | the connection failed, or the outcome of handing it to Gmail is unknown (the next attempt settles it without sending twice) | "Couldn't send yet · retrying at HH:mm" |
+| `rate-limited` | Gmail or SES limits, including SES's daily quota | "Sending limit reached · retrying at HH:mm" |
+| `server` | Gmail errors (5xx), a token refresh that failed | as `network` |
 
 In threads and the outbox list, show `retrying` with `nextAttemptAt` (24-hour) and
 `lastError.message`, and the message as not sent yet.
@@ -152,7 +152,7 @@ it by itself: it turns the doc back into `waiting` with its retries reset, and i
 | Value | Meaning | Resumes when | Suggested UI |
 |---|---|---|---|
 | `sign-in` | Google access was revoked, or no refresh token is stored | the user signs in again (the `signIn` function resumes that user's blocked sends) | "Waiting for you to sign in again" |
-| `resend` | Resend isn't set up on the server, or refused its credentials | a check every 30 minutes, run only while some send is blocked on Resend, logs in to Resend's SMTP successfully | "Sending from @hafa.cc isn't set up yet" |
+| `ses` | Amazon SES isn't set up on the server, refused its credentials, or won't send for the account (paused, still in the sandbox, MAIL FROM domain not verified) | a check every 30 minutes, while the server has an SES key, sends it again; one that still can't go blocks again | "Sending from @hafa.cc isn't set up yet" |
 
 Show a blocked send as not sent yet, with that line, "Send again" and Cancel. Its draft can be
 edited.
@@ -178,12 +178,10 @@ edited.
   `draftId`), so sending again after an attempt whose outcome was unknown still can't deliver it
   twice. The exception is `uncertain`: that send goes as new.
 - **Cancel a retrying or blocked send**: delete the doc; the next retry finds nothing and stops.
-  Say that a retry whose `lastError.code` is `network` may already have delivered it. The server
-  keeps what it needs to avoid sending twice by draft for a day, so a later send of the same,
-  unedited draft still can't deliver it twice.
+  Say that a retry whose `lastError.code` is `network` may already have delivered it.
 - **Don't edit the draft while `sending` or `retrying`**: lock the composer on it (show it read-only
-  with "Sending…"/"Retrying at HH:mm"). To change it, cancel first. An edit under way would change
-  the content the Resend idempotency key covers.
+  with "Sending…"/"Retrying at HH:mm"). To change it, cancel first. An edit under way could change
+  what goes out partway through an attempt.
 - Deleting is allowed except while a doc is `sending` (the rules refuse it, since the attempt
   would go on without the doc): say it is being sent right now and can't be canceled.
 - Times come from the device clock.
@@ -249,7 +247,7 @@ Pure TypeScript, no DOM; web imports it directly, Android ports it to `:core`.
   way. Plain text is the body as this app's markdown (`richToMarkdown`), then a blank line, `-- `,
   and the signature.
 - Leave out `Date` and `Message-ID`: Gmail adds them to the draft, and the server sets `Date` at
-  send time for Resend. Keep `Bcc` in the draft; Gmail and the server keep it off what recipients
+  send time for Amazon SES (and SES its own `Message-ID`). Keep `Bcc` in the draft; Gmail and the server keep it off what recipients
   get.
 - `gmailRaw(mime)` → base64url for `message.raw`.
 - Replies and forwards: `answerHeaders({ messageId, references, inReplyTo, subject }, forward)` →

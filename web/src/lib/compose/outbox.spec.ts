@@ -52,7 +52,7 @@ test("reads a server-updated doc", () => {
       chosenAt: null,
       sentAt: stamp(6),
       threadId: "t1",
-      via: "resend",
+      via: "ses",
       filed: false,
       rejected: ["x@y.example.net", 3],
     }),
@@ -65,7 +65,7 @@ test("reads a server-updated doc", () => {
     chosenAt: null,
     sentAt: 6,
     threadId: "t1",
-    via: "resend",
+    via: "ses",
     filed: false,
     rejected: ["x@y.example.net"],
     error: null,
@@ -102,10 +102,10 @@ test("reads a blocked doc and says what it waits for", () => {
     from: "test@hafa.cc",
     status: "blocked",
     sendAt: stamp(5),
-    blockedOn: "resend",
-    lastError: { code: "resend", message: "Not set up." },
+    blockedOn: "ses",
+    lastError: { code: "ses", message: "Not set up." },
   });
-  expect(doc).toMatchObject({ status: "blocked", blockedOn: "resend" });
+  expect(doc).toMatchObject({ status: "blocked", blockedOn: "ses" });
   expect(blockedText(doc!)).toBe("Sending from @hafa.cc isn't set up yet");
   expect(
     blockedText(outbox("b", { status: "blocked", blockedOn: "sign-in" })),
@@ -239,7 +239,7 @@ test("a retrying send reads as not sent yet, with when and why", () => {
   expect(retryView(outbox("o", {}), now)).toBeNull();
 });
 
-test("a Resend send is finished only once filed", () => {
+test("an SES send is finished only once filed", () => {
   expect(isFinished(outbox("a", { status: "sent", filed: false }))).toBe(false);
   expect(isFinished(outbox("a", { status: "sent", filed: true }))).toBe(true);
   expect(isFinished(outbox("a", { status: "sent", filed: null }))).toBe(true);

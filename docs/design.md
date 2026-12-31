@@ -34,7 +34,7 @@ separate app with its own Firebase project.
 | FCM | Firebase | Notifications to Android and to the web app |
 | Email Routing | Cloudflare (hafa.cc already lives there) | Forwards each `name@hafa.cc` to its owner's Gmail |
 | Key Worker | Cloudflare, `openpgpkey.hafa.cc` | Publishes users' OpenPGP public keys (WKD) |
-| Resend | resend.com, SMTP | Sends mail from `@hafa.cc` addresses |
+| Amazon SES | AWS (us-east-2), SESv2 API | Sends mail from `@hafa.cc` addresses; the functions sign in to AWS with their Google identity, holding no AWS keys |
 
 ## Google access
 
@@ -142,8 +142,8 @@ users/{uid}
     sendAt: Timestamp                             // when it actually goes (shifted when the setting is on)
     via?, claimedAt?, sentAt?, messageId?, messageIdHeader?, filed?, rejected?,
     attempts?, firstAttemptAt?, nextAttemptAt?, lastError?: { code, message, at },
-    blockedOn?: "sign-in" | "resend",
-    inFlightAt?, uncertainSince?, draftMessageId?, messageDate?, idempotencyKey?,
+    blockedOn?: "sign-in" | "ses",
+    inFlightAt?, draftMessageId?,
     error?: { code, message }, failedAt?          // server only, but for a device's own send (below)
     deviceClaim?                                  // the claim of a device sending it; a server claim deletes it
   meta/snoozeStats: { setCounts, tod, lastCustom, // learned snooze suggestions (Suggestions, below),
@@ -170,9 +170,7 @@ private/{uid}: { refreshToken (KMS ciphertext), email, scopes,   // granted scop
                  historyId, watchExpiry, lastSyncAt, updatedAt }
   actions/{nonce}: { threadId, expiresAt }      // one per notification, for its Done button; TTL on expiresAt (14 days)
   sentCopies/{outboxId}: { draftId, threadId, messageIdHeader, chunks, savedAt, nextAttemptAt,
-                           filingAt? } + chunks/*  // a Resend send's Sent copy until filed
-  resendHandovers/{sha256(draftId)}: { idempotencyKey, messageDate, messageIdHeader, startedAt,
-                                       expiresAt }   // a draft's Resend key; TTL on expiresAt (1 day)
+                           filingAt? } + chunks/*  // an SES send's Sent copy until filed
 ```
 
 Snooze follows latr's rule: **snoozed-ness is derived** — a thread is snoozed iff `snoozeUntil` is in
@@ -239,7 +237,7 @@ Client contract: [address-contract.md](address-contract.md).
    a day old, `checkAddress` (and claiming the same name again) deletes the unconfirmed
    destination and adds it again, which is how Cloudflare sends a fresh one.
 5. Replies from Gmail's own apps can come from the new address only if the user adds it in Gmail
-   settings as send-as through Resend SMTP (optional, documented). Our apps send from it regardless.
+   settings as send-as through Amazon SES SMTP (optional, documented). Our apps send from it regardless.
 
 ### Receiving @hafa.cc mail
 
@@ -1044,9 +1042,18 @@ All sends go one way:
    - **from the Gmail address or a send-as alias Gmail has verified** (`settings.sendAs.list`,
      primary or `accepted`): `drafts.send`.
    - **from @hafa.cc**, held by this user in `addresses/{name}` (not `users/{uid}.address`, which
-     clients can write): sends the raw message through Resend SMTP (so PGP/MIME survives) with
-     `Date` set to the send time, a `Message-ID` kept or added, and `Bcc` left off; then
-     `messages.insert`s the copy (with `Bcc`) into the thread with `SENT` and deletes the draft.
+     clients can write): hands the raw message to Amazon SES (SESv2 `SendEmail`
+     with raw content, so PGP/MIME survives: SES changes a raw message only to add its DKIM
+     signature, its own `Message-ID` and `Date`) with `Date` set to the send time, the draft's
+     `Message-ID` and `Bcc` left off, and the `To`, `Cc` and `Bcc` addresses as explicit
+     destinations; no configuration set, so nothing adds tracking. SES replaces any `Message-ID`
+     with `<{MessageId}@{region}.amazonses.com>` (`email.amazonses.com` in us-east-1), built from
+     the id `SendEmail` returns, so the server then `messages.insert`s the copy (with `Bcc`) under
+     that same `Message-ID` into the thread with `SENT`, which keeps replies threaded, and deletes
+     the draft. The server holds no AWS keys: it trades a Google ID token for its own service
+     account (from the metadata server) for short-lived credentials of the `SES_ROLE_ARN` role
+     (`AssumeRoleWithWebIdentity`, the role trusting that account's unique id), and fetches both
+     again 5 minutes before they expire.
      Gmail saves a draft from an address that isn't one of its send-as addresses as from the
      account's own, so a draft from the Gmail address or a verified alias is accepted here and goes
      out with the doc's address in its `From` (its name kept). So the apps know it too, a draft
@@ -1088,11 +1095,12 @@ All sends go one way:
    found in Sent and recorded). An answer that comes after the 30 s is still recorded as above,
    under the device's `deviceClaim`, so a send Gmail confirms late doesn't show as sending for
    minutes; the device never sends it again. A server claim deletes `deviceClaim`, so a device that
-   comes back late can't write over the server's attempt. A Gmail send keeps no Sent copy or Resend key, so
-   nothing else follows it.
+   comes back late can't write over the server's attempt. A Gmail send keeps no Sent copy, so nothing else
+   follows it.
 4. The doc is an outbox: it stays `sending`/`retrying`/`blocked` until the message has actually
    gone, then becomes `sent`. A failure that retrying might fix (network, Gmail 429/5xx or a 403
-   rate-limit reason, SMTP 4xx, Resend rate and daily limits, a token refresh that fails) moves it
+   rate-limit reason, SES rate and daily limits, SES not reachable at all, a token refresh that
+   fails) moves it
    to `retrying` with `lastError` and `nextAttemptAt`; the server queues its own Cloud Task for
    the next attempt. It retries only 3 times, after 1, 5 and 30 minutes: a passing glitch clears
    in that time, and anything longer is better shown to the user than retried out of sight. If
@@ -1105,16 +1113,22 @@ All sends go one way:
    - `sign-in`: Google access was revoked (Google answered `invalid_grant` and the stored refresh
      token was deleted) or none is stored. `signIn`, after storing a fresh refresh token, resumes
      that user's sends blocked on sign-in.
-   - `resend`: `RESEND_API_KEY` isn't set, or Resend's SMTP refused the login (535). Fixing either
-     means setting the secret and redeploying, so `resumeResend`, run every 30 minutes by the
-     `everyHalfHour` scheduled function, resumes them: it runs one collection-group query on `blockedOn == "resend"` (an
-     empty read while none are blocked), and only when it finds some does it log in to Resend's
-     SMTP once (`verify`, no mail sent) and resume them if that works. Waiting for the next
-     Resend send instead would leave them stuck when no one sends.
+   - `ses`: `SES_ROLE_ARN` isn't set, or AWS won't let the server send: STS refuses the role
+     (its trust policy doesn't match the functions' Google identity, or the role is missing), SES
+     refuses the credentials, the account is paused or suspended, a recipient is refused because
+     the account is still in the sandbox, or the MAIL FROM domain isn't verified. Fixing these
+     means changing the role or the AWS account (or setting the role and redeploying), so
+     `resumeSes`, run every 30 minutes by the `everyHalfHour` scheduled function, resumes them:
+     while a role is set, it runs one collection-group query on `blockedOn == "ses"` (an empty
+     read while none are blocked) and turns what it finds back into `waiting`. SES can't check its
+     setup without sending (short of a second IAM permission), so a send that still can't go simply
+     blocks again until the next run. Waiting for the next SES send instead would leave them stuck
+     when no one sends. A failure reaching the metadata server or STS is retried like a network
+     error.
 
    Refusals no one can fix end at once as `failed`: the draft deleted, its From not the doc's or
-   not the user's, a permanent refusal from Gmail or the SMTP server (bad or rejected recipients,
-   message too large). The user can cancel a retrying or blocked send by deleting the doc; a retry
+   not the user's, a permanent refusal from Gmail or SES (bad or rejected recipients, message too
+   large). The user can cancel a retrying or blocked send by deleting the doc; a retry
    finding no doc stops. The rules refuse deleting a `sending` doc, since the attempt would go on
    without it. "Send again" rewrites the doc as `waiting`, which drops the server's
    fields; `outboxChanged` puts back the attempt record of the doc it replaced (same draft) before
@@ -1126,33 +1140,23 @@ All sends go one way:
    claims it the same way, under the same lease. Taking over a dead attempt (lease
    ended) counts as an attempt, so a send whose every run dies ends as `failed` (`unavailable`)
    once the retries are used up. A Gmail send reads only the draft's headers (its From is
-   checked); the whole draft is read only for Resend.
+   checked); the whole draft is read only for SES.
    - **Gmail:** `drafts.send` consumes the draft, and the sent message keeps the draft's Gmail
      message id. An attempt whose result is unknown (a lost response, a 5xx, a dead attempt) is
      settled by the next one: if the draft still exists, nothing went, and it sends; if the draft
      is gone, it looks the message up by that id (`SENT` label), then by `rfc822msgid:` in Sent,
      and records it as sent; if neither finds it, the user deleted the draft (`draft-missing`).
-   - **Resend:** every SMTP send carries a `Resend-Idempotency-Key` header (Resend's SMTP form of
-     its API's `Idempotency-Key`; it keeps keys 24 hours and answers a repeat of the same key and
-     content with the first result instead of sending). The key, the `Date` and the `Message-ID`
-     are stored before the handover. When SMTP answered with an error, nothing went: the next
-     attempt uses a new key and a fresh `Date`. When the outcome is unknown (the connection broke
-     after the message started going, or the attempt died), the next attempts resend the identical
-     message under the same key, and only within 23 hours of that handover (also after the
-     retries run out and the user sends it again, or after it was blocked). The key, `Date` and
-     `Message-ID` are also kept by draft (`private/{uid}/resendHandovers`, gone after a day), so a
-     doc deleted mid-retry and made again for the same draft reuses them; a clean refusal or
-     filing the Sent copy forgets them. Past 23 hours, or if
-     Resend says the key was already used for different content, the send ends as `failed`,
-     `uncertain`, rather than risk a second copy. Sending again after `uncertain` goes as new: the
-     user was told it may already have been delivered.
+   - **Amazon SES:** SES has no idempotency key and no way to ask what it took, so a message it
+     may have taken is never handed over again. A 4xx answer (or failing to connect at all) means
+     nothing went, and the send is retried or failed by the rules above. Anything else (a 5xx, a
+     timeout, a dropped connection, or a run that died after recording `inFlightAt`) ends the send
+     at once as `failed`, `uncertain`: the user is told it may have gone and decides whether to
+     send it again, which goes as new. The SDK's own retries are off for the same reason.
 
-   The guarantee: a message is handed to Gmail at most once, given Gmail's own behavior above.
-   Through Resend it is delivered at most once given Resend honors the key as documented; the one
-   case that can't be settled (an unknown outcome not resolved within 23 hours) is reported as
-   `uncertain`, never resent. Editing a draft while its send is `sending` or `retrying` is not
-   offered (it would change the content under the same key). If filing the Sent copy fails after
-   Resend accepted, the server keeps the exact message that went (server-only, until filed), deletes
+   The guarantee: a message is handed to Gmail at most once, given Gmail's own behavior above, and
+   to SES at most once without the user's say: the case that can't be settled (an unknown SES
+   outcome) is reported as `uncertain`, never resent. If filing the Sent copy fails after SES
+   accepted, the server keeps the exact message that went (server-only, until filed), deletes
    the draft, and only the filing is retried: by Cloud Tasks, then by `sweepStuck` every 30 minutes
    (in `everyHalfHour`) and at the next sign-in. The copy is kept only while its outbox doc exists (else it is filed
    at once if Gmail lets us, and nothing is kept); the sweep puts off a copy it can't file (by 6
@@ -1287,8 +1291,8 @@ is then a draft in Drafts and its thread. Shared rules in `shared/src/compose-pa
 `shared/testdata/compose-park-fixtures.json`, Android `:core` `compose/ComposePark.kt`).
 
 Send-as limits: new Gmail send-as addresses can't be created through the API on personal accounts;
-users add them in Gmail settings and we pick them up. Resend free tier: 100/day, 3,000/month across
-all users (Pro is $20/month).
+users add them in Gmail settings and we pick them up. SES: $0.10 per 1,000 messages across all
+users; its daily quota is whatever AWS grants the account.
 
 ### Search
 
@@ -1856,8 +1860,8 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
   Creates (`drafts.create`, `labels.create`, `filters.create`) wait as long as Gmail takes: one cut
   off may already have been made, and its retry would make a second. The server's calls all time
   out (20 s), each safe to repeat: `drafts.send` is settled by whether the draft is still there, the
-  Sent copy is looked up by `rfc822msgid:` before each `messages.insert`, and Resend sends carry
-  their idempotency key.
+  Sent copy is looked up by `rfc822msgid:` before each `messages.insert`. SES sends aren't: an SES
+  call whose outcome is unknown ends the send as `uncertain`.
 - Before the first fill completes, a reload checks `history.list` from the history id of the last
   reload that came back whole (the list, every thread read, the bundles history touched) and skips
   when nothing changed.
@@ -1938,7 +1942,7 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
   `X-Inbox-Unencrypted: no-own-key | missing-keys | chosen` on its draft and its Sent copy (the
   server drops it from what goes out, so recipients never see it), and the Sent copy shows the
   warning in the thread with the reason ("Sent unencrypted — not everyone had a key"), where encrypted messages
-  show their lock. Resend only ever carries scrambled text.
+  show their lock. SES only ever carries scrambled text.
 - Threads show a lock on each message that arrived or left encrypted.
 - Gmail files an encrypted reply in a thread of its own, since its outer Subject is the hidden
   "..." rather than "Re: …". Its `In-Reply-To` and `References` stay readable, so a list joins a
@@ -1998,14 +2002,16 @@ and shown notifications, and cancels the snooze alarm (sign-out first removes th
 - `inbox` → GitHub Pages (DNS only).
 - MX → Cloudflare Email Routing (already); one forwarding rule per claimed address, no catch-all, so
   unknown names bounce.
-- Resend: DKIM on `resend._domainkey`, bounce subdomain `send.hafa.cc` with its SPF/MX.
-- SPF on hafa.cc includes Cloudflare + Resend; DMARC `p=quarantine` after a quiet period.
+- Amazon SES: Easy DKIM's three `_domainkey` CNAMEs for the hafa.cc identity, and a custom MAIL
+  FROM subdomain `send.hafa.cc` with its MX (`feedback-smtp.us-east-2.amazonses.com`) and SPF
+  (`include:amazonses.com`).
+- SPF on hafa.cc includes Cloudflare; DMARC `p=quarantine` after a quiet period.
 - `openpgpkey` → the Key Worker.
 
 ## Cost at one user
 
-Free tiers cover Firestore, Functions, Cloud Tasks, Pub/Sub, FCM, Workers and Resend. KMS key: about
-$0.06/month. Growth to 100 users stays near free except Resend's 100/day.
+Free tiers cover Firestore, Functions, Cloud Tasks, Pub/Sub, FCM and Workers. KMS key: about
+$0.06/month. SES costs $0.10 per 1,000 messages, so growth to 100 users stays near free.
 
 ## Repo layout
 

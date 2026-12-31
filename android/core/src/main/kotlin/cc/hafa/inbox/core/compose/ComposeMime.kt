@@ -141,7 +141,7 @@ private fun multipart(subtype: String, boundary: String, parts: List<Part>): Par
  * `multipart/related` (inline images) → `multipart/alternative` (`text/plain`, `text/html`, then
  * `text/calendar` in base64 when [ComposeInput.calendar] is set).
  * Text parts are UTF-8 quoted-printable; files are base64 in 76-character lines. No `Date` or
- * `Message-ID`: Gmail adds both, and the server sets them for mail sent through Resend. Pinned to
+ * `Message-ID`: Gmail adds both, and the server sets them for mail sent through Amazon SES. Pinned to
  * web's `buildMime` by `shared/testdata/compose-fixtures.json`.
  *
  * Throws [InvalidAddressError] for an address that can't be written, and [InvalidHeaderError] when

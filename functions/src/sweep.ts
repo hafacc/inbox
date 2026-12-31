@@ -6,7 +6,7 @@ import { liveSendDeps } from "./outbox-deps.js";
 
 /**
  * Catches the work whose Cloud Task never got queued or gave up: queues sends still `waiting` (or
- * `retrying`) well past their time, files Sent copies of Resend mail still kept, takes @hafa.cc
+ * `retrying`) well past their time, files Sent copies of SES mail still kept, takes @hafa.cc
  * setups whose check chain ran out as far as they go, and settles @hafa.cc names an account deletion left half
  * released. While nothing is stuck it costs six empty queries. Run every 30 minutes by
  * `everyHalfHour`; needs the `GOOGLE_CLIENT_SECRET` and `CLOUDFLARE_API_TOKEN` secrets.

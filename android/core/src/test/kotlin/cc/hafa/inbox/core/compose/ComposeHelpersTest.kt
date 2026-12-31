@@ -151,9 +151,9 @@ class ComposeHelpersTest {
     @Test
     fun `blocked sends say what they wait for and can be sent again`() {
         assertEquals("Waiting for you to sign in again", blockedText(BlockedOn.SIGN_IN))
-        assertEquals("Sending from @hafa.cc isn't set up yet", blockedText(BlockedOn.RESEND))
+        assertEquals("Sending from @hafa.cc isn't set up yet", blockedText(BlockedOn.SES))
         assertEquals("Waiting until it can be sent", blockedText(null))
-        val blocked = OutboxDoc("o", "d", "test@hafa.cc", OutboxStatus.BLOCKED, 0, null, null, blockedOn = BlockedOn.RESEND)
+        val blocked = OutboxDoc("o", "d", "test@hafa.cc", OutboxStatus.BLOCKED, 0, null, null, blockedOn = BlockedOn.SES)
         assertTrue(blocked.canSendAgain)
         assertFalse(blocked.inFlight)
         assertEquals(OutboxStatus.BLOCKED, OutboxStatus.of("blocked"))
@@ -196,12 +196,12 @@ class ComposeHelpersTest {
     }
 
     @Test
-    fun `sent docs go two minutes after sending, Resend ones once filed`() {
+    fun `sent docs go two minutes after sending, SES ones once filed`() {
         val sent = OutboxDoc("o", "d", "a@x.example.com", OutboxStatus.SENT, 0, null, null, sentAt = 1_000, via = SendRoute.GMAIL)
         assertFalse(readyToDelete(sent, 1_000 + SENT_KEEP_MS - 1))
         assertTrue(readyToDelete(sent, 1_000 + SENT_KEEP_MS))
-        assertFalse(readyToDelete(sent.copy(via = SendRoute.RESEND, filed = false), 1_000 + SENT_KEEP_MS))
-        assertTrue(readyToDelete(sent.copy(via = SendRoute.RESEND, filed = true), 1_000 + SENT_KEEP_MS))
+        assertFalse(readyToDelete(sent.copy(via = SendRoute.SES, filed = false), 1_000 + SENT_KEEP_MS))
+        assertTrue(readyToDelete(sent.copy(via = SendRoute.SES, filed = true), 1_000 + SENT_KEEP_MS))
         assertFalse(readyToDelete(sent.copy(status = OutboxStatus.WAITING), 1_000 + SENT_KEEP_MS))
     }
 

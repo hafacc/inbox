@@ -102,7 +102,7 @@ beforeEach(async () => {
     });
     for (const [id, on] of [
       ["blocked-sign-in", "sign-in"],
-      ["blocked-resend", "resend"],
+      ["blocked-ses", "ses"],
     ] as const) {
       await setDoc(doc(admin, "users", OWNER, "outbox", id), {
         ...waitingSend(),
@@ -185,12 +185,12 @@ describe("users/{uid}/outbox", () => {
     await assertSucceeds(
       setDoc(outbox(owner, "blocked-sign-in"), waitingSend()),
     );
-    await assertSucceeds(deleteDoc(outbox(owner, "blocked-resend")));
+    await assertSucceeds(deleteDoc(outbox(owner, "blocked-ses")));
     await assertFails(
-      setDoc(outbox(owner, "blocked-resend"), {
+      setDoc(outbox(owner, "blocked-ses"), {
         ...waitingSend(),
         status: "blocked",
-        blockedOn: "resend",
+        blockedOn: "ses",
       }),
     );
     await assertFails(
@@ -233,7 +233,7 @@ describe("users/{uid}/outbox", () => {
       { ...waitingSend(), from: "not an address" },
       { ...waitingSend(), sendAt: 1_800_000_010_000 },
       { ...waitingSend(), chosenAt: "tomorrow" },
-      { ...waitingSend(), via: "resend" },
+      { ...waitingSend(), via: "ses" },
       { ...waitingSend(), error: { code: "x" } },
     ]) {
       await assertFails(setDoc(outbox(owner, "new"), data));
@@ -432,7 +432,7 @@ describe("users/{uid}/outbox", () => {
       await seed("due", dueSend(Date.now() - 1000));
       const owner = signedIn(OWNER);
       for (const bad of [
-        claim({ via: "resend" }),
+        claim({ via: "ses" }),
         claim({ claimedAt: Timestamp.fromMillis(Date.now() - 600_000) }),
         claim({ inFlightAt: deleteField() }),
         claim({ deviceClaim: "short" }),
@@ -465,7 +465,7 @@ describe("users/{uid}/outbox", () => {
       await assertFails(updateDoc(outbox(owner, "due"), sent()));
       await assertSucceeds(updateDoc(outbox(owner, "due"), claim()));
       for (const bad of [
-        sent({ via: "resend" }),
+        sent({ via: "ses" }),
         sent({ rejected: ["a@b.c"] }),
         sent({ filed: false }),
         sent({ messageId: "" }),

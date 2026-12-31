@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { addressKey } from "../../../shared/src/compose/plain-address.js";
 import {
   type GmailApi,
@@ -26,12 +25,12 @@ import {
   fromAddress,
   headerProblem,
   headerValue,
-  newMessageId,
   ownAddressProblem,
-  prepareForSmtp,
+  prepareForSending,
   splitMessage,
   withFromAddress,
 } from "./raw-message.js";
+import { SesError, type SesSender, sesErrorOf } from "./ses.js";
 import { type Log, mapLimit, messageOf, redact } from "./util.js";
 
 /** How long a claim holds before another attempt may assume the first one died. */
@@ -75,33 +74,9 @@ const SWEEP_CONCURRENCY = 10;
 export const RETRY_DELAYS_MINUTES: readonly number[] = [1, 5, 30];
 
 /**
- * How long a Resend idempotency key is trusted after a handover whose outcome is unknown. Resend
- * keeps keys for 24 hours; the hour short of that covers clock skew and a slow attempt.
- */
-export const RESEND_KEY_WINDOW_MS = 23 * HOUR_MS;
-
-/** The header Resend reads an idempotency key from on SMTP. */
-export const IDEMPOTENCY_HEADER = "Resend-Idempotency-Key";
-
-/**
- * A Resend idempotency key for one handover: a hash of the user, the outbox doc and the attempt's
- * start, so nothing a client chose reaches the header.
- */
-export function idempotencyKeyFor(
-  uid: string,
-  outboxId: string,
-  seed: number,
-): string {
-  const digest = createHash("sha256")
-    .update(JSON.stringify([uid, outboxId, seed]))
-    .digest("hex");
-  return `inbox-${digest}`;
-}
-
-/**
- * The attempt record a client's "Send again" must keep, so a resend after an unknown outcome
- * still never sends twice. A client rewrites the whole doc, dropping these; the trigger puts them
- * back before queueing the send.
+ * The attempt record a client's "Send again" must keep, so sending again after a Gmail attempt
+ * whose outcome is unknown still never sends twice. A client rewrites the whole doc, dropping
+ * these; the trigger puts them back before queueing the send.
  */
 export interface CarriedAttempt {
   /** route of the earlier attempts */
@@ -110,20 +85,12 @@ export interface CarriedAttempt {
   draftMessageId: string | null;
   /** `Message-ID` header that went out */
   messageIdHeader: string | null;
-  /** start of the earliest unknown Resend handover */
-  uncertainSince: number | null;
-  /** Resend `Date` that goes with the key */
-  messageDate: number | null;
-  /** Resend idempotency key */
-  idempotencyKey: string | null;
 }
 
 /**
  * What a rewrite to `waiting` must get back from the entry it replaced, or null when nothing. Only
  * a `failed`, `blocked` or `waiting` entry for the same draft hands anything on, and only to an entry
- * that has no attempt record of its own. The Resend key and `Date` go along only while an earlier
- * handover's outcome is unknown; after `uncertain` they are dropped too: the user was told sending
- * again may deliver it twice, and the old key would only be refused.
+ * that has no attempt record of its own.
  */
 export function carriedAttempt(
   before: OutboxEntry | undefined,
@@ -136,22 +103,14 @@ export function carriedAttempt(
     before.draftId !== after.draftId ||
     after.via !== null ||
     after.draftMessageId !== null ||
-    after.messageIdHeader !== null ||
-    after.uncertainSince !== null ||
-    after.idempotencyKey !== null
+    after.messageIdHeader !== null
   ) {
     return null;
   }
-  const keepKey =
-    before.uncertainSince !== null &&
-    !(before.status === "failed" && before.errorCode === "uncertain");
   const carried: CarriedAttempt = {
     via: before.via,
     draftMessageId: before.draftMessageId,
     messageIdHeader: before.messageIdHeader,
-    uncertainSince: keepKey ? before.uncertainSince : null,
-    messageDate: keepKey ? before.messageDate : null,
-    idempotencyKey: keepKey ? before.idempotencyKey : null,
   };
   return Object.values(carried).every((value) => value === null)
     ? null
@@ -164,7 +123,7 @@ export type Claim =
   | { kind: "claimed"; entry: OutboxEntry }
   /** an earlier attempt claimed it and its lease ran out; now ours */
   | { kind: "expired"; entry: OutboxEntry }
-  /** sent through Resend but not yet filed in Sent */
+  /** sent through Amazon SES but not yet filed in Sent */
   | { kind: "file"; entry: OutboxEntry }
   /** retrying, but its next attempt isn't due yet */
   | { kind: "early"; entry: OutboxEntry }
@@ -176,7 +135,7 @@ export type Claim =
 /**
  * Decide a claim from the entry as stored: `waiting` for this time, or `retrying` once its next
  * attempt is due (within `CLAIM_SLACK_MS`), is claimed; `sending` is busy while its lease runs, then taken over as expired;
- * `sent` through Resend but not filed is handed back for filing; anything else, or a different
+ * `sent` through Amazon SES but not filed is handed back for filing; anything else, or a different
  * send time, is stale. A device's claim of a send now is held and taken over the same way. A claimed or expired entry comes back as the claim writes it: `sending`,
  * `claimedAt` now, `firstAttemptAt` set, and for an expired one, `attempts` one more.
  */
@@ -209,7 +168,7 @@ export function decideClaim(
             entry: { ...taken, attempts: entry.attempts + 1 },
           };
     case "sent":
-      return entry.via === "resend" && !entry.filed
+      return entry.via === "ses" && !entry.filed
         ? { kind: "file", entry }
         : { kind: "stale" };
     default:
@@ -221,7 +180,7 @@ export function decideClaim(
 export interface SentRecord {
   /** route */
   via: SendRoute;
-  /** when it went (for Resend, its `Date`), epoch milliseconds */
+  /** when it went, epoch milliseconds */
   sentAt: number;
   /** Gmail message id of the sent message (or its Sent copy), when known */
   messageId: string | null;
@@ -231,7 +190,7 @@ export interface SentRecord {
   messageIdHeader: string | null;
   /** whether the Sent copy is filed (always true for Gmail) */
   filed: boolean;
-  /** recipients the SMTP server refused, if any */
+  /** recipients the mail server refused, if any */
   rejected: string[];
 }
 
@@ -245,12 +204,6 @@ export interface AttemptRecord {
   draftMessageId: string | null;
   /** the `Message-ID` header that goes out, when known */
   messageIdHeader: string | null;
-  /** the `Date` that goes out (Resend) */
-  messageDate: number | null;
-  /** the idempotency key that goes out (Resend) */
-  idempotencyKey: string | null;
-  /** start of the earliest unknown Resend handover, carried over from a dead attempt */
-  uncertainSince: number | null;
 }
 
 /** What the server records when an attempt didn't go and another is queued. */
@@ -265,12 +218,6 @@ export interface RetryRecord {
   reason: RetryReason;
   /** readable English */
   message: string;
-  /** start of the earliest unknown Resend handover, or null */
-  uncertainSince: number | null;
-  /** Resend `Date` and key to reuse next time; null to make new ones */
-  messageDate: number | null;
-  /** see `messageDate` */
-  idempotencyKey: string | null;
 }
 
 /** What the server records when an attempt hit a problem retrying can't fix. */
@@ -281,38 +228,6 @@ export interface BlockRecord {
   on: BlockReason;
   /** readable English */
   message: string;
-  /** start of the earliest unknown Resend handover, or null */
-  uncertainSince: number | null;
-  /** Resend `Date` and key to reuse once resumed; null to make new ones */
-  messageDate: number | null;
-  /** see `messageDate` */
-  idempotencyKey: string | null;
-}
-
-/** The Resend handover record kept on an entry between attempts. */
-export interface ResendRecord {
-  /** start of the earliest unknown Resend handover, or null */
-  uncertainSince: number | null;
-  /** Resend `Date` that goes with the key, or null */
-  messageDate: number | null;
-  /** Resend idempotency key, or null */
-  idempotencyKey: string | null;
-}
-
-/**
- * The Resend handover of a draft, kept apart from its outbox doc (by draft), so a send of the same
- * draft from a doc made again after the first was deleted reuses its key and `Date` and Resend
- * drops it as a repeat.
- */
-export interface DraftHandover {
-  /** the Resend idempotency key */
-  idempotencyKey: string;
-  /** Resend `Date` that goes with the key */
-  messageDate: number;
-  /** `Message-ID` header that went out */
-  messageIdHeader: string;
-  /** when the key was first used, epoch milliseconds */
-  startedAt: number;
 }
 
 /** A kept Sent copy, as the sweep finds it. */
@@ -377,29 +292,25 @@ export interface OutboxStore {
   ): Promise<boolean>;
   /** Record that it went; no-op when the doc is gone. */
   markSent(uid: string, outboxId: string, record: SentRecord): Promise<void>;
-  /** Record that the Resend copy is filed and the draft gone. */
+  /** Record that the SES copy is filed and the draft gone. */
   markFiled(
     uid: string,
     outboxId: string,
     messageId: string | null,
     threadId: string | null,
   ): Promise<void>;
-  /**
-   * Record a failure; no-op when the doc is gone. `resend`, when given, replaces the stored Resend
-   * handover record, so a later "Send again" reuses a key only where it must.
-   */
+  /** Record a failure; no-op when the doc is gone. */
   markFailed(
     uid: string,
     outboxId: string,
     via: SendRoute | null,
     code: SendFailure,
     message: string,
-    resend?: ResendRecord,
   ): Promise<void>;
   /** The uid that holds `addresses/{local}` once its setup is active, or undefined. */
   activeAddressOwner(local: string): Promise<string | undefined>;
   /**
-   * Keep the exact Sent copy of a message that went through Resend until it is filed, only while
+   * Keep the exact Sent copy of a message that went through Amazon SES until it is filed, only while
    * its outbox doc exists (checked in a transaction); false when it doesn't, and nothing is kept.
    */
   saveSentCopy(uid: string, outboxId: string, copy: SentCopy): Promise<boolean>;
@@ -423,27 +334,6 @@ export interface OutboxStore {
   deferSentCopy(uid: string, outboxId: string, until: number): Promise<void>;
   /** Whether the user still has an account (their `private/{uid}` doc exists). */
   accountExists(uid: string): Promise<boolean>;
-  /** The Resend handover kept for a draft, if any. */
-  draftHandover(
-    uid: string,
-    draftId: string,
-  ): Promise<DraftHandover | undefined>;
-  /**
-   * Keep a draft's Resend handover, only while the outbox doc exists (a transaction); false when
-   * it doesn't.
-   */
-  keepDraftHandover(
-    uid: string,
-    outboxId: string,
-    draftId: string,
-    handover: DraftHandover,
-  ): Promise<boolean>;
-  /** Forget a draft's Resend handover: any, or only the one under `idempotencyKey`. */
-  dropDraftHandover(
-    uid: string,
-    draftId: string,
-    idempotencyKey?: string,
-  ): Promise<void>;
   /**
    * Waiting sends whose `sendAt`, retrying ones whose `nextAttemptAt`, and sending ones whose
    * claim's lease ended (`claimedAt` + `CLAIM_LEASE_MS`), before `dueBefore`.
@@ -452,7 +342,7 @@ export interface OutboxStore {
 }
 
 /**
- * The exact message filed in Sent after it went through Resend (as sent, plus `Bcc`), kept on the
+ * The exact message filed in Sent after it went through Amazon SES (as sent, plus `Bcc`), kept on the
  * server only from the send until it is filed, so filing never depends on the draft.
  */
 export interface SentCopy {
@@ -478,98 +368,6 @@ export interface OverdueSend extends OutboxRef {
   attempts: number;
 }
 
-/**
- * An SMTP failure. `outcome` is `refused` when the server answered with an error (nothing went)
- * and `unknown` when the connection broke where the message may already have been accepted;
- * `permanent` marks a refusal retrying won't fix; `conflict` marks Resend's answer that the
- * idempotency key was already used for different content; `authFailed` marks a refused login, which
- * only fixing the server's credentials cures.
- */
-export class SmtpError extends Error {
-  /** whether retrying is pointless */
-  readonly permanent: boolean;
-  /** whether the server's answer is known */
-  readonly outcome: "refused" | "unknown";
-  /** whether Resend refused a reused key with different content */
-  readonly conflict: boolean;
-  /** whether it is a rate or quota limit */
-  readonly rateLimited: boolean;
-  /** whether the server refused our credentials */
-  readonly authFailed: boolean;
-
-  /** Create an SMTP error */
-  constructor(
-    message: string,
-    permanent: boolean,
-    options: {
-      outcome?: "refused" | "unknown";
-      conflict?: boolean;
-      rateLimited?: boolean;
-      authFailed?: boolean;
-    } = {},
-  ) {
-    super(message);
-    this.name = "SmtpError";
-    this.permanent = permanent;
-    this.outcome = options.outcome ?? "refused";
-    this.conflict = options.conflict ?? false;
-    this.rateLimited = options.rateLimited ?? false;
-    this.authFailed = options.authFailed ?? false;
-  }
-}
-
-/** SMTP commands after which nothing of the message has been handed over yet. */
-const BEFORE_DATA = /^(CONN|EHLO|HELO|LHLO|STARTTLS|AUTH|MAIL FROM|RCPT TO)/i;
-
-/**
- * Classify a nodemailer error. With a reply code, the server answered and nothing went: 5xx is
- * permanent unless it names a rate or quota limit. An authentication failure (535 or nodemailer's
- * `EAUTH`) is a setup problem, marked `authFailed`. Without a code, a failure before `DATA` sent
- * nothing; anything else may have been accepted. Resend's idempotency answers are matched by their
- * names.
- */
-export function smtpErrorOf(error: unknown): SmtpError {
-  const { message, responseCode, command, response, code } = error as {
-    message?: string;
-    responseCode?: number;
-    command?: string;
-    response?: string;
-    code?: string;
-  };
-  const text = `${message ?? String(error)} ${response ?? ""}`;
-  if (responseCode === 535 || code === "EAUTH") {
-    return new SmtpError(message ?? text, false, { authFailed: true });
-  }
-  const rateLimited = /rate.?limit|quota|daily.?limit|too many/i.test(text);
-  if (/invalid_idempotent_request/i.test(text)) {
-    return new SmtpError(message ?? text, true, { conflict: true });
-  }
-  if (/concurrent_idempotent_requests/i.test(text)) {
-    return new SmtpError(message ?? text, false, { outcome: "unknown" });
-  }
-  if (responseCode !== undefined) {
-    return new SmtpError(message ?? text, responseCode >= 500 && !rateLimited, {
-      rateLimited,
-    });
-  }
-  const before = typeof command === "string" && BEFORE_DATA.test(command);
-  return new SmtpError(message ?? text, false, {
-    outcome: before ? "refused" : "unknown",
-    rateLimited,
-  });
-}
-
-/** Sends a finished message over SMTP. */
-export interface SmtpSender {
-  /** Connect and log in without sending; throws an `SmtpError` when that fails. */
-  verify(): Promise<void>;
-  /** Transmit `message` to the envelope; resolves with the recipients the server accepted and refused. */
-  send(
-    envelope: { from: string; to: string[] },
-    message: Buffer,
-  ): Promise<{ accepted: string[]; rejected: string[] }>;
-}
-
 /** The Cloud Tasks queue of `outboxSend`. */
 export interface SendQueue {
   /** Queue a task to fire at `at`; a task with the same id already queued counts as done. */
@@ -584,12 +382,12 @@ export interface SendDeps {
   store: OutboxStore;
   /** Gmail for a user, or undefined when their grant is gone */
   gmailFor(uid: string): Promise<GmailApi | undefined>;
-  /** Resend SMTP, or undefined when no API key is configured */
-  smtp: SmtpSender | undefined;
+  /** Amazon SES, or undefined when no AWS role is configured */
+  ses: SesSender | undefined;
   /** Cloud Tasks */
   queue: SendQueue;
-  /** domain whose addresses go through Resend (`hafa.cc`) */
-  resendDomain: string;
+  /** domain whose addresses go through Amazon SES (`hafa.cc`) */
+  sesDomain: string;
   /** the clock, epoch milliseconds */
   now(): number;
   /** logger */
@@ -631,13 +429,13 @@ function retryReason(error: unknown): RetryReason | null {
     } else {
       return null;
     }
-  } else if (error instanceof SmtpError) {
+  } else if (error instanceof SesError) {
     if (error.rateLimited) {
       return "rate-limited";
     } else if (error.permanent) {
       return null;
     } else {
-      return error.outcome === "unknown" ? "network" : "server";
+      return "network";
     }
   } else {
     return "network";
@@ -730,7 +528,7 @@ type Route =
 
 /** What a send refused for good says: who refused it, the refusal itself and what to do. */
 function refusedText(via: SendRoute | null, detail: string): string {
-  const who = via === "resend" ? "The mail server" : "Gmail";
+  const who = via === "ses" ? "The mail server" : "Gmail";
   const said = detail.trim().replace(/\.$/, "");
   return said === ""
     ? `${who} refused it. Edit it to check the addresses, then send again.`
@@ -744,13 +542,13 @@ async function chooseRoute(
   from: string,
 ): Promise<Route> {
   const [local, domain] = from.split("@");
-  if (domain === deps.resendDomain) {
+  if (domain === deps.sesDomain) {
     const owner =
       local === undefined
         ? undefined
         : await deps.store.activeAddressOwner(local);
     return owner === uid
-      ? { kind: "route", via: "resend" }
+      ? { kind: "route", via: "ses" }
       : {
           kind: "refuse",
           code: "not-owned",
@@ -778,20 +576,19 @@ async function chooseRoute(
  * A leg short of the send time only queues the next leg. Otherwise the entry is claimed (it must be
  * `waiting` for this time, or `retrying` with its next attempt due), the draft read, its `From`
  * checked against the entry and the addresses the user owns, and the message sent: through Gmail
- * (`drafts.send`) for the Gmail address and verified send-as aliases, or through Resend SMTP for
- * `@hafa.cc` with a `Resend-Idempotency-Key`, after which the copy is filed in the thread with
- * `SENT` and the draft deleted.
+ * (`drafts.send`) for the Gmail address and verified send-as aliases, or through Amazon SES for
+ * `@hafa.cc`, after which the copy is filed in the thread with `SENT` and the draft deleted.
  *
  * A failure retrying might fix moves the entry to `retrying` and queues the next attempt after a
  * short growing wait (`RETRY_DELAYS_MINUTES`); once those few retries are used up, the send ends as
  * `failed` (`unavailable`) for the user to send again. A problem only the user or the server's owner
- * can fix (Google access gone, Resend not set up or refusing its credentials) moves it to
+ * can fix (Google access gone, Amazon SES not set up or not sending for the account) moves it to
  * `blocked` instead, until `resumeBlocked` turns it back into `waiting`. Before an attempt that
  * follows one whose outcome is unknown, Gmail is asked whether the message went (the draft still
- * existing means it didn't; otherwise the sent message is looked up); Resend is sent the identical
- * message under the same key, which Resend drops as a repeat for 24 hours, so past
- * `RESEND_KEY_WINDOW_MS` such a send fails as `uncertain` instead. Refusals retrying can't fix end
- * as `failed` at once.
+ * existing means it didn't; otherwise the sent message is looked up). Amazon SES can't be asked
+ * and has no idempotency key, so a message SES may have taken is never handed over again: that
+ * send fails as `uncertain` at once, for the user to check and decide. Refusals retrying can't fix
+ * end as `failed` at once.
  */
 export async function handleSendTask(
   deps: SendDeps,
@@ -841,7 +638,6 @@ export async function handleSendTask(
         // file, but the sent message's draft must still leave Drafts.
         await deleteDraftQuietly(gmail, claim.entry.draftId);
         await deps.store.markFiled(uid, outboxId, null, null);
-        await deps.store.dropDraftHandover(uid, claim.entry.draftId);
         deps.log.info("no Sent copy left to file", { uid, outboxId });
         return "stale";
       }
@@ -851,17 +647,31 @@ export async function handleSendTask(
       if (claim.entry.deviceClaim !== null) {
         deps.log.warn("taking over a device's send", { uid, outboxId });
       }
+      if (claim.entry.via !== "gmail" && claim.entry.inFlightAt !== null) {
+        // The run that died may have handed the message to Amazon SES, which can't be asked; a
+        // route this server no longer reads (null) was such a handover too.
+        await deps.store.markFailed(
+          uid,
+          outboxId,
+          claim.entry.via,
+          "uncertain",
+          "Sending stopped partway after the message may have gone out",
+        );
+        deps.log.warn("send failed", { uid, outboxId, code: "uncertain" });
+        return "failed";
+      }
       return claim.entry.attempts > RETRY_DELAYS_MINUTES.length
         ? giveUpAfterDeadRuns(deps, task, claim.entry)
-        : attempt(deps, task, claim.entry, true);
+        : attempt(deps, task, claim.entry);
     default:
-      return attempt(deps, task, claim.entry, false);
+      return attempt(deps, task, claim.entry);
   }
 }
 
 /**
  * End a send whose runs kept dying mid-attempt (out of memory, or past the time limit) as `failed`
- * (`unavailable`), keeping what a later "Send again" needs to never send twice.
+ * (`unavailable`). A dead Gmail attempt is found again by a later "Send again" through what the
+ * entry keeps.
  */
 async function giveUpAfterDeadRuns(
   deps: SendDeps,
@@ -869,10 +679,6 @@ async function giveUpAfterDeadRuns(
   entry: OutboxEntry,
 ): Promise<SendResult> {
   const { uid, outboxId } = task;
-  const resend = entry.via === "resend";
-  const uncertainSince =
-    entry.uncertainSince ?? (resend ? entry.inFlightAt : null);
-  const keep = resend && uncertainSince !== null;
   await deps.store.markFailed(
     uid,
     outboxId,
@@ -881,11 +687,6 @@ async function giveUpAfterDeadRuns(
     entry.inFlightAt === null
       ? `Sending stopped partway ${entry.attempts} times`
       : `Sending stopped partway ${entry.attempts} times; one of them may have gone through`,
-    {
-      uncertainSince,
-      messageDate: keep ? entry.messageDate : null,
-      idempotencyKey: keep ? entry.idempotencyKey : null,
-    },
   );
   deps.log.warn("send failed", {
     uid,
@@ -899,18 +700,10 @@ async function giveUpAfterDeadRuns(
 async function attempt(
   deps: SendDeps,
   task: SendTask,
-  claimed: OutboxEntry,
-  expired: boolean,
+  entry: OutboxEntry,
 ): Promise<SendResult> {
   const { uid, outboxId } = task;
   const now = deps.now();
-  let entry: OutboxEntry =
-    expired && claimed.via === "resend" && claimed.inFlightAt !== null
-      ? {
-          ...claimed,
-          uncertainSince: claimed.uncertainSince ?? claimed.inFlightAt,
-        }
-      : claimed;
 
   const fail = async (
     via: SendRoute | null,
@@ -926,35 +719,16 @@ async function attempt(
     via: SendRoute | null,
     reason: RetryReason,
     message: string,
-    options: { unknownSince?: number } = {},
   ): Promise<SendResult> => {
     const attempts = entry.attempts + 1;
-    const uncertainSince = entry.uncertainSince ?? options.unknownSince ?? null;
-    let nextAttemptAt = now + retryDelayMs(attempts);
-    if (via === "resend" && uncertainSince !== null) {
-      const keyDeadline = uncertainSince + RESEND_KEY_WINDOW_MS;
-      if (keyDeadline <= now + MINUTE_MS) {
-        return fail(
-          via,
-          "uncertain",
-          `Sending through Resend may or may not have gone through and can't be retried safely: ${message}`,
-        );
-      }
-      nextAttemptAt = Math.min(nextAttemptAt, keyDeadline - MINUTE_MS);
-    }
-    const resend = handoverToKeep(via, uncertainSince);
+    const nextAttemptAt = now + retryDelayMs(attempts);
     if (attempts > RETRY_DELAYS_MINUTES.length) {
-      const text =
-        uncertainSince === null
-          ? `Still failing after ${attempts} tries: ${message}`
-          : `Still failing after ${attempts} tries, one of which may have gone through: ${message}`;
       await deps.store.markFailed(
         uid,
         outboxId,
         via,
         "unavailable",
-        text,
-        resend,
+        `Still failing after ${attempts} tries: ${message}`,
       );
       deps.log.warn("send failed", { uid, outboxId, code: "unavailable" });
       return "failed";
@@ -965,7 +739,6 @@ async function attempt(
       nextAttemptAt,
       reason,
       message,
-      ...resend,
     });
     if (!moved) return "stale";
     await enqueueRetry(deps, task, attempts, nextAttemptAt);
@@ -979,19 +752,6 @@ async function attempt(
     return "retrying";
   };
 
-  /** What to keep of the Resend handover: its key and `Date` only while its outcome is unknown. */
-  function handoverToKeep(
-    via: SendRoute | null,
-    uncertainSince: number | null,
-  ): ResendRecord {
-    const keep = via === "resend" && uncertainSince !== null;
-    return {
-      uncertainSince,
-      messageDate: keep ? entry.messageDate : null,
-      idempotencyKey: keep ? entry.idempotencyKey : null,
-    };
-  }
-
   const block = async (
     via: SendRoute | null,
     on: BlockReason,
@@ -1001,7 +761,6 @@ async function attempt(
       via,
       on,
       message,
-      ...handoverToKeep(via, entry.uncertainSince),
     });
     if (!moved) return "stale";
     deps.log.warn("send blocked", { uid, outboxId, on });
@@ -1062,7 +821,7 @@ async function attempt(
     // Gmail saves a draft from an address it can't send from (an @hafa.cc one not added to Gmail)
     // as from its own address, so such a draft goes out from the doc's address instead.
     let gmailOwn = false;
-    if (expectedFrom.endsWith(`@${deps.resendDomain}`)) {
+    if (expectedFrom.endsWith(`@${deps.sesDomain}`)) {
       try {
         gmailOwn = (await gmail.listSendAs()).some(
           (alias) =>
@@ -1102,9 +861,6 @@ async function attempt(
       inFlightAt: now,
       draftMessageId,
       messageIdHeader: draftMessageIdHeader,
-      messageDate: null,
-      idempotencyKey: null,
-      uncertainSince: null,
     });
     if (!started) return "stale";
     try {
@@ -1139,8 +895,8 @@ async function attempt(
     }
   }
 
-  if (deps.smtp === undefined) {
-    return block("resend", "resend", "Sending through Resend is not set up");
+  if (deps.ses === undefined) {
+    return block("ses", "ses", "Sending through Amazon SES is not set up");
   }
   let draft: GmailRawDraft;
   try {
@@ -1172,129 +928,53 @@ async function attempt(
     ownAddressProblem(
       splitMessage(outgoing).headers,
       expectedFrom,
-      deps.resendDomain,
+      deps.sesDomain,
     );
   if (sentProblem !== null) return fail(null, "rejected", sentProblem);
-  // A doc made again for a draft whose earlier doc was deleted mid-retry carries no key; the
-  // draft's own record still does.
-  if (entry.idempotencyKey === null || entry.messageDate === null) {
-    const kept = await deps.store.draftHandover(uid, entry.draftId);
-    if (kept !== undefined && now - kept.startedAt < RESEND_KEY_WINDOW_MS) {
-      entry = {
-        ...entry,
-        idempotencyKey: kept.idempotencyKey,
-        messageDate: kept.messageDate,
-        messageIdHeader: kept.messageIdHeader,
-        uncertainSince: entry.uncertainSince ?? kept.startedAt,
-      };
-    }
-  }
-  if (
-    entry.uncertainSince !== null &&
-    now >= entry.uncertainSince + RESEND_KEY_WINDOW_MS
-  ) {
-    return fail(
-      "resend",
-      "uncertain",
-      "An earlier attempt may or may not have gone through, and it is too late to retry it safely",
-    );
-  }
-  const reuse = entry.idempotencyKey !== null && entry.messageDate !== null;
-  const messageDate = reuse ? (entry.messageDate ?? now) : now;
-  const idempotencyKey = reuse
-    ? (entry.idempotencyKey ?? "")
-    : idempotencyKeyFor(uid, outboxId, now);
-  const prepared = prepareForSmtp(
-    outgoing,
-    messageDate,
-    entry.messageIdHeader ?? newMessageId(deps.resendDomain),
-    [[IDEMPOTENCY_HEADER, idempotencyKey]],
-  );
+  const prepared = prepareForSending(outgoing, now);
   const started = await deps.store.markAttempt(uid, outboxId, {
-    via: "resend",
+    via: "ses",
     inFlightAt: now,
     draftMessageId: null,
-    messageIdHeader: prepared.messageId,
-    messageDate,
-    idempotencyKey,
-    uncertainSince: entry.uncertainSince,
+    messageIdHeader: null,
   });
   if (!started) return "stale";
-  const kept = await deps.store.keepDraftHandover(
-    uid,
-    outboxId,
-    entry.draftId,
-    {
-      idempotencyKey,
-      messageDate,
-      messageIdHeader: prepared.messageId,
-      startedAt: reuse ? (entry.uncertainSince ?? now) : now,
-    },
-  );
-  if (!kept) return "stale";
-  entry = {
-    ...entry,
-    messageDate,
-    idempotencyKey,
-    messageIdHeader: prepared.messageId,
-  };
-  // Nothing went, so a later send of this draft may go as new.
-  const forgetHandover = () =>
-    deps.store.dropDraftHandover(uid, entry.draftId, idempotencyKey);
-  let result: { accepted: string[]; rejected: string[] };
+  let messageIdHeader: string;
   try {
-    result = await deps.smtp.send(prepared.envelope, prepared.outgoing);
-  } catch (error) {
-    if (error instanceof SmtpError && error.conflict) {
-      // The key is spent on other content; "Send again" goes as new, as the user is told.
-      await forgetHandover();
+    ({ messageIdHeader } = await deps.ses.send(
+      prepared.envelope,
+      prepared.outgoing,
+    ));
+  } catch (thrown) {
+    const error = sesErrorOf(thrown);
+    if (error.outcome === "unknown") {
+      // SES has no idempotency key and can't be asked what it took, so sending again could
+      // deliver it twice: the user is told it may have gone and decides.
       return fail(
-        "resend",
+        "ses",
         "uncertain",
-        "Resend already took a different version of this message; an earlier attempt may have gone through",
+        `Amazon SES may or may not have taken it: ${error.message}`,
       );
     }
-    if (error instanceof SmtpError && error.authFailed) {
-      await forgetHandover();
+    if (error.setup) {
       return block(
-        "resend",
-        "resend",
-        `Resend refused the server's credentials: ${messageOf(error)}`,
+        "ses",
+        "ses",
+        `Amazon SES won't send for the server: ${error.message}`,
       );
     }
-    const unknown = !(
-      error instanceof SmtpError && error.outcome === "refused"
-    );
-    if (!unknown) await forgetHandover();
     const reason = retryReason(error);
     if (reason === null) {
-      return fail(
-        "resend",
-        "rejected",
-        refusedText("resend", messageOf(error)),
-      );
+      return fail("ses", "rejected", refusedText("ses", error.message));
     } else {
-      return retry(
-        "resend",
-        reason,
-        messageOf(error),
-        unknown ? { unknownSince: now } : {},
-      );
+      return retry("ses", reason, error.message);
     }
   }
-  if (result.accepted.length === 0) {
-    await forgetHandover();
-    return fail(
-      "resend",
-      "rejected",
-      "The mail server refused every recipient. Edit it to check the addresses, then send again.",
-    );
-  }
   const copy: SentCopy = {
-    raw: prepared.sentCopy,
+    raw: prepared.sentCopy(messageIdHeader),
     draftId: entry.draftId,
     threadId: draft.message.threadId,
-    messageIdHeader: prepared.messageId,
+    messageIdHeader,
     savedAt: now,
   };
   if (!(await deps.store.saveSentCopy(uid, outboxId, copy))) {
@@ -1313,13 +993,13 @@ async function attempt(
     return "sent";
   }
   await deps.store.markSent(uid, outboxId, {
-    via: "resend",
-    sentAt: messageDate,
+    via: "ses",
+    sentAt: now,
     messageId: null,
     threadId: draft.message.threadId,
-    messageIdHeader: prepared.messageId,
+    messageIdHeader,
     filed: false,
-    rejected: result.rejected,
+    rejected: [],
   });
   try {
     await fileSentCopy(deps, gmail, uid, outboxId);
@@ -1369,13 +1049,7 @@ async function draftGone(
       return retryOrFail("gmail", error);
     }
   }
-  return fail(
-    entry.via,
-    "draft-missing",
-    entry.uncertainSince === null
-      ? "The draft no longer exists"
-      : "The draft no longer exists; an earlier attempt may have gone through",
-  );
+  return fail(entry.via, "draft-missing", "The draft no longer exists");
 }
 
 async function sentMessage(
@@ -1398,7 +1072,7 @@ async function sentMessage(
 }
 
 /**
- * File the kept copy of a message sent through Resend: insert it into its thread with `SENT` (unless
+ * File the kept copy of a message sent through Amazon SES: insert it into its thread with `SENT` (unless
  * an earlier run already did), delete the draft, mark the entry filed (if the doc is still there)
  * and forget the copy. `missing` when no copy is kept, `busy` while another run files it. Errors
  * propagate; the copy stays until filing succeeds.
@@ -1418,7 +1092,6 @@ async function fileSentCopy(
   await deleteDraftQuietly(gmail, copy.draftId);
   await deps.store.markFiled(uid, outboxId, filed.id, filed.threadId);
   await deps.store.deleteSentCopy(uid, outboxId);
-  await deps.store.dropDraftHandover(uid, copy.draftId);
   return "filed";
 }
 
@@ -1596,21 +1269,17 @@ async function unblockAll(
 }
 
 /**
- * Resume sends blocked on Resend once it works again: when any are blocked, check that the server
- * can log in to Resend's SMTP (only then), and if so turn them back into `waiting`. Returns how many
- * were resumed.
+ * Resume sends blocked on Amazon SES once the server has an AWS role: turn every such send back
+ * into `waiting`, so it goes again. SES offers no way to check its setup without sending (short of
+ * granting the server more than `ses:SendEmail`), so a send that still can't go simply blocks
+ * again and waits for the next run. Returns how many were resumed.
  */
-export async function resumeResendSends(deps: SendDeps): Promise<number> {
-  const blocked = await deps.store.blockedSends("resend");
-  if (blocked.length === 0 || deps.smtp === undefined) return 0;
-  try {
-    await deps.smtp.verify();
-  } catch (error) {
-    deps.log.warn("Resend still unusable", {
-      blocked: blocked.length,
-      message: redact(messageOf(error)),
-    });
-    return 0;
-  }
-  return unblockAll(deps, "resend", blocked, undefined);
+export async function resumeSesSends(deps: SendDeps): Promise<number> {
+  if (deps.ses === undefined) return 0;
+  return unblockAll(
+    deps,
+    "ses",
+    await deps.store.blockedSends("ses"),
+    undefined,
+  );
 }

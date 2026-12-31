@@ -76,12 +76,6 @@
       "indexes": []
     },
     {
-      "collectionGroup": "resendHandovers",
-      "fieldPath": "expiresAt",
-      "ttl": true,
-      "indexes": []
-    },
-    {
       "collectionGroup": "deletedAccounts",
       "fieldPath": "expiresAt",
       "ttl": true,

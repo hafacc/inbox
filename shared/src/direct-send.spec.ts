@@ -21,7 +21,7 @@ type Fixtures = {
   sendTimeoutMs: number;
   clientFields: string[];
   decision: { name: string; input: DirectSendInput; expect: string }[];
-  resendDomain: string;
+  sesDomain: string;
   sendAs: SendAsAddress[];
   route: { name: string; from: string; expect: "send" | "server" }[];
   sender: { name: string; headers: HeaderLine[]; expect: string | null }[];
@@ -56,7 +56,7 @@ describe("isGmailRoute (must match Android)", () => {
   for (const fixture of fixtures.route) {
     test(fixture.name, () => {
       expect(
-        isGmailRoute(fixture.from, fixtures.sendAs, fixtures.resendDomain),
+        isGmailRoute(fixture.from, fixtures.sendAs, fixtures.sesDomain),
       ).toBe(fixture.expect === "send");
     });
   }
