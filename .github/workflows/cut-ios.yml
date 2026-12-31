@@ -1,0 +1,98 @@
+# Cut an iPhone release: bump the version on main and tag it. Xcode Cloud's release workflow starts
+# on tags beginning `ios-v`, archives the tag and sends the build to TestFlight; this checks that it
+# started.
+name: cut ios
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump type
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: read
+
+jobs:
+  # Started from another branch, this fails and nothing else runs: the push below
+  # could fast-forward main onto that branch.
+  main-only:
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Start this from main, not ${GITHUB_REF_NAME}."
+          exit 1
+
+  # Xcode Cloud's `tests` result on this commit, plus the lint
+  test:
+    needs: main-only
+    uses: ./.github/workflows/apple-tests.yml
+    permissions:
+      contents: read
+      checks: read # apple-tests.yml reads xcode cloud's result
+
+  cut:
+    needs: test
+    runs-on: ubuntu-latest
+    # one cut at a time; another waits its turn
+    concurrency:
+      group: cut-ios
+    permissions:
+      contents: write # push the bump + tag
+      checks: read # see that Xcode Cloud started
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }} # the commit tested; a moved main rejects the push below
+      - name: Bump
+        id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          config=apple/Config/Versions.xcconfig
+          key="MARKETING_VERSION[sdk=iphone*]"
+          current=$(grep -F "$key = " "$config" | sed 's/.* = //')
+          IFS=. read -r major minor patch <<< "$current"
+          case "$BUMP" in
+            major) version="$((major + 1)).0.0" ;;
+            minor) version="$major.$((minor + 1)).0" ;;
+            patch) version="$major.$minor.$((${patch:-0} + 1))" ;;
+          esac
+          sed -i "s/^MARKETING_VERSION\\[sdk=iphone\\*\\] = .*/$key = $version/" "$config"
+          grep -Fx "$key = $version" "$config"
+          echo "tag=ios-v$version" >> "$GITHUB_OUTPUT"
+      - name: Tag
+        env:
+          TAG: ${{ steps.bump.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -am "$TAG"
+          # branch first, tag second (never --follow-tags): a moved main is rejected before the tag exists
+          git push origin HEAD:main
+          git tag -a "$TAG" -m "$TAG"
+          # Xcode Cloud watches the repository itself, so a tag pushed with this token starts its build
+          git push origin "$TAG"
+      - name: Check that Xcode Cloud started
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.bump.outputs.tag }}
+        # Xcode Cloud puts a check on a tag's commit when it starts on it; a tag it never saw gets none
+        # but that of its `tests` workflow, which main's push starts on the same commit
+        run: |
+          for _ in $(seq 120); do
+            started=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG/check-runs" \
+              --jq '[.check_runs[] | select(.app.name == "Xcode Cloud" and (.name | ascii_downcase | contains("| tests |") | not))] | length')
+            if [ "$started" -gt 0 ]; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Xcode Cloud did not start on $TAG. Check that its release workflow starts on tags beginning ios-v, then start it by hand in App Store Connect, from the tag."
+          exit 1

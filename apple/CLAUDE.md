@@ -67,5 +67,12 @@
   a result. `.github/workflows/apple-tests.yml`'s `xcode-cloud` job waits for its check on the
   exact commit and fails if it fails, never starts within 30 minutes or doesn't finish within 90;
   its `lint` job runs `make lint`'s command on Linux.
+- Release: run the `cut ios` GitHub workflow (`cut-ios.yml`) from main with a patch, minor or major
+  bump. It waits for `apple-tests.yml` on main's tip, rewrites the line in `Config/Versions.xcconfig`,
+  commits `ios-v<version>` to main, pushes the tag `ios-v<version>` and fails if Xcode Cloud hasn't
+  started on it within 30 minutes. Xcode Cloud's `release` workflow starts on tags beginning `ios-v`:
+  one Archive action, platform iOS, scheme `Inbox`, Release, with a TestFlight Internal Testing
+  post-action. Xcode Cloud supplies the build number, so `CURRENT_PROJECT_VERSION` stays `1`. App
+  Store submission is done from App Store Connect.
 - Check a change on the iPhone 18 Pro simulator with `-demoScreen <name>` and a screenshot
   (`xcrun simctl io booted screenshot`).
