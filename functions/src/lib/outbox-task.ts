@@ -17,11 +17,14 @@ export type OutboxStatus =
 export type BlockReason =
   /** Google access was revoked or no refresh token is stored; the next sign-in resumes it */
   | "sign-in"
-  /** Resend isn't set up on the server or refused its credentials; a scheduled check resumes it */
-  | "resend";
+  /**
+   * Amazon SES isn't set up on the server, refused its credentials, or won't send for the account
+   * yet (paused, still in the sandbox); a scheduled check resumes it
+   */
+  | "ses";
 
 /** How a message left. */
-export type SendRoute = "gmail" | "resend";
+export type SendRoute = "gmail" | "ses";
 
 /** Why a send failed for good, as `outbox.error.code`. */
 export type SendFailure =
@@ -51,9 +54,9 @@ export interface OutboxEntry {
   via: SendRoute | null;
   /** when it went, epoch milliseconds */
   sentAt: number | null;
-  /** `Message-ID` header of mail sent through Resend */
+  /** `Message-ID` header of the sent message, when known */
   messageIdHeader: string | null;
-  /** whether the Resend copy is filed in Sent and the draft deleted */
+  /** whether the SES copy is filed in Sent and the draft deleted */
   filed: boolean;
   /** attempts that ended without sending */
   attempts: number;
@@ -63,14 +66,8 @@ export interface OutboxEntry {
   nextAttemptAt: number | null;
   /** when the current attempt began handing the message over, until its outcome is known */
   inFlightAt: number | null;
-  /** start of the earliest Resend handover whose outcome is unknown */
-  uncertainSince: number | null;
   /** Gmail message id of the draft as it was handed to `drafts.send` */
   draftMessageId: string | null;
-  /** `Date` (epoch milliseconds) of the message being handed to Resend, kept with its key */
-  messageDate: number | null;
-  /** `Resend-Idempotency-Key` of the message being handed to Resend */
-  idempotencyKey: string | null;
   /** what a `blocked` entry waits for */
   blockedOn: BlockReason | null;
   /** `error.code` of a `failed` entry */
@@ -134,7 +131,6 @@ export function outboxFromDoc(
     filed,
     attempts,
     draftMessageId,
-    idempotencyKey,
     blockedOn,
     error,
     deviceClaim,
@@ -159,7 +155,7 @@ export function outboxFromDoc(
     from,
     sendAt,
     claimedAt: millisOf(data.claimedAt) ?? null,
-    via: via === "gmail" || via === "resend" ? via : null,
+    via: via === "gmail" || via === "ses" ? via : null,
     sentAt: millisOf(data.sentAt) ?? null,
     messageIdHeader:
       typeof messageIdHeader === "string" ? messageIdHeader : null,
@@ -169,12 +165,9 @@ export function outboxFromDoc(
     firstAttemptAt: millisOf(data.firstAttemptAt) ?? null,
     nextAttemptAt: millisOf(data.nextAttemptAt) ?? null,
     inFlightAt: millisOf(data.inFlightAt) ?? null,
-    uncertainSince: millisOf(data.uncertainSince) ?? null,
     draftMessageId: typeof draftMessageId === "string" ? draftMessageId : null,
-    messageDate: millisOf(data.messageDate) ?? null,
-    idempotencyKey: typeof idempotencyKey === "string" ? idempotencyKey : null,
     blockedOn:
-      blockedOn === "sign-in" || blockedOn === "resend" ? blockedOn : null,
+      blockedOn === "sign-in" || blockedOn === "ses" ? blockedOn : null,
     errorCode: typeof errorCode === "string" ? errorCode : null,
     deviceClaim: typeof deviceClaim === "string" ? deviceClaim : null,
   };

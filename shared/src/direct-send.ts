@@ -47,16 +47,16 @@ export type SendAsAddress = {
 };
 
 /**
- * Whether `from` sends through Gmail, by the server's own check: not on `resendDomain`, and the
+ * Whether `from` sends through Gmail, by the server's own check: not on `sesDomain`, and the
  * Gmail address or a send-as alias Gmail has verified.
  */
 export function isGmailRoute(
   from: string,
   sendAs: readonly SendAsAddress[],
-  resendDomain: string,
+  sesDomain: string,
 ): boolean {
   const address = addressKey(from);
-  if (address.split("@")[1] === resendDomain) return false;
+  if (address.split("@")[1] === sesDomain) return false;
   return sendAs.some(
     (alias) =>
       alias.sendAsEmail.toLowerCase() === address &&

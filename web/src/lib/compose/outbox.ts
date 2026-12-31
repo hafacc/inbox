@@ -15,7 +15,7 @@ export type OutboxStatus =
   | "failed";
 
 /** What a blocked send waits for. */
-export type BlockedOn = "sign-in" | "resend";
+export type BlockedOn = "sign-in" | "ses";
 
 /** Why a send failed for good, as the server records it. */
 export type OutboxErrorCode =
@@ -48,8 +48,8 @@ export type OutboxDoc = {
   /** when it went, once sent */
   sentAt: number | null;
   /** how it went out, once known */
-  via: "gmail" | "resend" | null;
-  /** false until a Resend copy is filed in Sent */
+  via: "gmail" | "ses" | null;
+  /** false until an SES copy is filed in Sent */
   filed: boolean | null;
   /** addresses the mail server refused */
   rejected: string[];
@@ -119,7 +119,7 @@ export function outboxFromData(
     chosenAt: millis(data.chosenAt),
     sentAt: millis(data.sentAt),
     threadId: typeof data.threadId === "string" ? data.threadId : null,
-    via: data.via === "gmail" || data.via === "resend" ? data.via : null,
+    via: data.via === "gmail" || data.via === "ses" ? data.via : null,
     filed: typeof data.filed === "boolean" ? data.filed : null,
     rejected: Array.isArray(data.rejected)
       ? data.rejected.filter(
@@ -130,7 +130,7 @@ export function outboxFromData(
     nextAttemptAt: millis(data.nextAttemptAt),
     lastError: codeAndMessage(data.lastError, "server"),
     blockedOn:
-      data.blockedOn === "sign-in" || data.blockedOn === "resend"
+      data.blockedOn === "sign-in" || data.blockedOn === "ses"
         ? data.blockedOn
         : null,
   };
@@ -196,7 +196,7 @@ const RETRY_TEXT: Record<RetryReasonCode, string> = {
 
 const BLOCKED_TEXT: Record<BlockedOn, string> = {
   "sign-in": "Waiting for you to sign in again",
-  resend: "Sending from @hafa.cc isn't set up yet",
+  ses: "Sending from @hafa.cc isn't set up yet",
 };
 
 /** The line for a blocked send (it goes by itself once fixed); null when the doc isn't blocked. */
@@ -274,7 +274,7 @@ export function outboxDocs(
     );
 }
 
-/** Whether a doc is done with and can be deleted: sent, and (through Resend) filed in Sent. */
+/** Whether a doc is done with and can be deleted: sent, and (through Amazon SES) filed in Sent. */
 export function isFinished(doc: OutboxDoc): boolean {
   return doc.status === "sent" && doc.filed !== false;
 }

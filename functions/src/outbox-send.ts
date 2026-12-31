@@ -1,19 +1,15 @@
 import { logger } from "firebase-functions/v2";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
-import {
-  GOOGLE_CLIENT_SECRET,
-  isStaleEvent,
-  RESEND_API_KEY,
-} from "./config.js";
+import { GOOGLE_CLIENT_SECRET, isStaleEvent } from "./config.js";
 import {
   handleOutboxWrite,
   handleSendTask,
   type OutboxState,
-  resumeResendSends,
+  resumeSesSends,
 } from "./lib/outbox.js";
 import { outboxFromDoc, parseSendTask } from "./lib/outbox-task.js";
-import { liveSendDeps, resendSmtp } from "./outbox-deps.js";
+import { liveSendDeps, liveSes } from "./outbox-deps.js";
 
 /**
  * Times Cloud Tasks re-runs a task whose handler threw (a crash, a Firestore error, a failed Sent
@@ -66,12 +62,12 @@ export const outboxChanged = onDocumentWritten(
 
 /**
  * Fires at an entry's `sendAt`, and again for each retry: if it still says to, sends the Gmail
- * draft through Gmail or, for `@hafa.cc`, through Resend and files the copy in Sent. A send more
+ * draft through Gmail or, for `@hafa.cc`, through Amazon SES and files the copy in Sent. A send more
  * than 29 days out arrives in legs; each earlier leg only queues the next.
  */
 export const outboxSend = onTaskDispatched(
   {
-    secrets: [GOOGLE_CLIENT_SECRET, RESEND_API_KEY],
+    secrets: [GOOGLE_CLIENT_SECRET],
     retryConfig: {
       maxAttempts: TASK_MAX_ATTEMPTS,
       minBackoffSeconds: 60,
@@ -79,7 +75,7 @@ export const outboxSend = onTaskDispatched(
     },
     rateLimits: { maxConcurrentDispatches: 10 },
     timeoutSeconds: 120,
-    // A Resend send holds a draft of up to Gmail's size limit several times over.
+    // An SES send holds a draft of up to Gmail's size limit several times over.
     memory: "1GiB",
   },
   async (request) => {
@@ -88,18 +84,18 @@ export const outboxSend = onTaskDispatched(
       logger.warn("malformed send task");
       return;
     }
-    const result = await handleSendTask(liveSendDeps(resendSmtp()), task);
+    const result = await handleSendTask(liveSendDeps(liveSes()), task);
     logger.info("outbox send", { result, outboxId: task.outboxId });
   },
 );
 
 /**
- * Resumes sends blocked on Resend once it works again; run every 30 minutes by `everyHalfHour`,
- * which declares the `RESEND_API_KEY` secret. It costs one empty query while none are blocked; when
- * some are, it logs in to Resend's SMTP once and, if that works, turns them back into `waiting`.
- * Setting or fixing `RESEND_API_KEY` needs a redeploy, after which the next run picks them up.
+ * Resumes sends blocked on Amazon SES; run every 30 minutes by `everyHalfHour`. It does nothing
+ * while `SES_ROLE_ARN` is empty, and otherwise turns every send blocked on SES back into
+ * `waiting`; one that still can't go blocks again. Setting the role needs a redeploy; a fix on the
+ * AWS side (the role's trust or policy, the account) is picked up by the next run.
  */
-export async function resumeResend(): Promise<void> {
-  const resumed = await resumeResendSends(liveSendDeps(resendSmtp()));
-  if (resumed > 0) logger.info("Resend sends resumed", { resumed });
+export async function resumeSes(): Promise<void> {
+  const resumed = await resumeSesSends(liveSendDeps(liveSes()));
+  if (resumed > 0) logger.info("SES sends resumed", { resumed });
 }

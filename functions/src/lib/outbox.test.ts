@@ -14,30 +14,23 @@ import {
   type Claim,
   COPY_KEEP_WITHOUT_ACCESS_MS,
   carriedAttempt,
-  type DraftHandover,
   decideClaim,
   FILING_LEASE_MS,
   handleOutboxWrite,
   handleSendTask,
-  IDEMPOTENCY_HEADER,
-  idempotencyKeyFor,
   type OutboxStore,
   type OverdueSend,
-  RESEND_KEY_WINDOW_MS,
   RETRY_DELAYS_MINUTES,
-  type ResendRecord,
   type RetryRecord,
   requeueOverdueSends,
   resumeBlocked,
   resumeFiling,
-  resumeResendSends,
+  resumeSesSends,
   retryDelayMs,
   type SendDeps,
   type SentCopy,
   type SentRecord,
-  SmtpError,
   SWEEP_MARGIN_MS,
-  smtpErrorOf,
 } from "./outbox.js";
 import {
   type BlockReason,
@@ -49,6 +42,7 @@ import {
   sendTaskId,
 } from "./outbox-task.js";
 import { splitMessage } from "./raw-message.js";
+import { type SendEnvelope, sesErrorOf } from "./ses.js";
 import { MAX_TASK_DELAY_MS } from "./task-legs.js";
 
 const UID = "google:1";
@@ -71,7 +65,6 @@ class MemoryOutbox implements OutboxStore {
     string,
     SentCopy & { filingAt?: number; nextAttemptAt?: number }
   >();
-  handovers = new Map<string, DraftHandover>();
   accounts = new Set([UID]);
 
   async entry(_uid: string, outboxId: string) {
@@ -110,9 +103,6 @@ class MemoryOutbox implements OutboxStore {
       attempts: record.attempts,
       nextAttemptAt: record.nextAttemptAt,
       lastError: { code: record.reason, message: record.message },
-      uncertainSince: record.uncertainSince,
-      messageDate: record.messageDate,
-      idempotencyKey: record.idempotencyKey,
       claimedAt: null,
       inFlightAt: null,
     });
@@ -126,9 +116,6 @@ class MemoryOutbox implements OutboxStore {
       blockedOn: record.on,
       via: record.via,
       lastError: { code: record.on, message: record.message },
-      uncertainSince: record.uncertainSince,
-      messageDate: record.messageDate,
-      idempotencyKey: record.idempotencyKey,
       claimedAt: null,
       inFlightAt: null,
       nextAttemptAt: null,
@@ -162,8 +149,9 @@ class MemoryOutbox implements OutboxStore {
     if (
       stored?.status !== "waiting" ||
       stored.draftId !== draftId ||
-      stored.idempotencyKey !== null ||
-      stored.uncertainSince !== null
+      stored.via !== null ||
+      stored.draftMessageId !== null ||
+      stored.messageIdHeader !== null
     ) {
       return false;
     }
@@ -205,11 +193,9 @@ class MemoryOutbox implements OutboxStore {
     via: SendRoute | null,
     code: SendFailure,
     message: string,
-    resend?: ResendRecord,
   ) {
     const stored = this.entries.get(outboxId);
     if (stored === undefined) return;
-    if (resend !== undefined) Object.assign(stored, resend);
     stored.status = "failed";
     stored.via = via;
     stored.error = { code, message };
@@ -260,33 +246,6 @@ class MemoryOutbox implements OutboxStore {
   }
   async accountExists(uid: string) {
     return this.accounts.has(uid);
-  }
-  async draftHandover(_uid: string, draftId: string) {
-    const kept = this.handovers.get(draftId);
-    return kept === undefined ? undefined : { ...kept };
-  }
-  async keepDraftHandover(
-    _uid: string,
-    outboxId: string,
-    draftId: string,
-    handover: DraftHandover,
-  ) {
-    if (!this.entries.has(outboxId)) return false;
-    this.handovers.set(draftId, { ...handover });
-    return true;
-  }
-  async dropDraftHandover(
-    _uid: string,
-    draftId: string,
-    idempotencyKey?: string,
-  ) {
-    const kept = this.handovers.get(draftId);
-    if (
-      kept !== undefined &&
-      (idempotencyKey === undefined || kept.idempotencyKey === idempotencyKey)
-    ) {
-      this.handovers.delete(draftId);
-    }
   }
   async overdueSends(dueBefore: number): Promise<OverdueSend[]> {
     return [...this.entries].flatMap(([outboxId, entry]): OverdueSend[] => {
@@ -463,10 +422,9 @@ class FakeGmail implements GmailApi {
 
 let outbox: MemoryOutbox;
 let gmail: FakeGmail;
-let smtpSent: { envelope: { from: string; to: string[] }; message: string }[];
-let smtpError: Error | undefined;
-let verifyError: Error | undefined;
-let smtpTried: string[];
+let sesSent: { envelope: SendEnvelope; message: string }[];
+let sesError: Error | undefined;
+let sesTried: string[];
 let queued: { task: SendTask; id: string; at: Date }[];
 let removed: string[];
 let grant: boolean;
@@ -488,10 +446,7 @@ function waiting(from: string, extra: Partial<OutboxEntry> = {}): StoredEntry {
     firstAttemptAt: null,
     nextAttemptAt: null,
     inFlightAt: null,
-    uncertainSince: null,
     draftMessageId: null,
-    messageDate: null,
-    idempotencyKey: null,
     blockedOn: null,
     errorCode: null,
     deviceClaim: null,
@@ -516,10 +471,9 @@ beforeEach(() => {
   outbox.addresses.set("test", UID);
   outbox.addresses.set("team", "google:2");
   gmail = new FakeGmail();
-  smtpSent = [];
-  smtpError = undefined;
-  verifyError = undefined;
-  smtpTried = [];
+  sesSent = [];
+  sesError = undefined;
+  sesTried = [];
   queued = [];
   removed = [];
   grant = true;
@@ -527,15 +481,14 @@ beforeEach(() => {
   deps = {
     store: outbox,
     gmailFor: async () => (grant ? gmail : undefined),
-    smtp: {
-      async verify() {
-        if (verifyError !== undefined) throw verifyError;
-      },
+    ses: {
       async send(envelope, message) {
-        smtpTried.push(message.toString("utf8"));
-        if (smtpError !== undefined) throw smtpError;
-        smtpSent.push({ envelope, message: message.toString("utf8") });
-        return { accepted: envelope.to, rejected: [] };
+        sesTried.push(message.toString("utf8"));
+        if (sesError !== undefined) throw sesError;
+        sesSent.push({ envelope, message: message.toString("utf8") });
+        return {
+          messageIdHeader: `<ses-${sesSent.length}@us-east-2.amazonses.com>`,
+        };
       },
     },
     queue: {
@@ -546,7 +499,7 @@ beforeEach(() => {
         removed.push(id);
       },
     },
-    resendDomain: "hafa.cc",
+    sesDomain: "hafa.cc",
     now: () => clock,
     log: { info() {}, warn() {} },
   };
@@ -566,7 +519,7 @@ describe("handleSendTask through Gmail", () => {
       threadId: "t1",
       filed: true,
     });
-    expect(smtpSent).toEqual([]);
+    expect(sesSent).toEqual([]);
   });
 
   it("sends from a verified send-as alias", async () => {
@@ -789,7 +742,7 @@ describe("handleSendTask checks", () => {
     });
   });
 
-  it("refuses a Resend draft whose header has a bare line break", async () => {
+  it("refuses an @hafa.cc draft whose header has a bare line break", async () => {
     gmail.drafts.set("d1", {
       id: "d1",
       message: {
@@ -803,7 +756,7 @@ describe("handleSendTask checks", () => {
     outbox.entries.set("o1", waiting("test@hafa.cc"));
     expect(await handleSendTask(deps, task())).toBe("failed");
     expect(outbox.entries.get("o1")?.error?.code).toBe("rejected");
-    expect(smtpTried).toEqual([]);
+    expect(sesTried).toEqual([]);
   });
 
   function setDraft(lines: string[]) {
@@ -834,7 +787,7 @@ describe("handleSendTask checks", () => {
           "The draft's In-Reply-To line holds something other than message ids, so it can't be sent safely. Edit it, then send again.",
       });
       expect(gmail.sentDrafts).toEqual([]);
-      expect(smtpTried).toEqual([]);
+      expect(sesTried).toEqual([]);
     });
 
     it(`refuses a draft with two Bcc lines (from ${from})`, async () => {
@@ -850,7 +803,7 @@ describe("handleSendTask checks", () => {
         "The draft has more than one Bcc line, so it can't be sent safely. Edit it, then send again.",
       );
       expect(gmail.sentDrafts).toEqual([]);
-      expect(smtpTried).toEqual([]);
+      expect(sesTried).toEqual([]);
     });
 
     it(`refuses a draft with a control character in a header (from ${from})`, async () => {
@@ -861,7 +814,7 @@ describe("handleSendTask checks", () => {
         "The draft's X-Note line holds a hidden control character, so it can't be sent safely. Edit it, then send again.",
       );
       expect(gmail.sentDrafts).toEqual([]);
-      expect(smtpTried).toEqual([]);
+      expect(sesTried).toEqual([]);
     });
 
     it(`sends a reply with folded References and a tab (from ${from})`, async () => {
@@ -894,7 +847,7 @@ describe("handleSendTask checks", () => {
           "Your name can't contain an email address, since it would make the mail look like it came from that address. Change your name in Settings.",
       });
     }
-    expect(smtpTried).toEqual([]);
+    expect(sesTried).toEqual([]);
   });
 
   it("sends @hafa.cc mail whose From name only has an @ in it", async () => {
@@ -915,7 +868,7 @@ describe("handleSendTask checks", () => {
         "Mail from your @hafa.cc address can only use that address as its reply address.",
       );
     }
-    expect(smtpTried).toEqual([]);
+    expect(sesTried).toEqual([]);
   });
 
   it("sends @hafa.cc mail replying to its own address or one elsewhere", async () => {
@@ -955,7 +908,7 @@ describe("handleSendTask checks", () => {
       expect(await handleSendTask(deps, task())).toBe("failed");
       expect(outbox.entries.get("o1")?.error?.code).toBe("from-mismatch");
     }
-    expect(smtpTried).toEqual([]);
+    expect(sesTried).toEqual([]);
   });
 
   it("blocks while Google access is gone and goes once sign-in resumes it", async () => {
@@ -969,7 +922,7 @@ describe("handleSendTask checks", () => {
       lastError: { code: "sign-in" },
     });
     expect(queued).toEqual([]);
-    expect(await resumeBlocked(deps, "resend")).toBe(0);
+    expect(await resumeBlocked(deps, "ses")).toBe(0);
 
     grant = true;
     expect(await resumeBlocked(deps, "sign-in", UID)).toBe(1);
@@ -1115,12 +1068,11 @@ describe("handleSendTask checks", () => {
       "o1",
       waiting("ana@gmail.example.com", {
         status: "sending",
-        via: "resend",
+        via: "gmail",
         attempts: 3,
         claimedAt: NOW - CLAIM_LEASE_MS - 1,
         inFlightAt: NOW - CLAIM_LEASE_MS - 1,
-        messageDate: NOW - CLAIM_LEASE_MS - 1,
-        idempotencyKey: "k",
+        draftMessageId: "m-d1",
       }),
     );
     expect(await handleSendTask(deps, task())).toBe("failed");
@@ -1128,11 +1080,10 @@ describe("handleSendTask checks", () => {
       status: "failed",
       attempts: 4,
       error: { code: "unavailable" },
-      uncertainSince: NOW - CLAIM_LEASE_MS - 1,
-      idempotencyKey: "k",
+      draftMessageId: "m-d1",
     });
     expect(gmail.sentDrafts).toEqual([]);
-    expect(smtpTried).toEqual([]);
+    expect(sesTried).toEqual([]);
   });
 
   it("fails as draft-missing when a dead attempt's draft is gone but not in Sent", async () => {
@@ -1281,27 +1232,31 @@ function keptCopy(savedAt: number): SentCopy {
   };
 }
 
-describe("handleSendTask through Resend", () => {
+describe("handleSendTask through Amazon SES", () => {
   it("sends the raw message without Bcc, files the copy with SENT and deletes the draft", async () => {
     gmail.addDraft("d1", "test@hafa.cc");
     outbox.entries.set("o1", waiting("test@hafa.cc"));
     expect(await handleSendTask(deps, task())).toBe("sent");
 
-    expect(smtpSent).toHaveLength(1);
-    const [sent] = smtpSent;
+    expect(sesSent).toHaveLength(1);
+    const [sent] = sesSent;
     expect(sent!.envelope).toEqual({
       from: "test@hafa.cc",
-      to: ["bob@example.com", "secret@example.com"],
+      to: ["bob@example.com"],
+      cc: [],
+      bcc: ["secret@example.com"],
     });
     expect(sent!.message).not.toContain("Bcc:");
     expect(sent!.message).toContain("Date: Fri, 15 Jan 2027 08:00:00 +0000");
     expect(sent!.message).not.toContain("2026 00:00:00");
-    expect(sent!.message).toContain("Message-ID: <draft1@mail.gmail.com>");
+    // SES sets its own Message-ID; the copy in Sent carries that one, so replies thread.
+    expect(sent!.message).not.toContain("Message-ID:");
 
     expect(gmail.inserted).toHaveLength(1);
     const copy = Buffer.from(gmail.inserted[0]!.raw, "base64url").toString();
     expect(copy).toContain("Bcc: secret@example.com");
-    expect(copy).toContain("Message-ID: <draft1@mail.gmail.com>");
+    expect(copy).toContain("Message-ID: <ses-1@us-east-2.amazonses.com>");
+    expect(copy).not.toContain("draft1@mail.gmail.com");
     expect(gmail.inserted[0]).toMatchObject({
       threadId: "t1",
       labelIds: ["SENT"],
@@ -1310,10 +1265,10 @@ describe("handleSendTask through Resend", () => {
     expect(gmail.sentDrafts).toEqual([]);
     expect(outbox.entries.get("o1")).toMatchObject({
       status: "sent",
-      via: "resend",
+      via: "ses",
       filed: true,
       messageId: "copy1",
-      messageIdHeader: "<draft1@mail.gmail.com>",
+      messageIdHeader: "<ses-1@us-east-2.amazonses.com>",
     });
   });
 
@@ -1327,7 +1282,7 @@ describe("handleSendTask through Resend", () => {
     outbox.entries.set("o1", waiting("test@hafa.cc"));
     expect(await handleSendTask(deps, task())).toBe("sent");
 
-    const [sent] = smtpSent;
+    const [sent] = sesSent;
     expect(sent!.envelope.from).toBe("test@hafa.cc");
     expect(sent!.message).toContain("From: Ana <test@hafa.cc>\r\n");
     expect(sent!.message).not.toContain("gmail.example.com");
@@ -1344,7 +1299,7 @@ describe("handleSendTask through Resend", () => {
       expect(await handleSendTask(deps, task())).toBe("failed");
       expect(outbox.entries.get("o1")?.error?.code).toBe("from-mismatch");
     }
-    expect(smtpTried).toEqual([]);
+    expect(sesTried).toEqual([]);
   });
 
   it("keeps PGP/MIME intact: the same ciphertext goes out and into Sent", async () => {
@@ -1394,7 +1349,7 @@ describe("handleSendTask through Resend", () => {
     outbox.entries.set("o1", waiting("test@hafa.cc"));
     expect(await handleSendTask(deps, task())).toBe("sent");
 
-    const [sent] = smtpSent;
+    const [sent] = sesSent;
     const copy = Buffer.from(gmail.inserted[0]!.raw, "base64url").toString();
     for (const message of [sent!.message, copy]) {
       expect(message).toContain(`${contentType}\r\n\r\n${encryptedBody}`);
@@ -1439,11 +1394,16 @@ describe("handleSendTask through Resend", () => {
       "sent",
     );
 
-    expect(smtpSent.map((sent) => sent.envelope.to)).toEqual([
-      ["bob@example.com", "cy@example.org"],
-      ["secret@example.com"],
+    expect(sesSent.map((sent) => sent.envelope)).toEqual([
+      {
+        from: "test@hafa.cc",
+        to: ["bob@example.com"],
+        cc: ["cy@example.org"],
+        bcc: [],
+      },
+      { from: "test@hafa.cc", to: [], cc: [], bcc: ["secret@example.com"] },
     ]);
-    const [, copySent] = smtpSent;
+    const [, copySent] = sesSent;
     expect(copySent!.message).not.toContain("Bcc:");
     expect(copySent!.message).not.toMatch(/^(To|Cc):/m);
     const filed = gmail.inserted.map((entry) =>
@@ -1452,7 +1412,7 @@ describe("handleSendTask through Resend", () => {
     expect(filed).toHaveLength(2);
     expect(filed[1]).toContain("Bcc: secret@example.com");
     const messageIds = new Set(
-      smtpSent.map((sent) => /Message-ID: (.*)/.exec(sent.message)?.[1]),
+      filed.map((copy) => /Message-ID: (.*)/.exec(copy)?.[1]),
     );
     expect(messageIds.size).toBe(2);
     for (const outboxId of ["o1", "o1-bcc-1"]) {
@@ -1469,7 +1429,7 @@ describe("handleSendTask through Resend", () => {
     outbox.inactiveAddresses.add("test");
     expect(await handleSendTask(deps, task())).toBe("failed");
     expect(outbox.entries.get("o1")?.error?.code).toBe("not-owned");
-    expect(smtpSent).toEqual([]);
+    expect(sesSent).toEqual([]);
   });
 
   it("refuses an @hafa.cc address another user holds", async () => {
@@ -1477,154 +1437,100 @@ describe("handleSendTask through Resend", () => {
     outbox.entries.set("o1", waiting("team@hafa.cc"));
     expect(await handleSendTask(deps, task())).toBe("failed");
     expect(outbox.entries.get("o1")?.error?.code).toBe("not-owned");
-    expect(smtpSent).toEqual([]);
+    expect(sesSent).toEqual([]);
   });
 
-  it("sends an idempotency key, retries a refusal with a new key and date, and fails a permanent one", async () => {
+  it("retries a refusal SES may lift and fails one it won't", async () => {
     gmail.addDraft("d1", "test@hafa.cc");
     outbox.entries.set("o1", waiting("test@hafa.cc"));
-    smtpError = new SmtpError("451 try later", false);
+    sesError = sesErrorOf({
+      name: "TooManyRequestsException",
+      message: "Maximum sending rate exceeded.",
+      $metadata: { httpStatusCode: 429 },
+    });
     expect(await handleSendTask(deps, task())).toBe("retrying");
     expect(outbox.entries.get("o1")).toMatchObject({
       status: "retrying",
-      via: "resend",
-      idempotencyKey: null,
-      messageDate: null,
-      uncertainSince: null,
+      via: "ses",
+      lastError: { code: "rate-limited" },
+      inFlightAt: null,
     });
-    smtpError = new SmtpError("550 mailbox unavailable", true);
+    sesError = sesErrorOf({
+      name: "MessageRejected",
+      message: "Illegal address",
+      $metadata: { httpStatusCode: 400 },
+    });
     clock = queued[0]!.at.getTime();
     expect(await handleSendTask(deps, queued[0]!.task)).toBe("failed");
     expect(outbox.entries.get("o1")?.error).toEqual({
       code: "rejected",
       message:
-        "The mail server refused it (550 mailbox unavailable). Edit it to check the addresses, then send again.",
+        "The mail server refused it (Illegal address). Edit it to check the addresses, then send again.",
     });
   });
 
-  it("treats Resend's daily limit as passing", async () => {
+  it("treats SES's daily quota as passing", async () => {
     gmail.addDraft("d1", "test@hafa.cc");
     outbox.entries.set("o1", waiting("test@hafa.cc"));
-    smtpError = smtpErrorOf({
-      message:
-        "Message failed: 550 daily_quota_exceeded: You have reached your daily email sending quota",
-      responseCode: 550,
-      command: "DATA",
+    sesError = sesErrorOf({
+      name: "Throttling",
+      message: "Daily message quota exceeded.",
+      $metadata: { httpStatusCode: 400 },
     });
     expect(await handleSendTask(deps, task())).toBe("retrying");
     expect(outbox.entries.get("o1")?.lastError?.code).toBe("rate-limited");
   });
 
-  it("resends the identical message under the same key after an unknown outcome", async () => {
+  it("retries when SES couldn't be reached at all", async () => {
     gmail.addDraft("d1", "test@hafa.cc");
     outbox.entries.set("o1", waiting("test@hafa.cc"));
-    smtpError = smtpErrorOf({
-      message: "Connection closed",
-      code: "ECONNECTION",
-      command: "DATA",
+    sesError = sesErrorOf({
+      message: "getaddrinfo ENOTFOUND",
+      code: "ENOTFOUND",
     });
     expect(await handleSendTask(deps, task())).toBe("retrying");
-    const after = outbox.entries.get("o1")!;
-    expect(after.uncertainSince).toBe(NOW);
-    expect(after.idempotencyKey).toBe(`${idempotencyKeyFor(UID, "o1", NOW)}`);
-    expect(after.messageDate).toBe(NOW);
-
-    smtpError = undefined;
-    clock = queued[0]!.at.getTime();
-    expect(await handleSendTask(deps, queued[0]!.task)).toBe("sent");
-    const [sent] = smtpSent;
-    expect(sent!.message).toContain(
-      `${IDEMPOTENCY_HEADER}: ${idempotencyKeyFor(UID, "o1", NOW)}`,
-    );
-    expect(sent!.message).toContain("Date: Fri, 15 Jan 2027 08:00:00 +0000");
-    const copy = Buffer.from(gmail.inserted[0]!.raw, "base64url").toString();
-    expect(copy).not.toContain(IDEMPOTENCY_HEADER);
-    expect(copy).toContain("Date: Fri, 15 Jan 2027 08:00:00 +0000");
+    expect(outbox.entries.get("o1")?.lastError?.code).toBe("network");
   });
 
-  it("reuses the draft's key when its doc was deleted mid-retry and made again", async () => {
-    gmail.addDraft("d1", "test@hafa.cc");
-    outbox.entries.set("o1", waiting("test@hafa.cc"));
-    smtpError = smtpErrorOf({
-      message: "Connection closed",
-      code: "ECONNECTION",
-      command: "DATA",
-    });
-    expect(await handleSendTask(deps, task())).toBe("retrying");
-    outbox.entries.delete("o1");
-    outbox.entries.set("o2", waiting("test@hafa.cc"));
-    smtpError = undefined;
-    clock = NOW + 5 * 60_000;
-    expect(
-      await handleSendTask(deps, task({ outboxId: "o2", sendAt: SEND_AT })),
-    ).toBe("sent");
-    const key = `${IDEMPOTENCY_HEADER}: ${idempotencyKeyFor(UID, "o1", NOW)}`;
-    expect(smtpTried[0]).toContain(key);
-    expect(smtpSent[0]!.message).toBe(smtpTried[0]!);
-    expect(outbox.handovers.size).toBe(0);
-  });
-
-  it("sends a draft as new once Resend refused it outright", async () => {
-    gmail.addDraft("d1", "test@hafa.cc");
-    outbox.entries.set("o1", waiting("test@hafa.cc"));
-    smtpError = smtpErrorOf({
-      message: "Try later",
-      responseCode: 451,
-      command: "DATA",
-    });
-    expect(await handleSendTask(deps, task())).toBe("retrying");
-    expect(outbox.handovers.size).toBe(0);
-    outbox.entries.delete("o1");
-    outbox.entries.set("o2", waiting("test@hafa.cc"));
-    smtpError = undefined;
-    clock = NOW + 60_000;
-    await handleSendTask(deps, task({ outboxId: "o2" }));
-    expect(smtpSent[0]!.message).toContain(
-      `${IDEMPOTENCY_HEADER}: ${idempotencyKeyFor(UID, "o2", clock)}`,
-    );
-  });
-
-  it("logs codes, never addresses or the server's text", async () => {
-    const lines: unknown[] = [];
-    deps.log = {
-      info: (...args) => lines.push(args),
-      warn: (...args) => lines.push(args),
-    };
-    gmail.addDraft("d1", "test@hafa.cc");
-    outbox.entries.set("o1", waiting("staff@hafa.cc"));
-    await handleSendTask(deps, task());
-    outbox.entries.set("o2", waiting("test@hafa.cc"));
-    smtpError = smtpErrorOf({
-      message: "550 bob@example.com mailbox unavailable",
-      responseCode: 550,
-    });
-    await handleSendTask(deps, task({ outboxId: "o2" }));
-    expect(JSON.stringify(lines)).not.toMatch(/@|mailbox unavailable/);
-  });
-
-  it("keeps the key through the retries and a manual send again while the outcome is unknown", async () => {
-    gmail.addDraft("d1", "test@hafa.cc");
-    outbox.entries.set("o1", waiting("test@hafa.cc"));
-    smtpError = smtpErrorOf({ message: "socket hang up", code: "ESOCKET" });
-    let result = await handleSendTask(deps, task());
-    while (result === "retrying") {
-      const next = queued.at(-1)!;
-      clock = next.at.getTime();
-      result = await handleSendTask(deps, next.task);
+  it("never hands a message over again once SES may have taken it", async () => {
+    for (const error of [
+      sesErrorOf({
+        name: "TimeoutError",
+        message: "socket hang up",
+        code: "ECONNRESET",
+      }),
+      sesErrorOf({
+        name: "InternalFailure",
+        message: "internal error",
+        $metadata: { httpStatusCode: 500 },
+      }),
+      new Error("anything else"),
+    ]) {
+      sesTried = [];
+      queued = [];
+      gmail.addDraft("d1", "test@hafa.cc");
+      outbox.entries.set("o1", waiting("test@hafa.cc"));
+      sesError = error;
+      expect(await handleSendTask(deps, task())).toBe("failed");
+      expect(outbox.entries.get("o1")).toMatchObject({
+        status: "failed",
+        via: "ses",
+        error: { code: "uncertain" },
+        inFlightAt: null,
+      });
+      expect(sesTried).toHaveLength(1);
+      expect(queued).toEqual([]);
     }
-    expect(result).toBe("failed");
-    const failed = outbox.entries.get("o1")!;
-    expect(failed.error?.code).toBe("unavailable");
-    expect(failed.error?.message).toContain("may have gone through");
-    expect(failed).toMatchObject({
-      uncertainSince: NOW,
-      idempotencyKey: idempotencyKeyFor(UID, "o1", NOW),
-      messageDate: NOW,
-    });
-    expect(smtpTried).toHaveLength(4);
-    expect(new Set(smtpTried).size).toBe(1);
+  });
 
-    smtpError = undefined;
+  it("sends again as new after an uncertain send when the user asks", async () => {
+    gmail.addDraft("d1", "test@hafa.cc");
+    outbox.entries.set("o1", waiting("test@hafa.cc"));
+    sesError = sesErrorOf({ message: "socket hang up", code: "ECONNRESET" });
+    expect(await handleSendTask(deps, task())).toBe("failed");
+    const failed = outbox.entries.get("o1")!;
+
+    sesError = undefined;
     clock += 60 * 60_000;
     const again = waiting("test@hafa.cc", { sendAt: clock + 10_000 });
     outbox.entries.set("o1", again);
@@ -1646,129 +1552,124 @@ describe("handleSendTask through Resend", () => {
     );
     clock = queued[0]!.at.getTime();
     expect(await handleSendTask(deps, queued[0]!.task)).toBe("sent");
-    expect(new Set(smtpTried).size).toBe(1);
-    expect(smtpSent[0]!.message).toContain(
-      `${IDEMPOTENCY_HEADER}: ${idempotencyKeyFor(UID, "o1", NOW)}`,
-    );
+    expect(sesSent).toHaveLength(1);
   });
 
-  it("won't resend under an old key once its window has passed", async () => {
+  it("logs codes, never addresses or the server's text", async () => {
+    const lines: unknown[] = [];
+    deps.log = {
+      info: (...args) => lines.push(args),
+      warn: (...args) => lines.push(args),
+    };
     gmail.addDraft("d1", "test@hafa.cc");
-    outbox.entries.set(
-      "o1",
-      waiting("test@hafa.cc", {
-        via: "resend",
-        uncertainSince: NOW - RESEND_KEY_WINDOW_MS,
-        messageDate: NOW - RESEND_KEY_WINDOW_MS,
-        idempotencyKey: "inbox/old",
-      }),
-    );
-    expect(await handleSendTask(deps, task())).toBe("failed");
-    expect(outbox.entries.get("o1")?.error?.code).toBe("uncertain");
-    expect(smtpTried).toEqual([]);
-  });
-
-  it("fails as uncertain when Resend says the key was used for other content", async () => {
-    gmail.addDraft("d1", "test@hafa.cc");
-    outbox.entries.set("o1", waiting("test@hafa.cc"));
-    smtpError = smtpErrorOf({
-      message: "409 invalid_idempotent_request",
-      responseCode: 550,
+    outbox.entries.set("o1", waiting("staff@hafa.cc"));
+    await handleSendTask(deps, task());
+    outbox.entries.set("o2", waiting("test@hafa.cc"));
+    sesError = sesErrorOf({
+      name: "MessageRejected",
+      message: "bob@example.com mailbox unavailable",
+      $metadata: { httpStatusCode: 400 },
     });
-    expect(await handleSendTask(deps, task())).toBe("failed");
-    expect(outbox.entries.get("o1")?.error?.code).toBe("uncertain");
+    await handleSendTask(deps, task({ outboxId: "o2" }));
+    expect(JSON.stringify(lines)).not.toMatch(/@|mailbox unavailable/);
   });
 
-  it("blocks while Resend isn't set up, and the check resumes it once it works", async () => {
+  it("blocks while SES isn't set up, and the check resumes it once it is", async () => {
     gmail.addDraft("d1", "test@hafa.cc");
     outbox.entries.set("o1", waiting("test@hafa.cc"));
-    const smtp = deps.smtp;
-    deps.smtp = undefined;
+    const ses = deps.ses;
+    deps.ses = undefined;
     expect(await handleSendTask(deps, task())).toBe("blocked");
     expect(outbox.entries.get("o1")).toMatchObject({
       status: "blocked",
-      blockedOn: "resend",
+      blockedOn: "ses",
     });
     expect(queued).toEqual([]);
-    expect(await resumeResendSends(deps)).toBe(0);
-
-    deps.smtp = smtp;
-    verifyError = smtpErrorOf({ message: "Invalid login", code: "EAUTH" });
-    expect(await resumeResendSends(deps)).toBe(0);
+    expect(await resumeSesSends(deps)).toBe(0);
     expect(outbox.entries.get("o1")?.status).toBe("blocked");
 
-    verifyError = undefined;
-    expect(await resumeResendSends(deps)).toBe(1);
+    deps.ses = ses;
+    expect(await resumeSesSends(deps)).toBe(1);
     expect(outbox.entries.get("o1")?.status).toBe("waiting");
     expect(await handleSendTask(deps, task())).toBe("sent");
   });
 
-  it("blocks when Resend refuses the server's credentials", async () => {
-    gmail.addDraft("d1", "test@hafa.cc");
-    outbox.entries.set("o1", waiting("test@hafa.cc"));
-    smtpError = smtpErrorOf({
-      message: "Invalid login: 535 Authentication failed",
-      responseCode: 535,
-      command: "AUTH PLAIN",
-    });
-    expect(await handleSendTask(deps, task())).toBe("blocked");
-    expect(outbox.entries.get("o1")).toMatchObject({
-      status: "blocked",
-      blockedOn: "resend",
-      idempotencyKey: null,
-      messageDate: null,
-    });
+  it("blocks on what only the server's owner can fix", async () => {
+    for (const error of [
+      { name: "InvalidClientTokenId", $metadata: { httpStatusCode: 403 } },
+      { name: "SendingPausedException", $metadata: { httpStatusCode: 400 } },
+      {
+        name: "MailFromDomainNotVerifiedException",
+        $metadata: { httpStatusCode: 400 },
+      },
+      {
+        name: "MessageRejected",
+        message:
+          "Email address is not verified. The following identities failed the check in region US-EAST-1: bob@example.com",
+        $metadata: { httpStatusCode: 400 },
+      },
+    ]) {
+      gmail.addDraft("d1", "test@hafa.cc");
+      outbox.entries.set("o1", waiting("test@hafa.cc"));
+      sesError = sesErrorOf({ message: error.name, ...error });
+      expect(await handleSendTask(deps, task())).toBe("blocked");
+      expect(outbox.entries.get("o1")).toMatchObject({
+        status: "blocked",
+        blockedOn: "ses",
+        via: "ses",
+        inFlightAt: null,
+      });
+    }
   });
 
-  it("checks nothing while no send is blocked on Resend", async () => {
-    let verified = false;
-    deps.smtp = {
-      async verify() {
-        verified = true;
-      },
-      async send() {
-        throw new Error("unused");
-      },
-    };
-    expect(await resumeResendSends(deps)).toBe(0);
-    expect(verified).toBe(false);
-  });
-
-  it("resends a dead attempt's message under its key, within the window", async () => {
+  it("fails as uncertain when a dead run may have handed the message to SES", async () => {
     gmail.addDraft("d1", "test@hafa.cc");
     outbox.entries.set(
       "o1",
       waiting("test@hafa.cc", {
         status: "sending",
-        via: "resend",
+        via: "ses",
         claimedAt: NOW - CLAIM_LEASE_MS - 1,
         firstAttemptAt: NOW - CLAIM_LEASE_MS - 1,
         inFlightAt: NOW - CLAIM_LEASE_MS - 1,
-        messageDate: NOW - CLAIM_LEASE_MS - 1,
-        idempotencyKey: "inbox/k",
-        messageIdHeader: "<draft1@mail.gmail.com>",
-      }),
-    );
-    expect(await handleSendTask(deps, task())).toBe("sent");
-    expect(smtpSent[0]!.message).toContain(`${IDEMPOTENCY_HEADER}: inbox/k`);
-  });
-
-  it("never resends a dead attempt's message once the key window has passed", async () => {
-    gmail.addDraft("d1", "test@hafa.cc");
-    outbox.entries.set(
-      "o1",
-      waiting("test@hafa.cc", {
-        status: "sending",
-        via: "resend",
-        claimedAt: NOW - CLAIM_LEASE_MS - 1,
-        inFlightAt: NOW - RESEND_KEY_WINDOW_MS,
-        messageDate: NOW - RESEND_KEY_WINDOW_MS,
-        idempotencyKey: "inbox/k",
       }),
     );
     expect(await handleSendTask(deps, task())).toBe("failed");
     expect(outbox.entries.get("o1")?.error?.code).toBe("uncertain");
-    expect(smtpSent).toEqual([]);
+    expect(sesTried).toEqual([]);
+  });
+
+  it("fails as uncertain when a dead run was handing the message to a route no longer read", async () => {
+    gmail.addDraft("d1", "test@hafa.cc");
+    outbox.entries.set(
+      "o1",
+      waiting("test@hafa.cc", {
+        status: "sending",
+        via: null,
+        claimedAt: NOW - CLAIM_LEASE_MS - 1,
+        firstAttemptAt: NOW - CLAIM_LEASE_MS - 1,
+        inFlightAt: NOW - CLAIM_LEASE_MS - 1,
+      }),
+    );
+    expect(await handleSendTask(deps, task())).toBe("failed");
+    expect(outbox.entries.get("o1")?.error?.code).toBe("uncertain");
+    expect(sesTried).toEqual([]);
+  });
+
+  it("sends a dead run's message when it died before handing it over", async () => {
+    gmail.addDraft("d1", "test@hafa.cc");
+    outbox.entries.set(
+      "o1",
+      waiting("test@hafa.cc", {
+        status: "sending",
+        via: "ses",
+        attempts: 1,
+        claimedAt: NOW - CLAIM_LEASE_MS - 1,
+        firstAttemptAt: NOW - CLAIM_LEASE_MS - 1,
+      }),
+    );
+    expect(await handleSendTask(deps, task())).toBe("sent");
+    expect(sesSent).toHaveLength(1);
   });
 
   it("files the copy that went, not the draft, after filing failed, and deletes the draft at once", async () => {
@@ -1776,7 +1677,7 @@ describe("handleSendTask through Resend", () => {
     outbox.entries.set("o1", waiting("test@hafa.cc"));
     gmail.insertError = new GmailError(503, "backend error");
     await expect(handleSendTask(deps, task())).rejects.toThrow("backend error");
-    expect(smtpSent).toHaveLength(1);
+    expect(sesSent).toHaveLength(1);
     expect(gmail.drafts.has("d1")).toBe(false);
     expect(outbox.entries.get("o1")).toMatchObject({
       status: "sent",
@@ -1793,7 +1694,7 @@ describe("handleSendTask through Resend", () => {
     gmail.insertError = undefined;
     clock += FILING_LEASE_MS;
     expect(await handleSendTask(deps, task())).toBe("filed");
-    expect(smtpSent).toHaveLength(1);
+    expect(sesSent).toHaveLength(1);
     expect(gmail.inserted).toHaveLength(1);
     expect(gmail.inserted[0]!.raw).toBe(kept!.raw.toString("base64url"));
     expect(gmail.drafts.has("d1")).toBe(false);
@@ -1818,10 +1719,10 @@ describe("handleSendTask through Resend", () => {
 
     clock += FILING_LEASE_MS;
     expect(await handleSendTask(deps, task())).toBe("filed");
-    expect(smtpSent).toHaveLength(1);
+    expect(sesSent).toHaveLength(1);
     expect(gmail.inserted).toHaveLength(1);
     expect(gmail.searches.at(-1)).toBe(
-      "rfc822msgid:draft1@mail.gmail.com in:sent",
+      "rfc822msgid:ses-1@us-east-2.amazonses.com in:sent",
     );
     expect(outbox.entries.get("o1")).toMatchObject({
       filed: true,
@@ -1892,8 +1793,8 @@ describe("handleSendTask through Resend", () => {
   it("keeps no copy when the doc went while the message was out", async () => {
     gmail.addDraft("d1", "test@hafa.cc");
     outbox.entries.set("o1", waiting("test@hafa.cc"));
-    const send = deps.smtp!.send;
-    deps.smtp!.send = async (envelope, message) => {
+    const send = deps.ses!.send;
+    deps.ses!.send = async (envelope, message) => {
       outbox.entries.delete("o1");
       return send(envelope, message);
     };
@@ -1904,28 +1805,21 @@ describe("handleSendTask through Resend", () => {
 
   it("deletes the draft and marks the send filed once the sweep dropped the copy", async () => {
     gmail.addDraft("d1", "test@hafa.cc");
-    outbox.handovers.set("d1", {
-      idempotencyKey: "key1",
-      messageDate: NOW - 6000,
-      messageIdHeader: "<draft1@mail.gmail.com>",
-      startedAt: NOW - 6000,
-    });
     outbox.entries.set(
       "o1",
       waiting("test@hafa.cc", {
         status: "sent",
-        via: "resend",
+        via: "ses",
         sentAt: NOW - 5000,
-        messageIdHeader: "<draft1@mail.gmail.com>",
+        messageIdHeader: "<ses-1@us-east-2.amazonses.com>",
         filed: false,
       }),
     );
     expect(await handleSendTask(deps, task())).toBe("stale");
-    expect(smtpSent).toEqual([]);
+    expect(sesSent).toEqual([]);
     expect(gmail.inserted).toEqual([]);
     expect(gmail.drafts.has("d1")).toBe(false);
     expect(outbox.entries.get("o1")?.filed).toBe(true);
-    expect(outbox.handovers.size).toBe(0);
   });
 });
 
@@ -2141,45 +2035,29 @@ describe("decideClaim", () => {
 });
 
 describe("carriedAttempt", () => {
-  const unknown = waiting("test@hafa.cc", {
+  const unknown = waiting("ana@gmail.example.com", {
     status: "failed",
     errorCode: "unavailable",
-    via: "resend",
+    via: "gmail",
+    draftMessageId: "m-d1",
     messageIdHeader: "<m@x>",
-    uncertainSince: NOW,
-    messageDate: NOW,
-    idempotencyKey: "k",
   });
-  const fresh = waiting("test@hafa.cc");
+  const fresh = waiting("ana@gmail.example.com");
 
-  it("hands a failed send's unknown handover to its rewrite", () => {
+  it("hands a failed or blocked send's attempt record to its rewrite", () => {
     expect(carriedAttempt(unknown, fresh)).toEqual({
-      via: "resend",
-      draftMessageId: null,
+      via: "gmail",
+      draftMessageId: "m-d1",
       messageIdHeader: "<m@x>",
-      uncertainSince: NOW,
-      messageDate: NOW,
-      idempotencyKey: "k",
     });
     expect(
       carriedAttempt({ ...unknown, status: "blocked", errorCode: null }, fresh),
-    ).toMatchObject({ idempotencyKey: "k" });
-  });
-
-  it("drops the key after uncertain, or when nothing was unknown", () => {
-    expect(
-      carriedAttempt({ ...unknown, errorCode: "uncertain" }, fresh),
-    ).toMatchObject({ idempotencyKey: null, uncertainSince: null });
-    expect(
-      carriedAttempt({ ...unknown, uncertainSince: null }, fresh),
-    ).toMatchObject({ idempotencyKey: null, messageDate: null });
+    ).toMatchObject({ draftMessageId: "m-d1" });
   });
 
   it("hands nothing to another draft, a doc with its own record, or from a sent one", () => {
     expect(carriedAttempt(unknown, { ...fresh, draftId: "d2" })).toBeNull();
-    expect(
-      carriedAttempt(unknown, { ...fresh, idempotencyKey: "other" }),
-    ).toBeNull();
+    expect(carriedAttempt(unknown, { ...fresh, via: "ses" })).toBeNull();
     expect(carriedAttempt({ ...unknown, status: "sent" }, fresh)).toBeNull();
     expect(carriedAttempt(fresh, fresh)).toBeNull();
     expect(carriedAttempt(undefined, fresh)).toBeNull();

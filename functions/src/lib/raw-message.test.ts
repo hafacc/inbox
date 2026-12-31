@@ -7,9 +7,8 @@ import {
   fromAddress,
   headerProblem,
   headerValue,
-  newMessageId,
   ownAddressProblem,
-  prepareForSmtp,
+  prepareForSending,
   rfc5322Date,
   splitMessage,
 } from "./raw-message.js";
@@ -98,80 +97,81 @@ describe("addresses", () => {
   });
 });
 
-describe("prepareForSmtp", () => {
+describe("prepareForSending", () => {
   const sentAt = Date.UTC(2026, 10, 4, 13, 5, 0);
 
-  it("sets Date, adds a Message-ID and drops Bcc from what goes out", () => {
-    const prepared = prepareForSmtp(
-      Buffer.from(MESSAGE),
-      sentAt,
-      "<dev@hafa.cc>",
-    );
+  it("sets Date and drops Bcc and Message-ID from what goes out", () => {
+    const prepared = prepareForSending(Buffer.from(MESSAGE), sentAt);
     const outgoing = prepared.outgoing.toString();
     expect(
-      outgoing.startsWith(
-        "Date: Wed, 04 Nov 2026 13:05:00 +0000\r\nMessage-ID: <dev@hafa.cc>\r\nFrom: ",
-      ),
+      outgoing.startsWith("Date: Wed, 04 Nov 2026 13:05:00 +0000\r\nFrom: "),
     ).toBe(true);
     expect(outgoing).not.toContain("Bcc:");
+    expect(outgoing).not.toContain("Message-ID:");
     expect(outgoing).toContain(' "Lopez, Cat" <cat@example.com>\r\nCc:');
     expect(
       outgoing.endsWith(
         "Content-Type: text/plain; charset=UTF-8\r\n\r\nBody line\r\n\r\nSecond: not a header\r\n",
       ),
     ).toBe(true);
-    expect(prepared.sentCopy.toString()).toContain(
-      "Bcc: secret@example.com\r\n",
+    const copy = prepared.sentCopy("<id@us-east-2.amazonses.com>").toString();
+    expect(copy).toContain("Bcc: secret@example.com\r\n");
+    expect(
+      copy.startsWith(
+        "Date: Wed, 04 Nov 2026 13:05:00 +0000\r\nMessage-ID: <id@us-east-2.amazonses.com>\r\nFrom: ",
+      ),
+    ).toBe(true);
+  });
+
+  it("splits the envelope by header, each address once", () => {
+    const prepared = prepareForSending(
+      Buffer.from(
+        "From: test@hafa.cc\r\nTo: a@x.com, b@x.com\r\nCc: b@x.com, c@x.com\r\nBcc: a@x.com, d@x.com\r\n\r\nhi",
+      ),
+      sentAt,
     );
-    expect(prepared.messageId).toBe("<dev@hafa.cc>");
-    expect(prepared.envelope.from).toBe("test@hafa.cc");
-    expect(prepared.envelope.to).toContain("secret@example.com");
+    expect(prepared.envelope).toEqual({
+      from: "test@hafa.cc",
+      to: ["a@x.com", "b@x.com"],
+      cc: ["c@x.com"],
+      bcc: ["d@x.com"],
+    });
   });
 
   it("keeps X-Inbox-Unencrypted on the Sent copy only", () => {
-    const prepared = prepareForSmtp(
+    const prepared = prepareForSending(
       Buffer.from(`X-Inbox-Unencrypted: missing-keys\r\n${MESSAGE}`),
       sentAt,
-      "<dev@hafa.cc>",
     );
     expect(prepared.outgoing.toString()).not.toContain("X-Inbox-Unencrypted");
-    expect(prepared.sentCopy.toString()).toContain(
+    expect(prepared.sentCopy("<x@y>").toString()).toContain(
       "X-Inbox-Unencrypted: missing-keys\r\n",
     );
   });
 
-  it("keeps the draft's own Message-ID and replaces its Date", () => {
+  it("files the copy under the given Message-ID, not the draft's, and replaces its Date", () => {
     const withIds = `Message-ID: <draft@mail.gmail.com>\r\nDate: Thu, 1 Jan 2026 00:00:00 +0000\r\n${MESSAGE}`;
-    const prepared = prepareForSmtp(
-      Buffer.from(withIds),
-      sentAt,
-      "<dev@hafa.cc>",
-    );
+    const prepared = prepareForSending(Buffer.from(withIds), sentAt);
     const outgoing = prepared.outgoing.toString();
-    expect(prepared.messageId).toBe("<draft@mail.gmail.com>");
-    expect(outgoing.match(/^Message-ID:/gm)).toHaveLength(1);
+    expect(outgoing).not.toContain("Message-ID:");
     expect(outgoing.match(/^Date:/gm)).toHaveLength(1);
     expect(outgoing).not.toContain("2026 00:00:00");
+    const copy = prepared.sentCopy("<id@us-east-2.amazonses.com>").toString();
+    expect(copy.match(/^Message-ID:/gm)).toHaveLength(1);
+    expect(copy).toContain("Message-ID: <id@us-east-2.amazonses.com>\r\n");
   });
 
-  it("keeps line breaks out of the headers it writes", () => {
-    const prepared = prepareForSmtp(
-      Buffer.from(MESSAGE),
-      sentAt,
-      "<dev@hafa.cc>\r\nBcc: eve@example.com",
-      [["Resend-Idempotency-Key", "k\r\nBcc: mallory@example.com\n"]],
-    );
-    const outgoing = prepared.outgoing.toString();
-    expect(outgoing).not.toMatch(/^Bcc:/m);
-    expect(outgoing).toContain(
-      "Resend-Idempotency-Key: kBcc: mallory@example.com\r\n",
-    );
-    expect(prepared.messageId).toBe("<dev@hafa.cc>Bcc: eve@example.com");
+  it("keeps line breaks out of the Message-ID it writes", () => {
+    const copy = prepareForSending(Buffer.from(MESSAGE), sentAt)
+      .sentCopy("<id@x>\r\nBcc: eve@example.com")
+      .toString();
+    expect(copy).not.toMatch(/^Bcc: eve@example\.com/m);
+    expect(copy).toContain("Message-ID: <id@x>Bcc: eve@example.com\r\n");
   });
 
   it("refuses a message without a From", () => {
     expect(() =>
-      prepareForSmtp(Buffer.from("To: a@b.c\r\n\r\nhi"), sentAt, "<x@y>"),
+      prepareForSending(Buffer.from("To: a@b.c\r\n\r\nhi"), sentAt),
     ).toThrow();
   });
 });
@@ -185,12 +185,6 @@ describe("helpers", () => {
 
   it("formats dates in UTC with a numeric zone", () => {
     expect(rfc5322Date(0)).toBe("Thu, 01 Jan 1970 00:00:00 +0000");
-  });
-
-  it("makes unique message ids on the domain", () => {
-    const first = newMessageId("hafa.cc");
-    expect(first).toMatch(/^<[0-9a-f-]{36}@hafa\.cc>$/);
-    expect(newMessageId("hafa.cc")).not.toBe(first);
   });
 });
 

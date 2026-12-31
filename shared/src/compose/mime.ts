@@ -195,7 +195,7 @@ function multipart(
  *
  * Headers, in order: From, To, Cc, Bcc (each only when non-empty), Subject, In-Reply-To and
  * References (replies only), `extraHeaders`, MIME-Version, then the body's Content-Type. No `Date`
- * or `Message-ID`: Gmail adds both, and the server sets them for mail sent through Resend.
+ * or `Message-ID`: Gmail adds both, and the server sets them for mail sent through Amazon SES.
  *
  * Throws `InvalidAddressError` for an address that can't be written, and `InvalidHeaderError` when
  * any header value (In-Reply-To, References and `extraHeaders` included) holds a line break or

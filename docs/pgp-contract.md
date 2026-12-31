@@ -260,9 +260,11 @@ the message is newer than `seenAt`; turn its `keydata` into a key with `keyFromA
    `protectedHeaders`, but for `Bcc`: the outer one when there is one (a canceled split send's
    draft has its whole list there, over its first copy's `Bcc` inside). A planned send's Bcc list
    is in its copies (outer `Bcc`, or `protectedHeaders.bcc`).
-6. The server sends @hafa.cc mail through Resend byte for byte below the headers; the Sent copy is
-   the same ciphertext (it only sets `Date`/`Message-ID` and drops `Bcc` outside). Every planned
-   message lands in Sent, through Gmail (`drafts.send` always files what it sends) and Resend alike:
+6. The server hands @hafa.cc mail to Amazon SES as raw content, byte for byte below the headers
+   (outside, it sets `Date` and drops `Bcc` and the draft's `Message-ID`; SES adds only its DKIM
+   signature, its own `Message-ID` and `Date`). The Sent copy is the same ciphertext under the
+   `Message-ID` SES gave it. Every planned message lands in Sent, through Gmail (`drafts.send`
+   always files what it sends) and SES alike:
    the main message without Bcc, and each copy with its `Bcc`, which keeps the record of who was
    Bcc'd.
 

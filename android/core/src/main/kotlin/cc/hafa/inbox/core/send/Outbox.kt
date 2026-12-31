@@ -38,8 +38,8 @@ enum class SendRoute(
     /** through the Gmail API */
     GMAIL("gmail"),
 
-    /** through Resend, for @hafa.cc addresses */
-    RESEND("resend"),
+    /** through Amazon SES, for @hafa.cc addresses */
+    SES("ses"),
     ;
 
     companion object {
@@ -57,7 +57,7 @@ enum class BlockedOn(
     SIGN_IN("sign-in"),
 
     /** sending from @hafa.cc being set up */
-    RESEND("resend"),
+    SES("ses"),
     ;
 
     companion object {
@@ -90,7 +90,7 @@ data class OutboxDoc(
     val sentAt: Long? = null,
     /** how it went, once the server chose */
     val via: SendRoute? = null,
-    /** Resend only: whether the Sent copy is in Gmail yet */
+    /** SES only: whether the Sent copy is in Gmail yet */
     val filed: Boolean? = null,
     /** when the server tries again while retrying, epoch milliseconds */
     val nextAttemptAt: Long? = null,
@@ -108,11 +108,11 @@ val OutboxDoc.inFlight: Boolean get() = status == OutboxStatus.SENDING || status
 /** How long a sent doc stays, so every open device can show the result, before the client deletes it. */
 const val SENT_KEEP_MS = 2 * 60_000L
 
-/** Whether a client should delete a sent doc now: two minutes after sending, and for Resend once filed in Sent. */
+/** Whether a client should delete a sent doc now: two minutes after sending, and for SES once filed in Sent. */
 fun readyToDelete(doc: OutboxDoc, now: Long): Boolean =
     doc.status == OutboxStatus.SENT &&
         (doc.sentAt ?: 0L) <= now - SENT_KEEP_MS &&
-        (doc.via != SendRoute.RESEND || doc.filed == true)
+        (doc.via != SendRoute.SES || doc.filed == true)
 
 /**
  * What to tell the user about a failed send: what happened and what to do. A refusal's own [message]
@@ -146,7 +146,7 @@ val OutboxDoc.canSendAgain: Boolean
 /** What a blocked send waits for, in plain words; it goes by itself once that is fixed. */
 fun blockedText(blockedOn: BlockedOn?): String = when (blockedOn) {
     BlockedOn.SIGN_IN -> "Waiting for you to sign in again"
-    BlockedOn.RESEND -> "Sending from @hafa.cc isn't set up yet"
+    BlockedOn.SES -> "Sending from @hafa.cc isn't set up yet"
     null -> "Waiting until it can be sent"
 }
 

@@ -55,7 +55,7 @@ class DirectSendFixturesTest {
                 verificationStatus = entry["verificationStatus"] as String?,
             )
         }
-        val domain = fixtures["resendDomain"] as String
+        val domain = fixtures["sesDomain"] as String
         for (case in Fixtures.cases(fixtures, "route")) {
             assertEquals(case["name"] as String, case["expect"] == "send", isGmailRoute(case["from"] as String, sendAs, domain))
         }

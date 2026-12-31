@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
 import addressparser from "nodemailer/lib/addressparser";
 import { addressKey } from "../../../shared/src/compose/plain-address.js";
+import type { SendEnvelope } from "./ses.js";
 
 /** One header field as it appears in the message, folding kept. */
 export interface RawHeader {
@@ -27,16 +27,14 @@ export interface SplitMessage {
   strayLineBreak: boolean;
 }
 
-/** What the server sends through SMTP and what it files in Sent. */
+/** What the server hands to Amazon SES and what it files in Sent. */
 export interface PreparedMessage {
-  /** message to transmit: `Bcc` removed, `Date` set to the send time, `Message-ID` present */
+  /** message to hand over: `Bcc` and `Message-ID` removed (SES sets its own), `Date` the send time */
   outgoing: Buffer;
-  /** copy for the Sent folder: as `outgoing` but with `Bcc` kept */
-  sentCopy: Buffer;
-  /** SMTP envelope */
-  envelope: { from: string; to: string[] };
-  /** the `Message-ID`, angle brackets included */
-  messageId: string;
+  /** the copy for the Sent folder under the `Message-ID` it went with: as `outgoing`, `Bcc` kept */
+  sentCopy(messageId: string): Buffer;
+  /** who it is from and goes to */
+  envelope: SendEnvelope;
 }
 
 /** Decode Gmail's base64url `raw` into bytes. */
@@ -282,59 +280,50 @@ export function rfc5322Date(epochMillis: number): string {
   return new Date(epochMillis).toUTCString().replace("GMT", "+0000");
 }
 
-/** A new `Message-ID` on a domain. */
-export function newMessageId(domain: string): string {
-  return `<${randomUUID()}@${domain}>`;
-}
-
 /**
- * Get a draft ready for SMTP: `Date` replaced by the send time, `Message-ID` kept or else set to
- * `fallbackMessageId`, `X-Inbox-From` dropped, `Bcc` removed from what goes out but kept in the
- * Sent copy, and the envelope taken from `From` and every `To`, `Cc` and `Bcc` address.
- * `outgoingHeaders` (ASCII, unfolded) go at the top of what goes out only, never into the Sent copy.
+ * Get a draft ready to hand over: `Date` replaced by the send time, `Message-ID` and
+ * `X-Inbox-From` dropped, `Bcc` removed from what goes out but kept in the Sent copy, and the
+ * envelope taken from `From` and the `To`, `Cc` and `Bcc` addresses.
  */
-export function prepareForSmtp(
+export function prepareForSending(
   message: Buffer,
   sentAt: number,
-  fallbackMessageId: string,
-  outgoingHeaders: readonly [string, string][] = [],
 ): PreparedMessage {
   const { headers, body, newline } = splitMessage(message);
   const from = fromAddress(headers);
   if (from === undefined) throw new Error("message has no From address");
-  const messageId = headerValue(headers, "Message-ID") ?? fallbackMessageId;
   // `X-Inbox-From` only tells the apps which address a draft was written from.
   const kept = headers.filter(
     (header) => !/^(date|message-id|x-inbox-from)$/i.test(header.name),
   );
-  const lead = [
-    `Date: ${rfc5322Date(sentAt)}`,
-    `Message-ID: ${oneLine(messageId)}`,
-  ];
-  const assemble = (fields: RawHeader[], extra: readonly string[] = []) =>
+  const assemble = (lead: readonly string[], fields: RawHeader[]) =>
     Buffer.concat([
       Buffer.from(
-        [...extra, ...lead, ...fields.map((header) => header.text)].join(
-          newline,
-        ) +
+        [...lead, ...fields.map((header) => header.text)].join(newline) +
           newline +
           newline,
         "latin1",
       ),
       body,
     ]);
+  const date = `Date: ${rfc5322Date(sentAt)}`;
+  const to = addressesIn(headers, ["To"]);
+  const cc = addressesIn(headers, ["Cc"]).filter(
+    (address) => !to.includes(address),
+  );
+  const bcc = addressesIn(headers, ["Bcc"]).filter(
+    (address) => !to.includes(address) && !cc.includes(address),
+  );
   return {
     // `X-Inbox-Unencrypted` tells only the sender's own copy why it went as is.
     outgoing: assemble(
+      [date],
       kept.filter(
         (header) => !/^(bcc|x-inbox-unencrypted)$/i.test(header.name),
       ),
-      outgoingHeaders.map(
-        ([name, value]) => `${oneLine(name)}: ${oneLine(value)}`,
-      ),
     ),
-    sentCopy: assemble(kept),
-    envelope: { from, to: addressesIn(headers, ["To", "Cc", "Bcc"]) },
-    messageId: oneLine(messageId),
+    sentCopy: (messageId) =>
+      assemble([date, `Message-ID: ${oneLine(messageId)}`], kept),
+    envelope: { from, to, cc, bcc },
   };
 }

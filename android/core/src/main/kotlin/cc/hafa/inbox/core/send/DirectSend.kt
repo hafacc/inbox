@@ -38,12 +38,12 @@ const val DIRECT_HANDOVER_MAX_MS = 60_000L
 const val DIRECT_SEND_TIMEOUT_MS = 30_000L
 
 /**
- * Whether [from] sends through Gmail, by the server's own check: not on [resendDomain], and the
+ * Whether [from] sends through Gmail, by the server's own check: not on [sesDomain], and the
  * Gmail address or a send-as alias Gmail has verified.
  */
-fun isGmailRoute(from: String, sendAs: List<GmailSendAs>, resendDomain: String): Boolean {
+fun isGmailRoute(from: String, sendAs: List<GmailSendAs>, sesDomain: String): Boolean {
     val address = addressKey(from)
-    return address.split("@").getOrNull(1) != resendDomain &&
+    return address.split("@").getOrNull(1) != sesDomain &&
         sendAs.any { it.sendAsEmail.lowercase() == address && it.usable }
 }
 

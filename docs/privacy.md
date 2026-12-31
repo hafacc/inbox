@@ -76,8 +76,9 @@ Stored in Google Firebase under your account. Other users can't read it.
   mail. Shown images load straight from the sender's servers (or whoever hosts them), which then see
   your IP address and when you opened the message.
 - **@hafa.cc mail**: Cloudflare Email Routing forwards mail sent to your @hafa.cc address to your
-  Gmail. Mail you send from it goes out through Resend (resend.com); a copy is put in your Gmail Sent
-  folder. When every recipient has an encryption key, Resend only sees the encrypted message.
+  Gmail. Mail you send from it goes out through Amazon SES (Amazon Web Services); a copy is put in your
+  Gmail Sent folder. When every recipient has an encryption key, Amazon SES only sees the encrypted
+  message.
 - **Public keys**: if you have an @hafa.cc address and turn on encryption, your public key is
   published at openpgpkey.hafa.cc so other people's mail apps can encrypt to you. Public keys are
   meant to be public.
