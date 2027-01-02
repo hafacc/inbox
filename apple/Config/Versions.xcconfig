@@ -1,0 +1,6 @@
+// the version the store shows, one line per platform so each can be cut on its own.
+// A cut workflow rewrites its line; keep each on one line.
+#include "Signing.xcconfig"
+#include "Google.xcconfig"
+
+MARKETING_VERSION[sdk=iphone*] = 0.1.0

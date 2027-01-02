@@ -1,0 +1,63 @@
+name: apple tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # InboxCore's and the scheme's tests (InboxCoreTests, InboxTests and InboxUITests), as `make test`
+  # runs them. InboxCore runs shared/'s fixtures, so a fixture change can break it as well as an
+  # apple/ one.
+  apple:
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: apple
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # pinned: each xcodegen release writes the project a little differently, so an unpinned
+      # one fails the check below whenever Homebrew moves on
+      - name: install xcodegen
+        env:
+          version: 2.49.1
+          sha256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/$version/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "$sha256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      # the tests build the committed project, so it must be what project.yml generates
+      - name: check the project matches project.yml
+        run: |
+          xcodegen generate
+          # changed or untracked files alike
+          changed=$(git status --porcelain -- Inbox.xcodeproj)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::Inbox.xcodeproj is out of date: run make generate in apple/ and commit it."
+            exit 1
+          fi
+      - run: swift test
+        working-directory: apple/InboxCore
+      # the image has an iPhone 18 Pro on iOS 27.0 and 27.2, and xcodebuild warns when a
+      # destination matches both; 27.2 matches the local simulator. Signed as on a Mac, since the
+      # app's keychain and app group need its entitlements; a simulator build needs no certificate.
+      - run: >-
+          xcodebuild -project Inbox.xcodeproj -scheme Inbox
+          -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' test
+
+  # swift format comes with the Swift toolchain, so the lint needs no Mac. The image has no make:
+  # this is the Makefile's lint.
+  lint:
+    runs-on: ubuntu-latest
+    container: swift:6.4.4@sha256:59c13ac6d7906b5e6ce9a8c2173c561ff8e21b9a0da3273a4953d880b3c89b1e
+    defaults:
+      run:
+        working-directory: apple
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: swift format lint --recursive --strict App InboxTests InboxUITests InboxCore/Sources InboxCore/Tests InboxCore/Package.swift

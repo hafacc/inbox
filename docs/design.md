@@ -573,7 +573,8 @@ except where the list says.
   text field has focus), so they never cover what is being typed. Compose and New todo (Android, and the
   web on a phone) slide away while the user scrolls the list down and come back on a scroll up; they show
   again whenever the app is opened or returned to and whenever the view or the open thread changes. A
-  scroll the user didn't make (the browser or the app keeping a place) never hides them.
+  scroll the user didn't make (the browser or the app keeping a place) never hides them. iPhone keeps
+  them shown.
 - **Holding a row** (Android, and the web on touch) for 450 ms (`HOLD_MS`), an email's, a todo's or an
   email drawn as its todo, anywhere on it, selects it with a haptic tick (on the web where the
   device can vibrate), so the selection's bar appears; holding a row already selected keeps it so.
@@ -605,6 +606,52 @@ except where the list says.
   lists Copy link and Share among a link's actions (opening is its own tap). The web keeps the
   browser's own link menu on a phone and its right-click menu on a desktop. Links being written are
   under "Sending" (below).
+- **iPhone's tab bar.** iPhone uses iOS's own tab bar for the same views: Inbox, Snoozed, Todos
+  (Done while todos are off), More, and Search as the round search tab beside it, whose field sits
+  at the bottom above the keyboard with its suggestions above. iOS fits five tabs, search counted,
+  so Done is More's first row while todos show. More lists Done, Sent, Drafts, the Outbox while it is
+  due and Spam with their counts, the labels (a section that folds), the Focus switch, Settings and
+  the account with Sign out; a view picked there opens inside More with a back button, as iOS's own
+  More does, and More reopens on it after another tab. A tap on the current tab goes back to its
+  first screen, then scrolls the list to its top. Each list has a large title that shrinks as it
+  scrolls; Focus (in the inbox) sits at its top left, New todo and Compose at its top right, and a
+  "…" menu with Select and, on a label, its settings. The tab bar hides while rows are selected (the
+  selection's bar takes the bottom), on an open thread and on a bundle's own screen. More carries a
+  badge, and Settings the problem dot, while the @hafa.cc address isn't set up.
+- **On iPhone** there are no round corner buttons and a long press doesn't select; the app follows
+  iOS instead, with the same actions. A long press on an email's row, a todo or a bundle's row opens
+  the system context menu with all of that row's actions: an email's start, as Mail's, with a row of
+  large Reply, Reply all and Forward buttons (Reply all always, as Mail's; it answers the newest
+  message that isn't a draft, loaded first, and a thread of drafts alone has no such row), then the
+  open thread's (below) in its order, in three groups (Done or Move to inbox, Snooze and Wake now; Pin, Label, Add or Edit
+  todo, Mark important, Mark read and Filter mail like this; Report spam or Not spam and Delete, in
+  red), over a preview of its senders, subject and more of its newest words; a todo's are its swipes'
+  moves, Pin and Edit, Open link, Copy link and Share link for each web link in its text, and Delete;
+  a bundle's are Done all, Snooze all, Pin all (Unpin all) and Delete all. A todo being written
+  offers none. Rows use the system swipe buttons in the theme's colors: a short swipe rightward shows
+  Snooze (Wake now while snoozed), Pin (Unpin) and Mark important (not important), and a full one
+  snoozes; a short swipe leftward shows Done (Move to inbox), Delete (Move to inbox in the trash)
+  and Label, and a full one marks done. A todo shows Snooze (Restore) and Pin, then Done and Delete
+  (a done todo's leftward swipe is Delete alone); a bundle's row shows Snooze all and Pin all, then
+  Done all and Delete all. The open thread has Mail's bottom bar, split into glass groups as Mail's:
+  Done (Move to inbox) and Snooze; Pin, Label and More with the rest of its actions, Mark important
+  and Filter mail like this included; then Reply alone at the right, a menu of Reply, Reply all
+  (when it would reach more than one other person) and Forward, with no floating buttons; a long
+  press on its subject opens the same actions but Reply as a context menu. The selection's bar has
+  the same kind of groups: Done (Move to inbox) and Snooze (Wake now), Pin and Label, then More
+  with the rest. An Outbox row has no buttons inside it: Edit is its rightward swipe, Cancel (Keep
+  as draft once failed) and Send again its leftward ones, and its context menu holds all three. The
+  snooze and schedule sheets' later steps (the calendar, a todo's repeat rule) have only Back at
+  their top left, Close being on the first step alone (a swipe down still closes), and the sheet is
+  only as tall as the step. The calendar step ends with the learned times, which pick at once, and a
+  Time row showing the time it opens at; a tap shows iOS's own 24-hour time wheel right under the
+  row, as Reminders does, and the prominent check at the top right snoozes (or schedules) at that
+  date and time. The repeat rule's At has the same learned times and Time row, its Every and On
+  values gray, and it saves with the same check. Settings draws its values in gray, as iOS
+  Settings does, with toggles and buttons in the theme's color.
+  A held link in an email opens the system context menu with Open, Copy link and Share; in the
+  composer the text's own menu offers Open, Edit and Remove link. VoiceOver reads the swipes and
+  context menu actions as the row's actions.
 - An action takes a row out of a list only when the list's own filter no longer matches the thread:
   Done leaves the inbox (and a search asking for `in:inbox`, or `-is:done`) but stays, archived, in a
   label, Sent, Done-filtered views and any search that doesn't ask for the inbox; Move to inbox
@@ -1573,7 +1620,8 @@ of our code to be up.
   signature saves as it is typed. It is typed in the composer's editor (web `rich-editor.svelte`,
   Android `RichBodyField`), so bold and italic show in place with no `*` or `_` markers and no
   preview; Bold and Italic buttons sit by it (beside its heading in web's Settings › General, under
-  the note on Android's Signature screen), and ⌘B/Ctrl+B and ⌘I/Ctrl+I work on web as in the
+  the note on Android's Signature screen; iPhone's Signature page is a field in a grouped section
+  with Bold and Italic under Format in the text's own menu), and ⌘B/Ctrl+B and ⌘I/Ctrl+I work on web as in the
   composer. It is stored as this app's markdown, read with bare addresses as links.
 - Labels: create, rename, color, nest (`labels.*`). A rename carries the todos' tags along, and a
   label's list shows the todos (and their emails) whose tags name it ("Todos", Tags and labels).
